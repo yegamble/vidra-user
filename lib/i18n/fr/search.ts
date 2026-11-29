@@ -18,5 +18,7 @@ export const search = {
   "search.typeChannel": "Chaîne",
   "search.typeTag": "Tag",
   "search.personalizedHint": "Les résultats sont personnalisés pour vous.",
+  "search.end": "Fin des résultats.",
+  "search.endRefine": "Fin des résultats. Précisez votre recherche pour en voir d’autres.",
   "search.personalizedManage": "Gérer",
 } satisfies Messages;
