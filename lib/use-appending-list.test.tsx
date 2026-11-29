@@ -196,6 +196,40 @@ describe("useAppendingList", () => {
     expect(text("rows")).toBe("a");
   });
 
+  it("ends the list on an empty page, even when the server still claims more", async () => {
+    // The next offset is the number of rows received, so a page with no rows
+    // cannot move it: asking again repeats the same request for as long as a
+    // reader, or a scroll sentinel, keeps asking. Core's search does this past
+    // its 200-result window (videos: [] with has_more: true).
+    const load = vi.fn(async ({ offset }: { offset: number }) =>
+      offset === 0 ? { items: rows("a", "b"), hasMore: true } : { items: rows(), hasMore: true },
+    );
+
+    render(<List queryKey="q1" load={load} />);
+    await waitFor(() => expect(text("has-more")).toBe("true"));
+    act(() => screen.getByRole("button", { name: "more" }).click());
+
+    await waitFor(() => expect(text("has-more")).toBe("false"));
+    expect(text("more-status")).toBe("idle");
+    expect(text("rows")).toBe("a,b");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends the list on an empty page when the total alone says rows remain", async () => {
+    // Count and list can disagree (a per-viewer filter, a row deleted between
+    // the count and the page): `loaded < total` would otherwise never settle.
+    const load = vi.fn(async ({ offset }: { offset: number }) =>
+      offset === 0 ? { items: rows("a", "b"), total: 5 } : { items: rows(), total: 5 },
+    );
+
+    render(<List queryKey="q1" load={load} />);
+    await waitFor(() => expect(text("has-more")).toBe("true"));
+    act(() => screen.getByRole("button", { name: "more" }).click());
+
+    await waitFor(() => expect(text("has-more")).toBe("false"));
+    expect(text("total")).toBe("5");
+  });
+
   it("takes a dropped row off the total, because it really stopped existing", async () => {
     const load = vi.fn(async () => ({ items: rows("a", "b"), total: 2 }));
     render(<List queryKey="q1" load={load} />);

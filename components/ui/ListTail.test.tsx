@@ -80,4 +80,50 @@ describe("ListTail", () => {
     render(<ListTail hasMore autoLoad busy onLoadMore={vi.fn()} />);
     expect(observers).toHaveLength(0);
   });
+
+  it("stands the sentinel down after a failed page until a retry lands", () => {
+    const { rerender } = render(
+      <ListTail hasMore autoLoad busy={false} error="Could not load more." onLoadMore={vi.fn()} />,
+    );
+
+    // The sentinel has not moved, so an observer here would report it at once
+    // and re-request the failed page for as long as it stays in view.
+    expect(observers).toHaveLength(0);
+
+    // The retry is in flight: the pressed button stays under the reader's focus
+    // and is what says so.
+    rerender(<ListTail hasMore autoLoad busy error={null} onLoadMore={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Loading more…" })).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(observers).toHaveLength(0);
+
+    // It landed: auto-load resumes and the button steps aside again.
+    rerender(<ListTail hasMore autoLoad busy={false} error={null} onLoadMore={vi.fn()} />);
+    expect(observers).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("says a page is loading in auto mode, where no button is there to say it", () => {
+    const { container, rerender } = render(
+      <ListTail hasMore autoLoad busy={false} onLoadMore={vi.fn()} />,
+    );
+    // The polite region is there BEFORE anything loads: a screen reader
+    // announces a change inside a region it already knows, not a new region.
+    const region = container.querySelector('[aria-live="polite"]');
+    expect(region?.textContent).toBe("");
+
+    rerender(<ListTail hasMore autoLoad busy onLoadMore={vi.fn()} />);
+    expect(container.querySelector('[aria-live="polite"]')).toBe(region);
+    expect(region?.textContent).toContain("Loading more");
+    expect(screen.getByRole("status")).toBeTruthy();
+
+    rerender(<ListTail hasMore autoLoad busy={false} onLoadMore={vi.fn()} />);
+    expect(region?.textContent).toBe("");
+  });
+
+  it("leaves the loading text to the button in button mode", () => {
+    render(<ListTail hasMore autoLoad={false} busy onLoadMore={vi.fn()} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("button", { name: "Loading more…" })).toBeTruthy();
+  });
 });

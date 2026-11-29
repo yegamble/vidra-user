@@ -9,6 +9,7 @@ export const common = {
   "common.close": "Fermer",
   "common.cancel": "Annuler",
   "common.loading": "Chargement",
+  "common.loadingMore": "Chargement de la suite",
   "common.dismiss": "Ignorer",
   "common.retry": "Réessayer",
   "common.announcement.label": "Annonce",
