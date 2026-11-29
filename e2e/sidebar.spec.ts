@@ -241,3 +241,37 @@ test("admins reach the standalone admin console, which steps in for the app side
   // The primary app sidebar is no longer the admin's left rail here.
   await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
 });
+
+// The site-information links are on screen once: in the expanded rail from `sm`
+// up, in the row under the page everywhere else. The mocked suite has no
+// server-side site pages, so no spec can see the links themselves; this plants
+// the two hooks the stylesheet keys on and reads the row's computed display,
+// which is the rule itself evaluated by a real browser.
+test("the row under the page hides only while the rail carries the site links", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Primary" }).first()).toBeVisible();
+  const rowDisplay = () =>
+    page.evaluate(() => getComputedStyle(document.querySelector("[data-site-page-row]")!).display);
+
+  await page.evaluate(() => {
+    const row = document.createElement("nav");
+    row.setAttribute("data-site-page-row", "");
+    document.getElementById("main-content")!.append(row);
+  });
+  // No copy in the rail (collapsed, theater mode, no sidebar): the row stays.
+  expect(await rowDisplay()).not.toBe("none");
+
+  await page.evaluate(() => {
+    const copy = document.createElement("ul");
+    copy.setAttribute("data-rail-site-links", "");
+    document.getElementById("app-sidebar")!.append(copy);
+  });
+  // The rail lists them, at a width where the rail is on screen: one copy.
+  expect(await rowDisplay()).toBe("none");
+
+  // A phone: the rail is in the document but not displayed, so the row is the
+  // only copy and must stay.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("#app-sidebar")).toBeHidden();
+  expect(await rowDisplay()).not.toBe("none");
+});

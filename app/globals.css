@@ -995,8 +995,13 @@ body:has([data-messaging-shell]) > div:has(> #main-content) {
  * Keyed on the block itself rather than on the sidebar's state: with the rail
  * collapsed, in theater mode, or on a route that renders no sidebar, nothing
  * matches and the row stays, which is the safe direction to fail in.
+ *
+ * 40rem, not 640px: this must be the very breakpoint the sidebar appears at
+ * (Tailwind's `sm`). In pixels the two part ways for a reader whose browser
+ * font is larger than 16px, and in the band between them the rail is hidden
+ * but still in the document, so both copies of the links would be gone.
  */
-@media (min-width: 640px) {
+@media (width >= 40rem) {
   body:has([data-rail-site-links]) [data-site-page-row] {
     display: none;
   }
