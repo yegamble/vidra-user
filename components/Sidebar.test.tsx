@@ -7,7 +7,7 @@
 // so the closed-immersive case is asserted explicitly: a viewer in theater must
 // not be left with navigation they cannot reach.
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -209,6 +209,69 @@ describe("Sidebar — immersive (theater) placement", () => {
       setDrawerOpen(true);
     });
     expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+  });
+});
+
+// The operator's site pages (privacy, compliance notices…) used to live only in
+// a row under the page content, which an infinite list keeps pushing away. The
+// menu carries them whenever it shows labels; the icon rail shows none.
+describe("Sidebar — site information", () => {
+  const pages = [
+    { slug: "privacy", title: "Privacy Policy", menu_label: "" },
+    { slug: "compliance", title: "Compliance Notice", menu_label: "2257 Compliance" },
+  ];
+
+  function siteLinks() {
+    const list = screen.getByRole("list", { name: "Site information" });
+    return within(list)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]);
+  }
+
+  it("lists the links under About, in server order, while the rail is expanded", () => {
+    render(<Sidebar sitePages={pages} />);
+    expect(siteLinks()).toEqual([
+      ["Code of Conduct", "/about/instance/moderation"],
+      ["Privacy Policy", "/p/privacy"],
+      ["2257 Compliance", "/p/compliance"],
+    ]);
+    // Inside the primary navigation, after the About link.
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    const links = within(nav).getAllByRole("link").map((link) => link.textContent);
+    expect(links.indexOf("Code of Conduct")).toBeGreaterThan(links.indexOf("About"));
+    // The hook app/globals.css keys on to hide the row under the page.
+    expect(screen.getByRole("list", { name: "Site information" }).hasAttribute("data-rail-site-links")).toBe(true);
+  });
+
+  it("keeps About and the links inside the scrolling part of the menu", () => {
+    render(<Sidebar sitePages={pages} />);
+    // A foot pinned outside the scroller squeezes the menu on a short viewport
+    // until neither it nor the links can be reached.
+    const scroller = screen.getByRole("link", { name: "Home" }).closest(".overflow-y-auto");
+    expect(scroller).not.toBeNull();
+    expect(scroller?.contains(screen.getByRole("link", { name: "About" }))).toBe(true);
+    expect(scroller?.contains(screen.getByRole("list", { name: "Site information" }))).toBe(true);
+  });
+
+  it("leaves them off the collapsed icon rail", () => {
+    render(<Sidebar sitePages={pages} />);
+    act(() => setCollapsed(true));
+    expect(screen.queryByRole("list", { name: "Site information" })).toBeNull();
+  });
+
+  it("carries them in the theater drawer, which always shows labels", () => {
+    render(<Sidebar sitePages={pages} />);
+    act(() => {
+      setCollapsed(true);
+      setImmersive(true);
+      setDrawerOpen(true);
+    });
+    expect(siteLinks()).toHaveLength(3);
+  });
+
+  it("adds nothing when the operator has published no pages", () => {
+    render(<Sidebar sitePages={[]} />);
+    expect(screen.queryByRole("list", { name: "Site information" })).toBeNull();
   });
 });
 

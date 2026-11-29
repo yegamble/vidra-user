@@ -29,6 +29,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import RootLayout, { dynamic } from "./layout";
+import { Sidebar } from "@/components/Sidebar";
 import { SitePageMenu } from "@/components/SitePageMenu";
 import { AgeGate } from "@/components/AgeGate";
 import Script from "next/script";
@@ -119,6 +120,26 @@ describe("RootLayout", () => {
     expect(findElement(await renderWith({ ads } as InstanceConfigSnapshot), AgeGate).props.pending).toBe(false);
   });
 
+  it("lists in a gated visitor's menu only the pages the gate lets them open", async () => {
+    const pages = [
+      { slug: "privacy-policy", title: "Privacy Policy", menu_label: "" },
+      { slug: "house-rules", title: "House rules", menu_label: "" },
+    ];
+    const instance = { age_gate_enabled: true, registration_minimum_age: 18 } as InstanceConfigSnapshot;
+    vi.stubEnv("AGE_GATE_PUBLIC_PAGE_SLUGS", "privacy-policy");
+    try {
+      // The menu sits outside the gate, so a link to a page the gate still
+      // covers would bounce straight back to it.
+      mocks.getSitePageMenu.mockResolvedValueOnce(pages);
+      expect(findElement(await renderWith(instance), Sidebar).props.sitePages).toEqual([pages[0]]);
+
+      mocks.getSitePageMenu.mockResolvedValueOnce(pages);
+      expect(findElement(await renderWith(instance, undefined, "18"), Sidebar).props.sitePages).toEqual(pages);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("suppresses intentional hydration differences on both document elements", async () => {
     const html = await renderWith(null);
     const body = html.props.children;
@@ -142,7 +163,9 @@ describe("RootLayout", () => {
     mocks.getSitePageMenu.mockResolvedValueOnce(pages);
     const page = <main>Page content</main>;
     const html = await RootLayout({ children: page });
-    const [, content] = findElement(html, "div").props.children;
+    const [sidebar, content] = findElement(html, "div").props.children;
+    // The menu carries the same site pages the row under the page does.
+    expect(sidebar.props.sitePages).toEqual(pages);
     expect(content.props.id).toBe("main-content");
     expect(content.props.children).toHaveLength(3);
     expect(content.props.children[0].type).toBe(InstanceBanner);
