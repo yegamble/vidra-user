@@ -7,6 +7,7 @@ export const common = {
   "common.close": "Close",
   "common.cancel": "Cancel",
   "common.loading": "Loading",
+  "common.loadingMore": "Loading more",
   "common.dismiss": "Dismiss",
   "common.retry": "Try again",
   "common.announcement.label": "Announcement",

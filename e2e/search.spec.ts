@@ -519,10 +519,12 @@ test.describe("result types", () => {
 
 test.describe("browse_scroll_mode", () => {
   // 21 results across two pages, so there is always a next page to reach.
-  async function mockPagedSearch(page: Page) {
+  // `offsets` records every request, so a test can count the pages asked for.
+  async function mockPagedSearch(page: Page, offsets: number[] = []) {
     await page.route(SEARCH, (route) => {
       const url = new URL(route.request().url());
       const offset = Number(url.searchParams.get("offset") ?? "0");
+      offsets.push(offset);
       route.fulfill({
         json: {
           query: "go",
@@ -561,7 +563,8 @@ test.describe("browse_scroll_mode", () => {
 
   test("the default keeps the manual button and observes nothing", async ({ page }) => {
     await mockScrollMode(page, "button");
-    await mockPagedSearch(page);
+    const offsets: number[] = [];
+    await mockPagedSearch(page, offsets);
 
     await page.goto("/search?q=go");
     await expect(page.getByRole("heading", { name: "Go Result 20" })).toBeVisible();
@@ -569,6 +572,10 @@ test.describe("browse_scroll_mode", () => {
 
     await page.getByTestId("load-more-sentinel").scrollIntoViewIfNeeded();
     // Scrolling to the end changes nothing: the operator did not ask for it.
+    // Counted after a pause, because "not visible yet" is also what a request
+    // still in flight looks like.
+    await page.waitForTimeout(1000);
+    expect(offsets.filter((offset) => offset > 0)).toHaveLength(0);
     await expect(page.getByRole("heading", { name: "Go Result 21" })).toBeHidden();
   });
 
@@ -614,5 +621,75 @@ test.describe("browse_scroll_mode", () => {
     // user never had another one.
     await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
     await expect(page.getByText("Could not load more results.")).toBeVisible();
+  });
+
+  // The two cases below count requests, because the unit suites cannot see this
+  // failure: a real IntersectionObserver reports a sentinel that is already in
+  // view the moment it is observed, and the jsdom fakes never do.
+  const firstPage = (hasMore: boolean, total: number) => ({
+    query: "go",
+    videos: Array.from({ length: 20 }, (_, i) => video(`v${i}`, `Go Result ${i + 1}`)),
+    total,
+    has_more: hasMore,
+    limit: 20,
+    offset: 0,
+  });
+
+  test("auto mode asks for a failed page once, then only when the button is pressed", async ({
+    page,
+  }) => {
+    await mockScrollMode(page, "auto");
+    let pageTwoRequests = 0;
+    await page.route(SEARCH, (route) => {
+      const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? "0");
+      if (offset > 0) {
+        pageTwoRequests += 1;
+        return route.abort("failed");
+      }
+      return route.fulfill({ json: firstPage(true, 21) });
+    });
+
+    await page.goto("/search?q=go");
+    await expect(page.getByRole("heading", { name: "Go Result 20" })).toBeVisible();
+    await page.getByTestId("load-more-sentinel").scrollIntoViewIfNeeded();
+    const retry = page.getByRole("button", { name: "Load more" });
+    await expect(retry).toBeVisible();
+
+    // The sentinel is still in view. A tail that re-armed would keep asking for
+    // as long as the reader stays here, so give it time to, then count.
+    await page.waitForTimeout(1500);
+    expect(pageTwoRequests).toBe(1);
+
+    await retry.click();
+    await expect.poll(() => pageTwoRequests).toBe(2);
+    await expect(page.getByText("Could not load more results.")).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(pageTwoRequests).toBe(2);
+  });
+
+  test("auto mode ends the list on an empty page that still claims more", async ({ page }) => {
+    await mockScrollMode(page, "auto");
+    let pageTwoRequests = 0;
+    await page.route(SEARCH, (route) => {
+      const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? "0");
+      if (offset === 0) return route.fulfill({ json: firstPage(true, 104) });
+      pageTwoRequests += 1;
+      // What core answers past its 200-result window: no rows, "more" still set.
+      return route.fulfill({
+        json: { query: "go", videos: [], total: 104, has_more: true, limit: 20, offset },
+      });
+    });
+
+    await page.goto("/search?q=go");
+    await expect(page.getByRole("heading", { name: "Go Result 20" })).toBeVisible();
+    await page.getByTestId("load-more-sentinel").scrollIntoViewIfNeeded();
+
+    // The offset cannot move on a page with no rows, so the list ends there:
+    // nothing left to watch or to press, and no second request.
+    await expect(page.getByTestId("load-more-sentinel")).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    expect(pageTwoRequests).toBe(1);
+    await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Go Result 20" })).toBeVisible();
   });
 });
