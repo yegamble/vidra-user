@@ -139,6 +139,21 @@ describe("VideoFeed pagination", () => {
   });
 });
 
+describe("VideoFeed seams", () => {
+  it("does not show a video twice when a new upload shifts the feed between pages", async () => {
+    const videos = Array.from({ length: 20 }, (_, i) => video(i));
+    // A video published after page one was read pushes every row down one, so
+    // page two opens with page one's last card.
+    mocks.getFeed.mockResolvedValue({ ...page([video(19), video(20)], 22), offset: 20 });
+    render(<VideoFeed sort="recent" initialPage={page(videos, 22)} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(await screen.findByText("Video 20")).toBeTruthy();
+    expect(screen.getAllByText("Video 19")).toHaveLength(1);
+  });
+});
+
 describe("VideoFeed auto-load (browse_scroll_mode)", () => {
   const videos = Array.from({ length: 20 }, (_, i) => video(i));
 
@@ -311,6 +326,22 @@ describe("VideoFeed continuation below the page's rails", () => {
     scrollSentinelIntoView();
     // …and lands there too.
     expect(more.contains(await screen.findByText("Video 20"))).toBe(true);
+  });
+
+  it("keeps the cards above the rails mounted when the layout switches after hydration", async () => {
+    // The operator's mode arrives after the first paint, so every hard load
+    // starts as one list and then splits.
+    renderHome();
+    const first = screen.getByText("Video 0");
+    const twelfth = screen.getByText("Video 11");
+
+    act(() => setInstanceDefaultsForTests({ browse_scroll_mode: "auto" }));
+    await waitFor(() => expect(precedes(rail(), screen.getByText("Video 12"))).toBe(true));
+
+    // The same nodes, not re-created ones: what the visitor is looking at does
+    // not blink and its thumbnails are not fetched again.
+    expect(screen.getByText("Video 0")).toBe(first);
+    expect(screen.getByText("Video 11")).toBe(twelfth);
   });
 
   it("leaves button mode as it was: one list and its button above the rails", () => {
