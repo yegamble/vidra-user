@@ -986,3 +986,23 @@ body:has([data-messaging-shell]) > div:has(> #main-content) {
     max-height: var(--watch-stage-max-h);
   }
 }
+
+/*
+ * Site-information links: one copy on screen at a time.
+ *
+ * The expanded sidebar lists them from `sm` up (components/Sidebar.tsx), so the
+ * row under the page content steps aside while that block is in the document.
+ * Keyed on the block itself rather than on the sidebar's state: with the rail
+ * collapsed, in theater mode, or on a route that renders no sidebar, nothing
+ * matches and the row stays, which is the safe direction to fail in.
+ *
+ * 40rem, not 640px: this must be the very breakpoint the sidebar appears at
+ * (Tailwind's `sm`). In pixels the two part ways for a reader whose browser
+ * font is larger than 16px, and in the band between them the rail is hidden
+ * but still in the document, so both copies of the links would be gone.
+ */
+@media (width >= 40rem) {
+  body:has([data-rail-site-links]) [data-site-page-row] {
+    display: none;
+  }
+}

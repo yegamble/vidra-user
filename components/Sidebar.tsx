@@ -15,6 +15,7 @@ import {
   type NavLinkDef,
 } from "@/components/nav-links";
 import { SidebarFollowing } from "@/components/SidebarFollowing";
+import { sitePageLinks, type SitePageEntry } from "@/components/SitePageMenu";
 import { isAdminConsoleRoute, isStandaloneRoute } from "@/lib/app-shell";
 import { cn } from "@/lib/cn";
 import { useMessagingAvailable } from "@/lib/messaging/availability";
@@ -58,7 +59,7 @@ import {
 // The collapse preference, the immersive flag and the drawer flag all live in
 // lib/sidebar-state so the header's Menu button drives exactly the same state
 // this component renders; the header is the sole collapse/expand control.
-export function Sidebar() {
+export function Sidebar({ sitePages = [] }: { sitePages?: SitePageEntry[] }) {
   const pathname = usePathname();
   const t = useT();
   const { user } = useSession();
@@ -127,7 +128,7 @@ export function Sidebar() {
         immersive ? null : collapsed ? "w-16" : "w-56",
       )}
     >
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <ul className="flex flex-col gap-0.5">
           {links.map((item) => (
             <li key={item.href}>
@@ -140,13 +141,36 @@ export function Sidebar() {
           ))}
         </ul>
         <SidebarFollowing collapsed={railCollapsed(collapsed, immersive)} />
-      </div>
-      <div className="flex flex-col gap-0.5">
+        {/* Inside the scrolling wrapper, pushed to the bottom: on a short
+            viewport the foot scrolls with the menu instead of squeezing it. */}
+        <div className="mt-auto flex flex-col gap-0.5">
         <SidebarLink
           item={{ href: "/about/instance/home", labelKey: "nav.about", Icon: InfoIcon }}
           collapsed={railCollapsed(collapsed, immersive)}
           active={pathname === "/about" || pathname?.startsWith("/about/") === true}
         />
+        {/* The operator's site pages, here so an infinite list cannot push them
+            out of reach (YouTube's guide footer). Labels only: the icon rail
+            shows none, and SitePageMenu keeps its row for that case. */}
+        {sitePages.length > 0 && !railCollapsed(collapsed, immersive) ? (
+          <ul
+            aria-label="Site information"
+            data-rail-site-links=""
+            className="mt-1.5 flex flex-wrap gap-x-3 border-t border-border-subtle px-3 pt-2"
+          >
+            {sitePageLinks(sitePages).map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="focus-ring inline-flex min-h-6 items-center rounded-sm text-footnote font-medium text-fg-muted hover:text-fg hover:underline [@media(hover:none)]:min-h-11"
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        </div>
       </div>
     </nav>
   );
