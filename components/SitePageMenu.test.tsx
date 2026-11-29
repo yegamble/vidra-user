@@ -33,7 +33,11 @@ it("is the row the stylesheet hides while the sidebar's copy is on the page", ()
   expect(screen.getByRole("navigation", { name: "Site information" }).hasAttribute("data-site-page-row")).toBe(true);
 
   const css = readFileSync(path.resolve(__dirname, "../app/globals.css"), "utf8");
+  // In rem, like the `sm` breakpoint the sidebar itself appears at: a pixel
+  // breakpoint parts from it for a reader with a larger browser font, and
+  // between the two the rail is hidden yet present, so no copy would show.
   expect(css).toMatch(
-    /@media \(min-width: 640px\) \{\s*body:has\(\[data-rail-site-links\]\) \[data-site-page-row\] \{\s*display: none;\s*\}\s*\}/,
+    /@media \(width >= 40rem\) \{\s*body:has\(\[data-rail-site-links\]\) \[data-site-page-row\] \{\s*display: none;\s*\}\s*\}/,
   );
+  expect(css).not.toMatch(/@media \(min-width: 640px\) \{\s*body:has\(\[data-rail-site-links\]/);
 });
