@@ -87,6 +87,8 @@ export function VideoFeed({
   const list = useAppendingList<Video>({
     queryKey: JSON.stringify([sort, scope, tag, category, effectiveLanguage]),
     viewer,
+    // A video published between two pages shifts every row down one.
+    getId: (video) => video.id,
     initialPage: initialPage
       ? { items: initialPage.videos, total: initialPage.total }
       : null,
@@ -151,12 +153,19 @@ export function VideoFeed({
   // the feed a slot below that content. An auto-loading feed has no end for
   // anything to follow, so it keeps its first rows here and continues there;
   // the content in between is never moved, and so never remounted.
-  if (autoLoad && continuation) {
-    const later = list.items.slice(CARDS_ABOVE_CONTINUATION);
-    return (
-      <>
-        <VideoGrid>{cards(list.items.slice(0, CARDS_ABOVE_CONTINUATION), 0)}</VideoGrid>
-        {later.length > 0 || list.hasMore
+  //
+  // One root and one first grid in both layouts: the operator's mode arrives
+  // after the first paint, so the split happens on every hard load, and the
+  // cards that stay above the rails must keep their DOM through it.
+  const split = autoLoad && continuation !== null;
+  const above = split ? list.items.slice(0, CARDS_ABOVE_CONTINUATION) : list.items;
+  const later = split ? list.items.slice(CARDS_ABOVE_CONTINUATION) : [];
+  return (
+    <div className="flex flex-col gap-6">
+      <VideoGrid>{cards(above, 0)}</VideoGrid>
+      {!split || !continuation
+        ? tail
+        : later.length > 0 || list.hasMore
           ? createPortal(
               // mt-10 is the grid's own row gap, so with no rail in between
               // the two lists read as one.
@@ -171,14 +180,6 @@ export function VideoFeed({
               continuation,
             )
           : null}
-      </>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <VideoGrid>{cards(list.items, 0)}</VideoGrid>
-      {tail}
     </div>
   );
 }
