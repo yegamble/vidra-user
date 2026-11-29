@@ -323,13 +323,17 @@ export function useAppendingList<T>(options: UseAppendingListOptions<T>): Append
             fetched,
             total: page.total ?? prev.total,
             totalIsLowerBound: page.totalIsLowerBound ?? prev.totalIsLowerBound,
-            hasMore: resolveHasMore({
-              serverHasMore: page.hasMore,
-              total: page.total ?? prev.total,
-              loaded: fetched,
-              pageLength: page.items.length,
-              pageSize,
-            }),
+            // An empty page cannot move the offset, so the list ends here whatever
+            // the server claims: asking again would only repeat this request.
+            hasMore:
+              page.items.length > 0 &&
+              resolveHasMore({
+                serverHasMore: page.hasMore,
+                total: page.total ?? prev.total,
+                loaded: fetched,
+                pageLength: page.items.length,
+                pageSize,
+              }),
           };
         });
         setMoreStatus("idle");
