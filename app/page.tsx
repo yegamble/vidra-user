@@ -7,6 +7,7 @@ import { FeedScopeToggle } from "@/components/FeedScopeToggle";
 import { FeedMoreSorts } from "@/components/FeedMoreSorts";
 import { FeedSortTabs } from "@/components/FeedSortTabs";
 import { HomepageDocument } from "@/components/HomepageDocument";
+import { FeedContinuationSlot } from "@/components/FeedContinuationSlot";
 import { HomeRecommendationsRail } from "@/components/HomeRecommendationsRail";
 import { HomeShelves } from "@/components/HomeShelves";
 import { LiveNowRail } from "@/components/LiveNowRail";
@@ -184,6 +185,9 @@ export default async function Home({
           reading (the web.dev CLS guidance for late, variable content). */}
       <LiveNowRail />
       <HomeRecommendationsRail />
+      {/* With infinite scroll the feed has no end for the rails to follow, so
+          it keeps its first rows above them and continues here. */}
+      <FeedContinuationSlot />
     </PageShell>
   );
 }
