@@ -29,7 +29,9 @@ vi.mock("@/components/VideoCard", () => ({
   },
 }));
 vi.mock("@/components/VideoGrid", () => ({
-  VideoGrid: ({ children }: { children: React.ReactNode }) => <ul>{children}</ul>,
+  VideoGrid: ({ children, ariaLabel }: { children: React.ReactNode; ariaLabel?: string }) => (
+    <ul aria-label={ariaLabel}>{children}</ul>
+  ),
 }));
 // The session the feed sees. The default keeps every pre-existing case on the
 // settled path they were written for.
@@ -39,6 +41,7 @@ vi.mock("@/components/auth/AuthProvider", () => ({
   useSession: () => ({ status: sessionStatus, user: sessionUser }),
 }));
 
+import { FeedContinuationSlot } from "./FeedContinuationSlot";
 import { VideoFeed } from "./VideoFeed";
 
 // jsdom has no IntersectionObserver; record the instances so a test can fire a
@@ -267,5 +270,63 @@ describe("VideoFeed preferred languages", () => {
     act(() => settleContentPreferences());
     await waitFor(() => expect(mocks.getFeed).toHaveBeenCalledTimes(1));
     expect(mocks.getFeed.mock.calls[0][0].language).toBeUndefined();
+  });
+});
+
+// On the home page the Live and "For you" rails follow the feed, and an
+// auto-loading feed has no end to follow. So in auto mode the feed continues
+// BELOW them: the first twelve cards stay put, the rest and the tail render in
+// the page's continuation slot. The rails themselves are never moved, so a sort
+// change (which remounts the feed) does not refetch or re-count them.
+describe("VideoFeed continuation below the page's rails", () => {
+  const videos = Array.from({ length: 20 }, (_, i) => video(i));
+
+  function renderHome(first = videos, total = 41) {
+    return render(
+      <>
+        <VideoFeed sort="recent" initialPage={page(first, total)} />
+        <section aria-label="For you">rail</section>
+        <FeedContinuationSlot />
+      </>,
+    );
+  }
+  const rail = () => screen.getByRole("region", { name: "For you" });
+  const precedes = (a: Node, b: Node) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("continues after the twelfth card, below the rails, when the operator chose auto", async () => {
+    setInstanceDefaultsForTests({ browse_scroll_mode: "auto" });
+    mocks.getFeed.mockResolvedValue({ ...page([video(20)], 41), offset: 20 });
+    renderHome();
+
+    await waitFor(() => expect(precedes(rail(), screen.getByText("Video 12"))).toBe(true));
+    expect(precedes(screen.getByText("Video 11"), rail())).toBe(true);
+    // Its own named list, or it would read as part of the rail above it.
+    const more = screen.getByRole("list", { name: "More videos" });
+    expect(more.contains(screen.getByText("Video 19"))).toBe(true);
+
+    // The tail goes with it: the next page is asked for from below the rails…
+    expect(precedes(rail(), screen.getByTestId("load-more-sentinel"))).toBe(true);
+    await waitFor(() => expect(observers.length).toBeGreaterThan(0));
+    scrollSentinelIntoView();
+    // …and lands there too.
+    expect(more.contains(await screen.findByText("Video 20"))).toBe(true);
+  });
+
+  it("leaves button mode as it was: one list and its button above the rails", () => {
+    renderHome();
+
+    expect(precedes(screen.getByText("Video 19"), rail())).toBe(true);
+    expect(precedes(screen.getByRole("button", { name: "Load more" }), rail())).toBe(true);
+    expect(screen.queryByRole("list", { name: "More videos" })).toBeNull();
+  });
+
+  it("puts nothing below the rails when a short feed has no more pages", async () => {
+    setInstanceDefaultsForTests({ browse_scroll_mode: "auto" });
+    const { container } = renderHome(videos.slice(0, 5), 5);
+    await act(async () => {});
+
+    expect(container.querySelector("[data-feed-continuation]")?.childElementCount).toBe(0);
+    expect(precedes(screen.getByText("Video 4"), rail())).toBe(true);
   });
 });
