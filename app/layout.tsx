@@ -132,7 +132,10 @@ export default async function RootLayout({
               <ToastProvider>
                 <Header instance={instance} />
                 <div className="flex w-full flex-1">
-                  <Sidebar />
+                  {/* A visitor still at the age gate can open only the public
+                      pages; a menu link that bounced back to the gate would be
+                      a dead end. */}
+                  <Sidebar sitePages={ageGate ? pageMenu.filter((page) => publicPageSlugs.includes(page.slug)) : pageMenu} />
                   {/* overflow-x-clip: the watch page's ambient glow deliberately
                       bleeds past the player (components/watch/AmbientGlow.tsx), and
                       this column is where that bleed is absorbed so the document
