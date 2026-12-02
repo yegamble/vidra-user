@@ -177,7 +177,6 @@ export function Header({ instance = null }: { instance?: InstanceConfigSnapshot 
                   {desktopLogo !== phoneLogo ? (
                     <source media="(min-width: 640px)" srcSet={desktopLogo} />
                   ) : null}
-                  {/* eslint-disable-next-line @next/next/no-img-element -- operator-uploaded image served by the backend, not a static asset */}
                   <img
                     src={phoneLogo}
                     alt={hideName ? name : ""}
