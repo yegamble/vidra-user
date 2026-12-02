@@ -18697,6 +18697,8 @@ export interface operations {
             query?: {
                 /** @description Playlist-generation cache key propagated from the parent playlist. */
                 v?: string;
+                /** @description Imported single-file renditions only: "<offset>_<length>", a byte range of the file answered as a complete object (200, with Content-Length equal to length), so one playlist segment is one cacheable URL. At most 134217728 bytes; a malformed value, or a range not wholly inside the file, is 404. Ignored on every other file. */
+                br?: string;
             };
             header?: never;
             path: {
