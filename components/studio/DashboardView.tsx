@@ -184,6 +184,8 @@ function LatestVideoCard({ handle }: { handle: string }) {
               <img
                 src={videoThumbnailUrl(video.id)}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
             ) : null}

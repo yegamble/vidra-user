@@ -87,20 +87,20 @@ describe("Header branding", () => {
     // One logo serves both breakpoints when only one slot is set (decorative
     // alt: the link's accessible name stays the visible instance name).
     const imgs = document.querySelectorAll("img");
-    expect(imgs.length).toBe(2);
-    for (const img of imgs) {
-      expect(img.getAttribute("src")).toBe(`${API}/api/v1/instance/logo/header-wide`);
-      expect(img.getAttribute("alt")).toBe("");
-    }
+    expect(imgs.length).toBe(1);
+    expect(document.querySelector("source")).toBeNull();
+    expect(imgs[0].getAttribute("src")).toBe(`${API}/api/v1/instance/logo/header-wide`);
+    expect(imgs[0].getAttribute("alt")).toBe("");
+    expect(imgs[0].getAttribute("decoding")).toBe("async");
+    expect(imgs[0].getAttribute("fetchpriority")).toBe("high");
   });
 
   it("uses the uploaded instance avatar in the navbar when no header logo is set", () => {
     render(<Header instance={snapshot({ avatar: set("/api/v1/instance/avatar"), logos: {} })} />);
     const imgs = Array.from(document.querySelectorAll("img"));
-    expect(imgs.length).toBe(2);
-    for (const img of imgs) {
-      expect(img.getAttribute("src")).toBe(`${API}/api/v1/instance/avatar`);
-    }
+    expect(imgs.length).toBe(1);
+    expect(document.querySelector("source")).toBeNull();
+    expect(imgs[0].getAttribute("src")).toBe(`${API}/api/v1/instance/avatar`);
   });
 
   it("uses header_square as the compact mark and header_wide for sm+ when both are set", () => {
@@ -114,13 +114,19 @@ describe("Header branding", () => {
         })}
       />,
     );
+    // One <picture>: the browser fetches only the file it will show. The
+    // square file is the fallback img (phones); the wide file is the source for
+    // the same sm (640px) breakpoint the old hidden/sm:block classes used.
     const imgs = Array.from(document.querySelectorAll("img"));
-    expect(imgs.length).toBe(2);
-    const [phone, desktop] = imgs;
-    expect(phone.getAttribute("src")).toBe(`${API}/api/v1/instance/logo/header-square`);
-    expect(phone.className).toContain("sm:hidden");
-    expect(desktop.getAttribute("src")).toBe(`${API}/api/v1/instance/logo/header-wide`);
-    expect(desktop.className).toContain("sm:block");
+    expect(imgs.length).toBe(1);
+    expect(imgs[0].getAttribute("src")).toBe(`${API}/api/v1/instance/logo/header-square`);
+    expect(imgs[0].getAttribute("decoding")).toBe("async");
+    expect(imgs[0].getAttribute("fetchpriority")).toBe("high");
+    expect(imgs[0].parentElement?.tagName).toBe("PICTURE");
+    const sources = document.querySelectorAll("source");
+    expect(sources.length).toBe(1);
+    expect(sources[0].getAttribute("srcset")).toBe(`${API}/api/v1/instance/logo/header-wide`);
+    expect(sources[0].getAttribute("media")).toBe("(min-width: 40rem)");
   });
 
   it("hide_instance_name drops the text only when a logo exists (alt carries the name)", () => {
@@ -134,8 +140,8 @@ describe("Header branding", () => {
     );
     expect(screen.queryByText("ExampleTube")).toBeNull();
     const imgs = Array.from(document.querySelectorAll("img"));
-    expect(imgs.length).toBe(2);
-    for (const img of imgs) expect(img.getAttribute("alt")).toBe("ExampleTube");
+    expect(imgs.length).toBe(1);
+    expect(imgs[0].getAttribute("alt")).toBe("ExampleTube");
   });
 
   it("never renders an empty header: hide_instance_name without a logo keeps the name", () => {

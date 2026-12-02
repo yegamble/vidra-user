@@ -111,7 +111,7 @@ export function AccountMenu() {
         }}
         className="focus-ring flex min-h-11 min-w-11 items-center justify-center rounded-full"
       >
-        <Avatar src={user.has_avatar ? userAvatarUrl(user.id) : null} name={name} className="h-9 w-9 text-xs" />
+        <Avatar src={user.has_avatar ? userAvatarUrl(user.id) : null} name={name} className="h-9 w-9 text-xs" eager />
       </button>
 
       {open ? (
