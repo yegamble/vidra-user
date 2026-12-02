@@ -168,21 +168,24 @@ export function Header({ instance = null }: { instance?: InstanceConfigSnapshot 
                 directly under it — placement (a) of the three sanctioned ribbon
                 uses; decorative (aria-hidden) so the link name stays the brand. */}
             <span className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-fg sm:gap-2 sm:text-xl sm:tracking-[-0.045em]">
-              {phoneLogo !== null ? (
-                // eslint-disable-next-line @next/next/no-img-element -- operator-uploaded image served by the backend, not a static asset
-                <img
-                  src={phoneLogo}
-                  alt={hideName ? name : ""}
-                  className="h-9 w-auto max-w-40 object-contain sm:hidden"
-                />
-              ) : null}
-              {desktopLogo !== null ? (
-                // eslint-disable-next-line @next/next/no-img-element -- operator-uploaded image served by the backend, not a static asset
-                <img
-                  src={desktopLogo}
-                  alt={hideName ? name : ""}
-                  className="hidden h-8 w-auto max-w-48 object-contain sm:block"
-                />
+              {phoneLogo !== null && desktopLogo !== null ? (
+                // ONE <picture>, so the browser fetches only the file it will
+                // show (two always-rendered <img>s fetched both). The media query
+                // is Tailwind's `sm` (640px) — the breakpoint the old
+                // hidden/sm:block pair switched at. Identical URLs need no <source>.
+                <picture>
+                  {desktopLogo !== phoneLogo ? (
+                    <source media="(min-width: 640px)" srcSet={desktopLogo} />
+                  ) : null}
+                  {/* eslint-disable-next-line @next/next/no-img-element -- operator-uploaded image served by the backend, not a static asset */}
+                  <img
+                    src={phoneLogo}
+                    alt={hideName ? name : ""}
+                    decoding="async"
+                    fetchPriority="high"
+                    className="h-9 w-auto max-w-40 object-contain sm:h-8 sm:max-w-48"
+                  />
+                </picture>
               ) : null}
               {hideName ? null : <span>{name}</span>}
             </span>

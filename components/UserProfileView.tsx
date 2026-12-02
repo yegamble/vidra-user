@@ -66,7 +66,7 @@ export function UserProfileView({ profile }: { profile: PublicUserProfile }) {
           <div aria-hidden="true" className="h-[160px] w-full overflow-hidden rounded-2xl bg-gradient-to-br from-surface-strong via-surface-muted to-surface-muted sm:h-[220px]">
             {profile.has_banner ? (
               // eslint-disable-next-line @next/next/no-img-element -- API-served user image
-              <img src={userBannerUrl(profile.id)} alt="" className="h-full w-full object-cover" />
+              <img src={userBannerUrl(profile.id)} alt="" decoding="async" className="h-full w-full object-cover" />
             ) : null}
           </div>
           <div className="-mt-12 flex flex-wrap items-end gap-x-4 gap-y-3 px-2 sm:flex-nowrap sm:gap-5 sm:px-4">

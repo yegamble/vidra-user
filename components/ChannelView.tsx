@@ -329,6 +329,7 @@ function ChannelBanner({ handle }: { handle: string }) {
     <img
       src={channelBannerUrl(handle)}
       alt=""
+      decoding="async"
       onError={() => setBroken(true)}
       className="h-full w-full object-cover"
     />

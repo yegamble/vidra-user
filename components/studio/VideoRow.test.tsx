@@ -40,6 +40,15 @@ function renderRow(video: Video) {
   );
 }
 
+describe("VideoRow thumbnail", () => {
+  it("lazy-loads and async-decodes the row thumbnail", () => {
+    renderRow(row({ has_thumbnail: true }));
+    const img = document.querySelector("img");
+    expect(img?.getAttribute("loading")).toBe("lazy");
+    expect(img?.getAttribute("decoding")).toBe("async");
+  });
+});
+
 // A16 slice 2 measured the sharpest gap in the moderation surface: a blocked
 // video 404s for its OWNER as well as everyone else, leaves every public
 // listing, and sends no notification — while this row, the creator's own
