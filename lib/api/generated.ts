@@ -18697,8 +18697,10 @@ export interface operations {
             query?: {
                 /** @description Playlist-generation cache key propagated from the parent playlist. */
                 v?: string;
-                /** @description Imported single-file renditions only: "<offset>_<length>", a byte range of the file answered as a complete object (200, with Content-Length equal to length), so one playlist segment is one cacheable URL. At most 134217728 bytes; a malformed value, or a range not wholly inside the file, is 404. Ignored on every other file. */
+                /** @description Imported single-file renditions only: "<offset>_<length>", a byte range of the file answered as a complete object (200, with Content-Length equal to length), so one playlist segment is one cacheable URL. At most 67108864 bytes. Served only with the `bs` the variant playlist emitted for this exact range, and with no query parameter the playlist did not emit; anything else is 404. Ignored on every other file. */
                 br?: string;
+                /** @description Signature of `br`, taken verbatim from the variant playlist. Bound to the video, the playlist generation, the file and the range. */
+                bs?: string;
             };
             header?: never;
             path: {
