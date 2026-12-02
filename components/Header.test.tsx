@@ -126,7 +126,7 @@ describe("Header branding", () => {
     const sources = document.querySelectorAll("source");
     expect(sources.length).toBe(1);
     expect(sources[0].getAttribute("srcset")).toBe(`${API}/api/v1/instance/logo/header-wide`);
-    expect(sources[0].getAttribute("media")).toBe("(min-width: 640px)");
+    expect(sources[0].getAttribute("media")).toBe("(min-width: 40rem)");
   });
 
   it("hide_instance_name drops the text only when a logo exists (alt carries the name)", () => {

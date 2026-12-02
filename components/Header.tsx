@@ -175,7 +175,7 @@ export function Header({ instance = null }: { instance?: InstanceConfigSnapshot 
                 // hidden/sm:block pair switched at. Identical URLs need no <source>.
                 <picture>
                   {desktopLogo !== phoneLogo ? (
-                    <source media="(min-width: 640px)" srcSet={desktopLogo} />
+                    <source media="(min-width: 40rem)" srcSet={desktopLogo} />
                   ) : null}
                   <img
                     src={phoneLogo}
