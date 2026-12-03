@@ -152,7 +152,7 @@ export function ThumbnailManager({
       ) : null}
 
       {busy ? <p className="text-xs text-fg-muted">Saving…</p> : null}
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
     </div>
   );
 }
