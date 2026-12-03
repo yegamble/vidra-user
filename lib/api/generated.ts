@@ -2389,7 +2389,7 @@ export interface paths {
         put?: never;
         /**
          * Set a video's poster image
-         * @description Sets a video's poster (owner only). Dispatches on Content-Type. With multipart/form-data it uploads a creator-supplied image as a single "file" part (accepted types JPEG/PNG/WebP by extension; otherwise 415; the served Content-Type is derived from the extension). With application/json body {at_seconds} it picks the poster from the exact frame at that timestamp of the video's processed original, extracted server-side with ffmpeg and stored as JPEG (UPLOAD-04 frame-pick). Either variant replaces any previous or auto-generated thumbnail and does not change the video's state. A non-owner or unknown id is 404. The multipart upload is bounded by the global HTTP body limit. Frame-pick specific: 409 while the video has no processed original yet, 422 when at_seconds is outside [0, duration), 503 when the server has no ffmpeg-backed frame extractor configured.
+         * @description Sets a video's poster (owner only). Dispatches on Content-Type. With multipart/form-data it uploads a creator-supplied image as a single "file" part: the image is decoded and re-encoded before it is stored, so a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 1920x1920 (never enlarged), stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency; the served Content-Type and the stored file's name describe the stored image, not the upload. The multipart upload is limited to 8 MiB, one image upload at a time per account. With application/json body {at_seconds} it picks the poster from the exact frame at that timestamp of the video's processed original, extracted server-side with ffmpeg and stored as JPEG (UPLOAD-04 frame-pick). Either variant replaces any previous or auto-generated thumbnail and does not change the video's state. A non-owner or unknown id is 404. Frame-pick specific: 409 while the video has no processed original yet, 422 when at_seconds is outside [0, duration), 503 when the server has no ffmpeg-backed frame extractor configured.
          */
         post: operations["setVideoThumbnail"];
         delete?: never;
@@ -3744,7 +3744,7 @@ export interface paths {
         put?: never;
         /**
          * Set a playlist's cover image
-         * @description Uploads an owner-supplied cover image as a multipart form with a single "file" part, replacing any previous cover. Accepted types are JPEG/PNG/WebP (by extension; otherwise 415). A non-owner or unknown id is 404. The upload is bounded by the global HTTP body limit.
+         * @description Uploads an owner-supplied cover image as a multipart form with a single "file" part, replacing any previous cover. The image is decoded and re-encoded before it is stored: a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 1920x1920 (never enlarged), stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency. The served Content-Type describes the stored image, not the upload. A non-owner or unknown id is 404 (checked before the body is read). The upload is limited to 8 MiB, one image upload at a time per account.
          */
         post: operations["setPlaylistThumbnail"];
         /**
@@ -6083,7 +6083,7 @@ export interface paths {
         put?: never;
         /**
          * Upload an instance logo slot (admin)
-         * @description Stores one of the instance's typed logo slots (favicon, header-wide, header-square, opengraph — PeerTube LogoType parity; the opengraph slot doubles as the social-card image), replacing any previous one. Same multipart form and re-encoding as the avatar: favicon, header-wide and header-square are scaled down to fit 512x512, opengraph to fit 1280x720. Restricted to admins; audited.
+         * @description Stores one of the instance's typed logo slots (favicon, header-wide, header-square, opengraph — PeerTube LogoType parity; the opengraph slot doubles as the social-card image), replacing any previous one. Same multipart form and re-encoding as the avatar: favicon, header-wide and header-square are scaled down to fit 512x512, opengraph to fit 1920x1920. Restricted to admins; audited.
          */
         post: operations["setInstanceLogo"];
         /**
@@ -18918,7 +18918,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The poster image (JPEG/PNG/WebP).
+                     * @description The poster image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -18977,7 +18977,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -18995,9 +19004,21 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Server-side frame extraction is not available (no ffmpeg-backed extractor). */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description For an image upload, the server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour). For a frame-pick, server-side frame extraction is not available (no ffmpeg-backed extractor). */
             503: {
                 headers: {
+                    /** @description Present on the `image_busy` response. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -23253,7 +23274,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The cover image (JPEG/PNG/WebP).
+                     * @description The cover image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -23296,9 +23317,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour). */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
