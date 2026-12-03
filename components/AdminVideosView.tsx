@@ -488,7 +488,7 @@ function VideoCell({ video }: { video: AdminVideo }) {
       >
         {video.has_thumbnail ? (
           // eslint-disable-next-line @next/next/no-img-element -- authenticated backend media URL
-          <img src={thumbnail} alt="" className="h-full w-full object-cover" />
+          <img src={thumbnail} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : (
           <span className="flex h-full items-center justify-center text-fg-muted"><VideoIcon size={24} /></span>
         )}

@@ -11,7 +11,22 @@ vi.mock("@/lib/api", () => ({
   isSensitiveVideo: () => false,
   isUploadCancelled: () => false,
   resumableUpload: vi.fn(),
-  videoThumbnailUrl: () => "",
+  videoThumbnailUrl: (id: string, _pt?: string | null, version?: string | null) =>
+    `/thumb/${id}${version ? `?v=${version}` : ""}`,
+}));
+
+vi.mock("@/components/CaptionsManager", () => ({ CaptionsManager: () => null }));
+vi.mock("@/components/ChaptersManager", () => ({ ChaptersManager: () => null }));
+vi.mock("@/components/EmbedPrivacyManager", () => ({ EmbedPrivacyManager: () => null }));
+
+// The real manager is exercised in ThumbnailManager.test.tsx; here it only has
+// to report that the poster changed.
+vi.mock("@/components/ThumbnailManager", () => ({
+  ThumbnailManager: ({ onChanged }: { onChanged?: () => void }) => (
+    <button type="button" onClick={onChanged}>
+      simulate poster change
+    </button>
+  ),
 }));
 
 import { VideoRow } from "@/components/studio/VideoRow";
@@ -39,6 +54,37 @@ function renderRow(video: Video) {
     <VideoRow video={video} config={null} onUpdated={() => {}} onDeleted={() => {}} />,
   );
 }
+
+describe("VideoRow thumbnail", () => {
+  it("requests the versioned poster URL from the API's thumbnail_version", () => {
+    renderRow(row({ has_thumbnail: true, thumbnail_version: "old1" }));
+    expect(document.querySelector("img")?.getAttribute("src")).toMatch(/\?v=old1$/);
+  });
+
+  it("after the poster is replaced, stops using the stale versioned URL", () => {
+    render(
+      <VideoRow
+        video={row({ has_thumbnail: true, thumbnail_version: "old1" })}
+        config={null}
+        initiallyEditing
+        onUpdated={() => {}}
+        onDeleted={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByText("simulate poster change"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" })); // back to the view row
+    const src = document.querySelector("img")?.getAttribute("src") ?? "";
+    expect(src).not.toContain("v=old1");
+    expect(src).toMatch(/\?_r=1$/);
+  });
+
+  it("lazy-loads and async-decodes the row thumbnail", () => {
+    renderRow(row({ has_thumbnail: true }));
+    const img = document.querySelector("img");
+    expect(img?.getAttribute("loading")).toBe("lazy");
+    expect(img?.getAttribute("decoding")).toBe("async");
+  });
+});
 
 // A16 slice 2 measured the sharpest gap in the moderation surface: a blocked
 // video 404s for its OWNER as well as everyone else, leaves every public

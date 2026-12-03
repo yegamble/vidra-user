@@ -197,6 +197,8 @@ function RemotePlayer({ video, onEnded }: { video: RemoteVideo; onEnded?: () => 
           <img
             src={remoteVideoThumbnailUrl(video.id)}
             alt=""
+            loading="lazy"
+            decoding="async"
             className="max-h-32 rounded-lg object-cover opacity-80"
           />
         ) : null}

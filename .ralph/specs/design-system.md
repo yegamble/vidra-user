@@ -300,7 +300,7 @@ are 10 seconds. Rapid repeats show a cumulative total, resetting after 750ms
 or a direction change. Touch seeks use the outer 35% on each side; the middle
 30% reveals controls first if hidden, then single-tap toggles playback. Side
 single-taps only reveal controls; a second nearby tap within 300ms begins seeking.
-These regions/time windows are SizeTube/Vidra choices, not claimed YouTube
+These regions/time windows are Vidra choices, not claimed YouTube
 constants. Drags, long presses and multitouch cancel tap recognition. Touch
 handlers attach only to the video surface and leave controls, scrolling and
 pinch zoom alone.

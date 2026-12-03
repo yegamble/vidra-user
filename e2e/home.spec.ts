@@ -338,3 +338,73 @@ test("the feed auto-loads when the operator chose infinite scroll", async ({ pag
   await expect(page.getByRole("heading", { name: "Feed Video 21" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Feed Video 1", exact: true })).toBeVisible();
 });
+
+// An auto-loading feed has no end, so the rails that follow it ("For you" /
+// "Trending now", Live now) were out of reach for as long as there were videos
+// to load. The feed now keeps its first twelve cards above them and continues
+// below, and the rail does not move when a page lands.
+test("with infinite scroll the rail follows twelve cards and the feed continues below it", async ({
+  page,
+}) => {
+  await page.route(/\/api\/v1\/instance$/, (route) =>
+    route.fulfill({
+      json: {
+        name: "Vidra",
+        defaults: {
+          feed_sort: "recent",
+          feed_scope: "local",
+          browse_scroll_mode: "auto",
+          landing_page: "home-recent",
+          theme: "system",
+          player_autoplay: false,
+          miniature_prefer_author_display_name: false,
+          publish: { privacy: "public", licence: 1, comment_policy: "enabled", download_enabled: true },
+        },
+      },
+    }),
+  );
+  await page.route(FEED_URL, (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? "0");
+    route.fulfill({
+      json: {
+        videos:
+          offset === 0
+            ? Array.from({ length: 20 }, (_, i) => video(`v${i}`, `Feed Video ${i + 1}`, 1))
+            : [video("v20", "Feed Video 21", 1)],
+        total: 21,
+        sort: "recent",
+        limit: 20,
+        offset,
+      },
+    });
+  });
+  await page.route(/\/api\/v1\/recommendations\/home(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 8 }, (_, i) => video(`r${i}`, `Rail Video ${i + 1}`, 10)),
+        personalized: false,
+        source: "fallback",
+      },
+    }),
+  );
+
+  await page.goto("/");
+  const rail = page.locator('section[aria-label="Trending now"]');
+  await expect(rail).toBeVisible();
+  // Distance from the top of the document, so scrolling does not change it.
+  const top = (name: string) =>
+    page
+      .getByRole("heading", { name, exact: true })
+      .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const railTop = () => rail.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+
+  await expect.poll(async () => (await top("Feed Video 13")) > (await railTop())).toBe(true);
+  expect(await top("Feed Video 12")).toBeLessThan(await railTop());
+  await expect(page.getByRole("list", { name: "More videos" })).toBeVisible();
+
+  const before = await railTop();
+  await page.getByTestId("load-more-sentinel").scrollIntoViewIfNeeded();
+  await expect(page.getByRole("heading", { name: "Feed Video 21" })).toBeVisible();
+  expect(await top("Feed Video 21")).toBeGreaterThan(before);
+  expect(Math.abs((await railTop()) - before)).toBeLessThan(1);
+});

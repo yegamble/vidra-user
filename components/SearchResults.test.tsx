@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const previewMocks = vi.hoisted(() => ({
@@ -136,6 +136,11 @@ vi.mock("@/lib/api", () => ({
 
 import { api, type AccountSearchResult, type Channel, type Video } from "@/lib/api";
 import { setInstanceDefaultsForTests } from "@/lib/instance-defaults";
+import {
+  installIntersectionObserver,
+  observers,
+  scrollSentinelIntoView,
+} from "@/lib/test-intersection-observer";
 import { navigation } from "@/lib/test-navigation";
 import { SearchResults } from "@/components/SearchResults";
 
@@ -713,5 +718,213 @@ describe("SearchResults emits exactly one search.submitted per submitted search"
     await screen.findByRole("heading", { name: "Match one" });
     expect(submitted()).toHaveLength(1);
     optionalSession = null;
+  });
+});
+
+// Infinite scroll on the results page is the operator's `browse_scroll_mode`.
+// The mechanism has its own tests (use-auto-load, ListTail); these prove SEARCH
+// is wired to it on all three tabs: the right offset and facets, the analytics
+// that must not notice paging, and the seams between pages. What a real
+// observer does after a failed or empty page is counted in e2e/search.spec.ts.
+describe("SearchResults auto-load (browse_scroll_mode)", () => {
+  const firstPage = Array.from({ length: 20 }, (_, i) => video(`v${i}`, `Match ${i}`));
+
+  // Twenty rows, then whatever the second page is given.
+  function twoPages(second: Video[] = [video("v20", "Match 20")]) {
+    searchVideos.mockImplementation((_q, params) =>
+      Promise.resolve({
+        videos: (params?.offset ?? 0) === 0 ? firstPage : second,
+        total: 20 + second.length,
+        has_more: (params?.offset ?? 0) === 0,
+        limit: 20,
+        offset: params?.offset ?? 0,
+      } as never),
+    );
+  }
+
+  async function reachTheEndOfPageOne() {
+    await screen.findByRole("heading", { name: "Match 0" });
+    await waitFor(() => expect(observers.length).toBeGreaterThan(0));
+    scrollSentinelIntoView();
+  }
+
+  beforeEach(installIntersectionObserver);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("observes nothing and keeps the button when the operator left the default", async () => {
+    twoPages();
+    render(<SearchResults query="grading" />);
+
+    expect(await screen.findByRole("button", { name: "Load more" })).toBeTruthy();
+    expect(observers).toHaveLength(0);
+    expect(searchVideos).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads the next page of videos from the sentinel, with the same facets and no button", async () => {
+    setInstanceDefaultsForTests({ browse_scroll_mode: "auto" });
+    twoPages();
+    render(<SearchResults query="grading" filters={{ category: "7" }} />);
+    await screen.findByRole("heading", { name: "Match 0" });
+
+    // Auto-load carries the list, so the manual button steps aside.
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    await reachTheEndOfPageOne();
+
+    expect(await screen.findByRole("heading", { name: "Match 20" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Match 0" })).toBeTruthy();
+    expect(searchVideos).toHaveBeenLastCalledWith(
+      "grading",
+      expect.objectContaining({ offset: 20, limit: 20, category: "7" }),
+      expect.anything(),
+    );
+    // The last page landed: nothing is left to watch for or to press.
+    await waitFor(() => expect(screen.queryByTestId("load-more-sentinel")).toBeNull());
+    expect(searchVideos).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["channels", searchChannels, (i: number) => channel(`c${i}`, `chan-${i}`), "CHAN-0", "CHAN-20"],
+    ["accounts", searchAccounts, (i: number) => account(`a${i}`, `user-${i}`), "USER-0", "USER-20"],
+  ] as const)("pages the %s tab from the sentinel, once per row, and stops at its total", async (type, endpoint, make, first, last) => {
+    setInstanceDefaultsForTests({ browse_scroll_mode: "auto" });
+    // The second page opens with the first page's last row: the seam case.
+    endpoint.mockImplementation(((_q: string, window?: { offset?: number }) =>
+      Promise.resolve({
+        query: "grading",
+        [type]: (window?.offset ?? 0) === 0 ? Array.from({ length: 20 }, (_, i) => make(i)) : [make(19), make(20)],
+        total: 22,
+        limit: 20,
+        offset: window?.offset ?? 0,
+      })) as never);
+    render(<SearchResults query="grading" type={type} />);
+    await screen.findByText(first);
+    await waitFor(() => expect(observers.length).toBeGreaterThan(0));
+    scrollSentinelIntoView();
+
+    expect(await screen.findByText(last)).toBeTruthy();
+    expect(endpoint).toHaveBeenLastCalledWith(
+      "grading",
+      expect.objectContaining({ offset: 20 }),
+      expect.anything(),
+    );
+    expect(screen.getAllByText(last.replace("20", "19"))).toHaveLength(1);
+    // These endpoints report a total and no has_more: 22 of 22 retires the tail
+    // and closes the list the way the videos tab does.
+    await waitFor(() => expect(screen.queryByTestId("load-more-sentinel")).toBeNull());
+    expect(screen.getByText("End of results.")).toBeTruthy();
+    expect(searchVideos).not.toHaveBeenCalled();
+  });
+
+  it("does not count an automatic page as a submitted search, and keeps positions absolute", async () => {
+    setInstanceDefaultsForTests({ browse_scroll_mode: "auto" });
+    twoPages();
+    render(<SearchResults query="grading" />);
+    await reachTheEndOfPageOne();
+    fireEvent.click(await screen.findByRole("heading", { name: "Match 20" }));
+
+    const events = trackSearchEvent.mock.calls.map(([event]) => event as { type: string });
+    expect(events.filter((event) => event.type === "search.submitted")).toHaveLength(1);
+    // The 21st row of the list, not the first row of its page.
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "search.result_clicked", video_id: "v20", position: 20 }),
+    );
+  });
+
+  it("does not list a result twice when the ranking shifts between pages", async () => {
+    setInstanceDefaultsForTests({ browse_scroll_mode: "auto" });
+    // Every page is ranked afresh, so a row can slide across the seam: the
+    // second page opens with the first page's last result.
+    twoPages([video("v19", "Match 19"), video("v20", "Match 20")]);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<SearchResults query="grading" />);
+    await reachTheEndOfPageOne();
+    await screen.findByRole("heading", { name: "Match 20" });
+
+    expect(screen.getAllByRole("heading", { name: "Match 19" })).toHaveLength(1);
+    expect(errors.mock.calls.filter(([message]) => String(message).includes("same key"))).toHaveLength(0);
+    errors.mockRestore();
+  });
+
+  it("drops an automatic page that lands after the search has changed", async () => {
+    setInstanceDefaultsForTests({ browse_scroll_mode: "auto" });
+    let land: (page: unknown) => void = () => {};
+    searchVideos.mockImplementation((q, params) => {
+      const offset = params?.offset ?? 0;
+      // The first search's second page hangs until the test releases it.
+      if (q === "grading" && offset > 0) return new Promise((resolve) => (land = resolve)) as never;
+      return Promise.resolve({
+        videos: q === "grading" ? firstPage : [video("n1", "New match")],
+        total: q === "grading" ? 21 : 1,
+        has_more: q === "grading",
+        limit: 20,
+        offset,
+      } as never);
+    });
+    const { rerender } = render(<SearchResults query="grading" />);
+    await reachTheEndOfPageOne();
+    await waitFor(() => expect(searchVideos).toHaveBeenCalledTimes(2));
+
+    rerender(<SearchResults query="colour" />);
+    await screen.findByRole("heading", { name: "New match" });
+    await act(async () => {
+      land({ videos: [video("v20", "Match 20")], total: 21, has_more: false, limit: 20, offset: 20 });
+    });
+
+    expect(screen.queryByRole("heading", { name: "Match 20" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Match 0" })).toBeNull();
+    // Abandoned, not merely ignored.
+    expect((searchVideos.mock.calls[1][2] as AbortSignal).aborted).toBe(true);
+  });
+});
+
+// A list that simply stops looks the same as one that stalled, and infinite
+// scroll reaches the end in seconds. The last line says which it is.
+describe("SearchResults end of results", () => {
+  it("says the list is complete once every result is shown", async () => {
+    searchVideos.mockResolvedValue({
+      videos: [video("v1", "Match one")],
+      total: 1,
+      has_more: false,
+      limit: 20,
+      offset: 0,
+    } as never);
+    render(<SearchResults query="grading" />);
+    await screen.findByRole("heading", { name: "Match one" });
+
+    expect(screen.getByText("End of results.")).toBeTruthy();
+  });
+
+  it("suggests narrowing the search when the server's count was only a floor", async () => {
+    searchVideos.mockResolvedValue({
+      videos: Array.from({ length: 20 }, (_, i) => video(`v${i}`, `Match ${i}`)),
+      total: 1000,
+      total_is_lower_bound: true,
+      has_more: false,
+      limit: 20,
+      offset: 0,
+    } as never);
+    render(<SearchResults query="grading" />);
+    await screen.findByRole("heading", { name: "Match 0" });
+
+    expect(screen.getByText("End of results. Narrow your search to see more.")).toBeTruthy();
+  });
+
+  it("says nothing while more can still load, or when nothing matched", async () => {
+    searchVideos.mockResolvedValue({
+      videos: [video("v1", "Match one")],
+      total: 2,
+      has_more: true,
+      limit: 20,
+      offset: 0,
+    } as never);
+    const { unmount } = render(<SearchResults query="grading" />);
+    await screen.findByRole("heading", { name: "Match one" });
+    expect(screen.queryByText(/End of results/)).toBeNull();
+    unmount();
+
+    searchVideos.mockResolvedValue({ videos: [], total: 0, has_more: false, limit: 20, offset: 0 } as never);
+    render(<SearchResults query="grading" />);
+    await screen.findByText("No results");
+    expect(screen.queryByText(/End of results/)).toBeNull();
   });
 });

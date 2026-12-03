@@ -1076,7 +1076,7 @@ test("branding: six asset slots, inline type validation, upload, and confirmed r
     buffer: Buffer.from("gif"),
   });
   await expect(
-    page.getByText("The image must be a JPEG, PNG, or WebP."),
+    page.getByText("The image must be a JPEG, PNG, or WebP (not animated)."),
   ).toBeVisible();
   expect(uploadRequests).toBe(0);
 

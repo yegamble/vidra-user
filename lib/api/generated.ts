@@ -124,6 +124,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List public menu links in display order */
+        get: operations["listMenuPages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** Read a published page by its stable slug */
+        get: operations["getSitePage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all published pages, including those omitted from menus */
+        get: operations["listAdminSitePages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Publish a new page or edit the revision opened by the administrator */
+        put: operations["saveSitePage"];
+        post?: never;
+        /** Remove the page and its menu entry */
+        delete: operations["deleteSitePage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instance/about": {
         parameters: {
             query?: never;
@@ -1488,7 +1561,7 @@ export interface paths {
         put?: never;
         /**
          * Set a channel's avatar image
-         * @description Uploads the channel's avatar (owner only) as a multipart form with a single "file" part, replacing any previous one. Accepted types are JPEG/PNG/WebP (by extension; otherwise 415); the served Content-Type is derived from the extension. A non-owner or unknown handle is 404 (the route does not reveal whether the caller could act on it). The upload is bounded by the global HTTP body limit.
+         * @description Uploads the channel's avatar (owner only) as a multipart form with a single "file" part, replacing any previous one. The image is decoded and re-encoded before it is stored: a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 512x512, stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency. The ProfileImage in the response and the served Content-Type describe the stored image, not the upload. A non-owner or unknown handle is 404 (the route does not reveal whether the caller could act on it). The upload is limited to 8 MiB, one at a time per account.
          */
         post: operations["setChannelAvatar"];
         /**
@@ -1516,7 +1589,7 @@ export interface paths {
         put?: never;
         /**
          * Set a channel's banner image
-         * @description Uploads the channel's banner (owner only) as a multipart form with a single "file" part, replacing any previous one. Same type gate, size bound, and 404-for-non-owner semantics as the avatar route.
+         * @description Uploads the channel's banner (owner only) as a multipart form with a single "file" part, replacing any previous one. Re-encoded before storage exactly as the avatar route describes, scaled down to fit 2048x2048; same 8 MiB limit and 404-for-non-owner semantics.
          */
         post: operations["setChannelBanner"];
         /**
@@ -1540,7 +1613,7 @@ export interface paths {
         put?: never;
         /**
          * Set the authenticated user's avatar image
-         * @description Uploads the caller's account avatar as a multipart form with a single "file" part, replacing any previous one. Accepted types are JPEG/PNG/WebP (by extension; otherwise 415); the served Content-Type is derived from the extension. The upload is bounded by the global HTTP body limit. Served publicly at GET /users/{id}/avatar.
+         * @description Uploads the caller's account avatar as a multipart form with a single "file" part, replacing any previous one. The image is decoded and re-encoded before it is stored: a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 512x512, stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency. The ProfileImage in the response and the served Content-Type describe the stored image, not the upload. The upload is limited to 8 MiB, one at a time per account. Served publicly at GET /users/{id}/avatar.
          */
         post: operations["setMyAvatar"];
         /**
@@ -1564,7 +1637,7 @@ export interface paths {
         put?: never;
         /**
          * Set the authenticated user's banner image
-         * @description Uploads the caller's account (profile) banner as a multipart form with a single "file" part, replacing any previous one. Same type gate and size bound as the avatar route. Served publicly at GET /users/{id}/banner.
+         * @description Uploads the caller's account (profile) banner as a multipart form with a single "file" part, replacing any previous one. Re-encoded before storage exactly as the avatar route describes, scaled down to fit 2048x2048; same 8 MiB limit. Served publicly at GET /users/{id}/banner.
          */
         post: operations["setMyBanner"];
         /**
@@ -2235,6 +2308,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{id}/ipfs-reference/{generation}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an individually approved current public HLS reference
+         * @description This optional same-origin source reads through the operator's IPFS reference node. Follow relative playlist links with literal directory separators. GET and HEAD check publication approval and live eligibility on every request. Responses are private and must not be cached.
+         */
+        get: operations["getApprovedReferenceFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{id}/hls/master.m3u8": {
         parameters: {
             query?: never;
@@ -2296,7 +2389,7 @@ export interface paths {
         put?: never;
         /**
          * Set a video's poster image
-         * @description Sets a video's poster (owner only). Dispatches on Content-Type. With multipart/form-data it uploads a creator-supplied image as a single "file" part (accepted types JPEG/PNG/WebP by extension; otherwise 415; the served Content-Type is derived from the extension). With application/json body {at_seconds} it picks the poster from the exact frame at that timestamp of the video's processed original, extracted server-side with ffmpeg and stored as JPEG (UPLOAD-04 frame-pick). Either variant replaces any previous or auto-generated thumbnail and does not change the video's state. A non-owner or unknown id is 404. The multipart upload is bounded by the global HTTP body limit. Frame-pick specific: 409 while the video has no processed original yet, 422 when at_seconds is outside [0, duration), 503 when the server has no ffmpeg-backed frame extractor configured.
+         * @description Sets a video's poster (owner only). Dispatches on Content-Type. With multipart/form-data it uploads a creator-supplied image as a single "file" part: the image is decoded and re-encoded before it is stored, so a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 1920x1920 (never enlarged), stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency; the served Content-Type and the stored file's name describe the stored image, not the upload. The multipart upload is limited to 8 MiB, one image upload at a time per account. With application/json body {at_seconds} it picks the poster from the exact frame at that timestamp of the video's processed original, extracted server-side with ffmpeg and stored as JPEG (UPLOAD-04 frame-pick). Either variant replaces any previous or auto-generated thumbnail and does not change the video's state. A non-owner or unknown id is 404. Frame-pick specific: 409 while the video has no processed original yet, 422 when at_seconds is outside [0, duration), 503 when the server has no ffmpeg-backed frame extractor configured.
          */
         post: operations["setVideoThumbnail"];
         delete?: never;
@@ -2648,7 +2741,7 @@ export interface paths {
         put?: never;
         /**
          * Open a resumable (chunked) upload session
-         * @description Opens a chunked/resumable upload for a video's original file (owner only). The declared size, filename extension, and the caller's storage quota are validated UP FRONT: a non-video extension is 415, a size beyond UPLOAD_MAX_SIZE is 413, and a size that would exceed the caller's quota is 422 (code quota_exceeded; the rolling-24h daily upload quota answers code daily_quota_exceeded). Returns the upload id, the fixed chunk size to send (every chunk but the last must be exactly this many bytes), the total number of chunks, and the 24h session expiry. Upload each chunk with PUT /api/v1/uploads/{upload_id}/chunks/{n}, then POST /api/v1/uploads/{upload_id}/complete, which ACCEPTS the completion (202) and queues the assembly + the same pipeline a direct upload runs; poll GET /api/v1/uploads/{upload_id} until its state is completed or failed. Non-owner/unknown video → 404.
+         * @description Opens a chunked/resumable upload for a video's original file (owner only). The declared size, filename extension, and the caller's storage quota are validated UP FRONT: a non-video extension is 415, a size beyond UPLOAD_MAX_SIZE is 413, and a size that would exceed the caller's quota is 422 (code quota_exceeded; the rolling-24h daily upload quota answers code daily_quota_exceeded). Returns the upload id, the fixed chunk size to send (every chunk but the last must be exactly this many bytes), the total number of chunks, and the 24h session expiry. Upload each chunk with PUT /api/v1/uploads/{upload_id}/chunks/{n}, then POST /api/v1/uploads/{upload_id}/complete, which ACCEPTS the completion (202) and queues the assembly + the same pipeline a direct upload runs; poll GET /api/v1/uploads/{upload_id} until its state is completed or failed. Non-owner/unknown video → 404. Instances with the private upload processor can accept resumable inputs up to 21,474,836,480 bytes. Inputs over 2,147,483,645 bytes are reconstructed in isolation. After scanning, the processed MP4 supplies playback and downloads. The exact input remains in private staging until cleanup. Direct uploads, replacements, and URL imports retain the smaller whole-file limit on these instances.
          *
          *     BATCH GUARD (UPLOAD-10): a caller may hold at most UPLOAD_MAX_ACTIVE_SESSIONS_PER_USER active (unfinished, unexpired) upload sessions at once (instance default 5; 0 disables the limit). Opening one past the cap is 429 with the stable code too_many_active_uploads — a batch-upload client should queue and retry once an in-flight session completes or is cancelled (either frees a slot). This is a fairness guard, not a security boundary; batching stays client-orchestrated over these per-video session endpoints (there is no /uploads/batch surface).
          */
@@ -3651,7 +3744,7 @@ export interface paths {
         put?: never;
         /**
          * Set a playlist's cover image
-         * @description Uploads an owner-supplied cover image as a multipart form with a single "file" part, replacing any previous cover. Accepted types are JPEG/PNG/WebP (by extension; otherwise 415). A non-owner or unknown id is 404. The upload is bounded by the global HTTP body limit.
+         * @description Uploads an owner-supplied cover image as a multipart form with a single "file" part, replacing any previous cover. The image is decoded and re-encoded before it is stored: a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 1920x1920 (never enlarged), stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency. The served Content-Type describes the stored image, not the upload. A non-owner or unknown id is 404 (checked before the body is read). The upload is limited to 8 MiB, one image upload at a time per account.
          */
         post: operations["setPlaylistThumbnail"];
         /**
@@ -5745,7 +5838,7 @@ export interface paths {
         };
         /**
          * Durable job-queue status (admin)
-         * @description Returns an operations snapshot of every durable background-work queue (transcode_jobs, federation_deliveries, import_jobs, caption_jobs, account_exports, upload_sessions, storage_migrations, cdn_purge_jobs): per-queue depth counts by state (pending/running/done/failed) plus the age of the oldest still-pending item (a stuck-worker signal), and a merged recent-failures list. This is the backend contract behind the admin jobs page. Failures carry only id/error/attempts — never a source URL, inbox URL, storage key, or any argument. No separate worker heartbeat store exists: a healthy worker keeps pending/oldest_pending_age low, and dead-lettered rows surface in failed + recent_failures. Restricted to admins.
+         * @description Returns an operations snapshot of every durable background-work queue (transcode_jobs, federation_deliveries, import_jobs, caption_jobs, account_exports, upload_sessions, storage_migrations, cdn_purge_jobs, media_ipfs_pins, federation_outbox_crawls): per-queue depth counts by state (pending/running/done/failed) plus the age of the oldest still-pending item (a stuck-worker signal), and a merged recent-failures list. This is the backend contract behind the admin jobs page. Failures carry only id/error/attempts — never a source URL, inbox URL, storage key, or any argument. No separate worker heartbeat store exists: a healthy worker keeps pending/oldest_pending_age low, and dead-lettered rows surface in failed + recent_failures. Restricted to admins.
          */
         get: operations["listJobs"];
         put?: never;
@@ -5942,7 +6035,7 @@ export interface paths {
         put?: never;
         /**
          * Upload the instance avatar (admin)
-         * @description Stores the instance's avatar (config-parity W1; multipart form field "file", JPEG/PNG/WebP by extension, otherwise 415 — the same gate as user/channel avatars), replacing any previous one. Bounded by the global HTTP body limit. Restricted to admins; audited (admin.instance_asset.update). The GET /api/v1/instance branding block reflects the new URL immediately.
+         * @description Stores the instance's avatar (config-parity W1; multipart form field "file"), replacing any previous one. Re-encoded before storage exactly as user/channel avatars are (JPEG, PNG or still WebP by content, otherwise 415; scaled down to fit 512x512; stored as JPEG, or PNG when transparent). Limited to 8 MiB. Restricted to admins; audited (admin.instance_asset.update). The GET /api/v1/instance branding block reflects the new URL immediately.
          */
         post: operations["setInstanceAvatar"];
         /**
@@ -5966,7 +6059,7 @@ export interface paths {
         put?: never;
         /**
          * Upload the instance banner (admin)
-         * @description Stores the instance's banner, replacing any previous one. Same multipart/type gate as the avatar. Restricted to admins; audited.
+         * @description Stores the instance's banner, replacing any previous one. Same multipart form and re-encoding as the avatar, scaled down to fit 2048x2048. Restricted to admins; audited.
          */
         post: operations["setInstanceBanner"];
         /**
@@ -5990,7 +6083,7 @@ export interface paths {
         put?: never;
         /**
          * Upload an instance logo slot (admin)
-         * @description Stores one of the instance's typed logo slots (favicon, header-wide, header-square, opengraph — PeerTube LogoType parity; the opengraph slot doubles as the social-card image), replacing any previous one. Same multipart/type gate as the avatar. Restricted to admins; audited.
+         * @description Stores one of the instance's typed logo slots (favicon, header-wide, header-square, opengraph — PeerTube LogoType parity; the opengraph slot doubles as the social-card image), replacing any previous one. Same multipart form and re-encoding as the avatar: favicon, header-wide and header-square are scaled down to fit 512x512, opengraph to fit 1920x1920. Restricted to admins; audited.
          */
         post: operations["setInstanceLogo"];
         /**
@@ -6687,7 +6780,7 @@ export interface paths {
         };
         /**
          * List accounts (admin)
-         * @description Returns accounts, newest first, optionally filtered by a username/email substring (q). Admins and moderators. Paginated via limit (1–200, default 50) and offset; `total` counts the accounts matching the same q, so a client can tell how many pages exist.
+         * @description Admins and moderators can search accounts by username or email substring (q). Results are ordered newest first, with account ID breaking ties. Filter selection precedes pagination. The total counts the selected group. Counts cover every account matching q, independent of the selected group, limit and offset.
          */
         get: operations["listUsers"];
         put?: never;
@@ -6819,7 +6912,7 @@ export interface components {
             /** @description Present only when the component is degraded or down. */
             error?: string;
             /**
-             * @description Component-specific facts beside the verdict, omitted when a component has none. Only the federation component sets it today, with pending, dead_lettered and — when anything has ever been delivered — last_delivered_at as an RFC 3339 timestamp. last_delivered_at is what separates a DRAINED federation queue from an ABANDONED one: both read as zero pending, and only the time of the last success tells them apart. It is absent rather than zero on an instance that has never delivered anything.
+             * @description Component-specific facts beside the verdict, omitted when a component has none. Federation reports pending and dead_lettered counts and the last successful delivery time, last_delivered_at, when available. On the admin system endpoint, ipfs_reference reports probed_at as an RFC 3339 timestamp and pinned as the verified number of approved reference roots. An unknown count is omitted. An expired observation degrades this component. The ipfs asset mirror has its own verdict.
              * @example {
              *       "pending": "0",
              *       "dead_lettered": "2",
@@ -7018,6 +7111,11 @@ export interface components {
                 name: string;
                 display_name: string;
             }[];
+            /**
+             * Format: uri
+             * @description Default PDS for new cross-post connections when the instance enables ATProto.
+             */
+            atproto_pds_url?: string;
             /** @description Whether ATProto identity login (Bluesky / any self-hosted PDS) is enabled (ATPROTO_LOGIN_ENABLED). When true, render a "sign in with a handle" affordance that POSTs to /api/v1/auth/atproto/start. Independent of oauth_providers above. */
             atproto_login?: boolean;
             /** @description Whether ActivityPub federation is enabled on this instance (gates remote-content surfaces such as remote follows and remote videos). */
@@ -7302,6 +7400,39 @@ export interface components {
             url: string;
             is_fallback: boolean;
         };
+        SitePageInput: {
+            title: string;
+            /** @description Markdown up to 100 KiB. */
+            body: string;
+            menu_label?: string;
+            /** @default false */
+            in_menu: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            menu_order: number;
+            /**
+             * Format: uuid
+             * @description Omit to create. Supply the current revision to edit.
+             */
+            revision?: string;
+        };
+        SitePageSummary: {
+            slug: string;
+            title: string;
+            /** @description Empty uses the page title. */
+            menu_label: string;
+            in_menu: boolean;
+            /** Format: int32 */
+            menu_order: number;
+            /** Format: uuid */
+            revision: string;
+        };
+        SitePage: components["schemas"]["SitePageSummary"] & {
+            /** @description Raw Markdown. */
+            body: string;
+        };
         /** @description The operator-authored about-page texts (spec instance-platform-info). Every field is RAW markdown, "" when unset. */
         InstanceAboutResponse: {
             /** @description The long instance description (same value as GET /instance). */
@@ -7421,7 +7552,7 @@ export interface components {
             /** @enum {string} */
             kind: "avatar" | "banner";
             /**
-             * @description Derived from the upload's file extension.
+             * @description The type of the stored image. Uploads are re-encoded, so this is image/jpeg or image/png whatever was uploaded; images stored before re-encoding was introduced may still be image/webp.
              * @example image/png
              */
             content_type: string;
@@ -7695,6 +7826,11 @@ export interface components {
             sensitive_reason: string;
             /**
              * Format: date-time
+             * @description When the video was published on its source instance, if known. For display and newest-first browsing, fall back to created_at when absent.
+             */
+            published_at?: string;
+            /**
+             * Format: date-time
              * @description Creation time. On a remote card this is the origin's published time (falling back to when the video was fetched).
              */
             created_at: string;
@@ -7717,7 +7853,7 @@ export interface components {
             support?: string;
             /**
              * Format: date-time
-             * @description When the video was FIRST published elsewhere (a PeerTube import's originallyPublishedAt, or a date the creator set). Present on the detail and create/update views when known; omitted for anything first published on this instance, where created_at is the only date.
+             * @description When the video was FIRST published elsewhere (a PeerTube import's originallyPublishedAt, or a date the creator set). Present on the detail and create/update views when known; omitted for anything first published on this instance.
              */
             originally_published_at?: string;
             /** @description Probed duration in whole seconds, recorded by the media probe. Present on the detail endpoint and on card/feed views (feed, search, channel lists, subscriptions, saved, history) so a card can show a length badge or resume progress bar; omitted when unknown (not yet probed). */
@@ -7728,6 +7864,8 @@ export interface components {
             height?: number | null;
             /** @description Whether a poster image is available at GET /videos/{id}/thumbnail. Present on the detail endpoint; omitted on list/feed views. */
             has_thumbnail?: boolean;
+            /** @description Opaque token naming the poster's current bytes. Append it as `?v=` to the thumbnail URL (`/videos/{id}/thumbnail?v=<token>`) to get a URL whose bytes never change, which caches for a long time. Absent or empty means use the bare thumbnail URL: the video has no poster, the poster has no recorded hash, or the video is not publicly viewable (private, unlisted, unpublished, blocked, or behind the sensitive sign-in wall). Present on detail and card views alike. */
+            thumbnail_version?: string;
             /** @description Present (true) on a LISTED sensitive video for a caller without a session while the instance's `sensitive_anonymous_access` is `sign_in`: opening it answers 401 `sign_in_required`, and its poster is withheld (`has_thumbnail` is false on that card). Absent otherwise. Whether a sensitive video is listed at all is still `sensitive_content_policy`'s decision. */
             sign_in_required?: boolean;
             /** @description Whether a seek-preview storyboard is available at GET /videos/{id}/storyboard.jpg (+ the .vtt map). Present on the detail endpoint; omitted on list/feed views. */
@@ -7859,7 +7997,7 @@ export interface components {
             authoritative_hls_url?: string;
             /**
              * Format: uri
-             * @description Optional public IPFS gateway master playlist URL for the exact current promoted generation, including its actual imported filename. Present only for clear public published media with a complete, eligible public pin, delivery enabled, and an affirmative gateway health observation. Never append credentials or playback tokens. Try with a bounded startup/stall deadline, then fall back to authoritative_hls_url. Omission never blocks ordinary playback.
+             * @description Optional IPFS HLS master for the current eligible public generation. An individually approved native S3 reference uses a same-origin URL after the reference bridge confirms readiness. An enabled, healthy public asset mirror can supply a gateway URL, including an imported video's actual master filename. Never append credentials or playback tokens. Try with a bounded startup/stall deadline, then fall back to authoritative_hls_url. Omission never blocks ordinary playback.
              */
             ipfs_hls_url?: string;
             /**
@@ -8500,7 +8638,7 @@ export interface components {
              */
             app_password: string;
             /**
-             * @description Optional PDS base URL; defaults to https://bsky.social. Must be an https, public origin.
+             * @description Optional public HTTPS PDS origin. New links use the instance default. Reconnecting an existing link uses its saved PDS.
              * @example https://bsky.social
              */
             pds_url?: string;
@@ -9744,6 +9882,14 @@ export interface components {
             mfa_enabled: boolean;
         };
         AdminUserListResponse: components["schemas"]["PageMeta"] & {
+            counts: {
+                /** Format: int64 */
+                all: number;
+                /** Format: int64 */
+                staff: number;
+                /** Format: int64 */
+                deactivated: number;
+            };
             users: components["schemas"]["AdminUser"][];
         };
         /** @description The caller's storage picture: bytes currently stored and the effective quota (per-user override, else the instance default). quota_bytes is null when the caller is unlimited. */
@@ -10049,6 +10195,8 @@ export interface components {
             channel_images_set: number;
             /** @description Avatars/banners the export names but that were refused (not a usable files/ image entry, wrong or mismatched type, over 8 MiB, out-of-bounds dimensions, scan policy, no storage). */
             channel_images_skipped: number;
+            /** @description Applied avatars/banners (already counted in channel_images_set) stored exactly as the export had them because re-encoding them was not possible. */
+            channel_images_not_normalized?: number;
             settings_applied: number;
             skipped_sections: {
                 [key: string]: number;
@@ -11438,7 +11586,7 @@ export interface components {
             /** @description Newest-first, merged across queues, capped. */
             recent_failures: components["schemas"]["JobFailure"][];
         };
-        /** @description One queue's normalised depth. For upload_sessions (no retry model), pending=active, done=completed, failed=cancelled, running=0. For storage_migrations the unit is the OBJECT being moved, not the campaign: pending=not yet copied, running=copying, done=verified or source-deleted, failed=dead-lettered. */
+        /** @description One queue's normalised depth. For upload_sessions (no retry model), pending=active, done=completed, failed=cancelled, running=0. For storage_migrations the unit is the OBJECT being moved, not the campaign: pending=not yet copied, running=copying, done=verified or source-deleted, failed=dead-lettered. media_ipfs_pins and federation_outbox_crawls have no running state (a claimed row stays pending under its lease), so running=0, and they contribute no recent_failures: their failed count is the dead-letter signal. */
         QueueStatus: {
             /** @example transcode_jobs */
             queue: string;
@@ -12637,6 +12785,224 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceResponse"];
+                };
+            };
+        };
+    };
+    listMenuPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Menu entries without their Markdown bodies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitePageSummary"][];
+                };
+            };
+        };
+    };
+    getSitePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page metadata and raw Markdown. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitePage"];
+                };
+            };
+            /** @description Unknown page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listAdminSitePages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All page summaries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitePageSummary"][];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    saveSitePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SitePageInput"];
+            };
+        };
+        responses: {
+            /** @description Published page with its new revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitePage"];
+                };
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Slug already exists or the supplied revision is stale. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid page fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteSitePage: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A valid revision is required. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Administrator role required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Page was changed or removed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -16207,7 +16573,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The avatar image (JPEG/PNG/WebP).
+                     * @description The avatar image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16250,9 +16616,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16352,7 +16747,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The banner image (JPEG/PNG/WebP).
+                     * @description The banner image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16395,9 +16790,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16456,7 +16880,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The avatar image (JPEG/PNG/WebP).
+                     * @description The avatar image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16490,9 +16914,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16549,7 +17002,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The banner image (JPEG/PNG/WebP).
+                     * @description The banner image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16583,9 +17036,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17170,7 +17652,7 @@ export interface operations {
                 limit?: components["parameters"]["PageLimit"];
                 /** @description Rows to skip. Negative values are clamped to 0. */
                 offset?: components["parameters"]["PageOffset"];
-                /** @description Result ordering, using the same `-field`/`field` convention as the admin video list. `relevance` (the default) is trigram similarity then recency — the behaviour this endpoint had before it accepted a sort at all, so existing callers are unaffected. `published_at` is an alias of created_at: local videos carry no separate published_at column, and remote rows project COALESCE(published_at, fetched_at) into the same column. An unrecognised value is a 400, never a silent fallback to a different order. Anything other than `relevance` is served by the local SQL backend (see the description above). */
+                /** @description Result ordering, using the same `-field`/`field` convention as the admin video list. `relevance` (the default) is trigram similarity then recency — the behaviour this endpoint had before it accepted a sort at all, so existing callers are unaffected. Publication sorts use the source publication timestamp for imported videos, when present, and otherwise fall back to the local creation time. For remote rows the origin's publication time falls back to the fetch time. An unrecognised value is a 400, never a silent fallback to a different order. Anything other than `relevance` is served by the local SQL backend (see the description above). */
                 sort?: "relevance" | "-published_at" | "published_at" | "-views" | "views";
                 /** @description Narrow to a free-form tag (matched case-insensitively). Excludes remote results. */
                 tag?: string;
@@ -17439,6 +17921,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description The database is temporarily unavailable (database_unavailable) or the lookup exceeded the request deadline (request_timeout). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getVideo: {
@@ -17472,6 +17963,15 @@ export interface operations {
             };
             /** @description No video with that id, or it is not visible to this ordinary non-owner caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The database is temporarily unavailable (database_unavailable) or the lookup exceeded the request deadline (request_timeout). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18209,6 +18709,75 @@ export interface operations {
             };
         };
     };
+    getApprovedReferenceFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A single byte range. */
+                Range?: string;
+            };
+            path: {
+                id: string;
+                generation: string;
+                /** @description Relative path within the approved HLS tree. */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The complete approved HLS playlist or media file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": string;
+                    "text/vtt": string;
+                    "video/mp4": string;
+                    "video/mp2t": string;
+                    "audio/mp4": string;
+                    "audio/aac": string;
+                };
+            };
+            /** @description The requested byte range in the file's original media type. */
+            206: {
+                headers: {
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": string;
+                    "text/vtt": string;
+                    "video/mp4": string;
+                    "video/mp2t": string;
+                    "audio/mp4": string;
+                    "audio/aac": string;
+                };
+            };
+            /** @description Unknown, ineligible, replaced or unapproved media. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsatisfiable or unsupported byte range. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reference playback is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getVideoHLSMaster: {
         parameters: {
             query?: {
@@ -18248,6 +18817,10 @@ export interface operations {
             query?: {
                 /** @description Playlist-generation cache key propagated from the parent playlist. */
                 v?: string;
+                /** @description Imported single-file renditions only: "<offset>_<length>", a byte range of the file answered as a complete object (200, with Content-Length equal to length), so one playlist segment is one cacheable URL. At most 67108864 bytes. Served only with the `bs` the variant playlist emitted for this exact range, and with no query parameter the playlist did not emit; anything else is 404. Ignored on every other file. */
+                br?: string;
+                /** @description Signature of `br`, taken verbatim from the variant playlist. Bound to the video, the playlist generation, the file and the range. */
+                bs?: string;
             };
             header?: never;
             path: {
@@ -18345,7 +18918,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The poster image (JPEG/PNG/WebP).
+                     * @description The poster image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -18404,7 +18977,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -18422,9 +19004,21 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Server-side frame extraction is not available (no ffmpeg-backed extractor). */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description For an image upload, the server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour). For a frame-pick, server-side frame extraction is not available (no ffmpeg-backed extractor). */
             503: {
                 headers: {
+                    /** @description Present on the `image_busy` response. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -22680,7 +23274,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The cover image (JPEG/PNG/WebP).
+                     * @description The cover image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -22723,9 +23317,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour). */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -24306,7 +24929,7 @@ export interface operations {
             query?: {
                 /** @description Case-insensitive title substring filter. */
                 q?: string;
-                /** @description Ordering. Each key is accepted bare (ascending) or `-`-prefixed (descending). `published_at` is an ALIAS of `created_at`: videos carry no separate published_at column and the federated arm projects its own publish time into created_at, so they order the same rows the same way. The default reproduces the previous fixed ordering. */
+                /** @description Ordering. Each key is accepted bare (ascending) or `-`-prefixed (descending). `published_at` is an ALIAS of `created_at`: videos use creation time for this admin inventory and the federated arm projects its own publish time into created_at, so they order the same rows the same way. The default reproduces the previous fixed ordering. */
                 sort?: "-created_at" | "created_at" | "-published_at" | "published_at" | "-views" | "views" | "-duration" | "duration" | "title" | "-title" | "state" | "-state" | "-likes" | "likes" | "-comments" | "comments" | "-size_bytes" | "size_bytes";
                 /** @description Lifecycle states to include. Repeatable and/or comma-separated (`?state=draft&state=failed` and `?state=draft,failed` are equivalent). Absent means all states. */
                 state?: ("draft" | "processing" | "scheduled" | "quarantined" | "transcoding" | "published" | "failed")[];
@@ -29970,7 +30593,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The image (JPEG/PNG/WebP).
+                     * @description The image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -30013,9 +30636,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not an accepted image type (JPEG/PNG/WebP by extension). */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -30081,7 +30733,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The image (JPEG/PNG/WebP).
+                     * @description The image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -30124,9 +30776,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not an accepted image type (JPEG/PNG/WebP by extension). */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -30194,7 +30875,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The image (JPEG/PNG/WebP).
+                     * @description The image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -30246,9 +30927,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not an accepted image type (JPEG/PNG/WebP by extension). */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -32511,6 +33221,8 @@ export interface operations {
             query?: {
                 /** @description Username/email substring filter. */
                 q?: string;
+                /** @description All includes deleted-account tombstones. Staff includes every admin and moderator regardless of active status. Deactivated includes inactive accounts without a deletion timestamp. Inactive staff can belong to both staff and deactivated. */
+                filter?: "all" | "staff" | "deactivated";
                 limit?: number;
                 /** @description Rows to skip. Negative values are clamped to 0. */
                 offset?: components["parameters"]["PageOffset"];
@@ -32530,6 +33242,15 @@ export interface operations {
                     "application/json": components["schemas"]["AdminUserListResponse"];
                 };
             };
+            /** @description Invalid account filter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Missing, invalid, or expired token. */
             401: {
                 headers: {
@@ -32539,7 +33260,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The caller is not an admin. */
+            /** @description The caller is neither an admin nor a moderator. */
             403: {
                 headers: {
                     [name: string]: unknown;

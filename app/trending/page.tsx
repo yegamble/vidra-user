@@ -2,6 +2,7 @@ import { FeedFilters } from "@/components/FeedFilters";
 import { FeedMoreSorts } from "@/components/FeedMoreSorts";
 import { FeedScopeToggle } from "@/components/FeedScopeToggle";
 import { FeedSortTabs } from "@/components/FeedSortTabs";
+import { FeedContinuationSlot } from "@/components/FeedContinuationSlot";
 import { LiveNowRail } from "@/components/LiveNowRail";
 import { PageShell } from "@/components/PageShell";
 import { VideoFeed } from "@/components/VideoFeed";
@@ -74,6 +75,8 @@ export default async function TrendingPage({
       {/* Late optional content follows the stable feed so it cannot push the
           visible result grid down when the client request resolves. */}
       <LiveNowRail />
+      {/* With infinite scroll the feed continues below the rail (see app/page.tsx). */}
+      <FeedContinuationSlot />
     </PageShell>
   );
 }

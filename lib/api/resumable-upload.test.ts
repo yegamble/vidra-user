@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setAccessToken } from "./auth-store";
 import { ApiError } from "./client";
+import { UPLOAD_CANCELLED_CODE } from "./upload";
 import { api } from "./endpoints";
 import {
   findResumableUploadSession,
@@ -92,6 +94,8 @@ describe("resumableUpload", () => {
     vi.spyOn(api, "getVideo").mockResolvedValue(publishedVideo());
   });
   afterEach(() => {
+    vi.useRealTimers();
+    setAccessToken(null);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -153,6 +157,38 @@ describe("resumableUpload", () => {
     // Progress ends at 100; the session is forgotten after completion.
     expect(seen.at(-1)).toBe(100);
     expect(findResumableUploadSession({ name: "clip.mp4", size: 10 })).toBeNull();
+  });
+
+  it("renews an expired token mid-transfer and resends only the interrupted chunk", async () => {
+    setAccessToken("first-token");
+    const file = new File(["abcdefghij"], "clip.mp4");
+    const sent: { index: number; token: string; bytes: string }[] = [];
+    let renewals = 0;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url.endsWith("/auth/refresh")) {
+        renewals++;
+        expect(init.credentials).toBe("include");
+        return Response.json({ token: "second-token" });
+      }
+      const index = Number(url.slice(url.lastIndexOf("/") + 1));
+      const headers = new Headers(init.headers);
+      const token = headers.get("authorization") ?? "";
+      expect(headers.get("content-type")).toBe("application/octet-stream");
+      sent.push({ index, token, bytes: await (init.body as Blob).text() });
+      if (index === 1 && token === "Bearer first-token") return new Response(null, { status: 401 });
+      return chunkResponse(statusFor(Array.from({ length: index + 1 }, (_, i) => i)));
+    });
+
+    await resumableUpload("v1", file);
+
+    expect(renewals).toBe(1);
+    expect(sent).toEqual([
+      { index: 0, token: "Bearer first-token", bytes: "abcd" },
+      { index: 1, token: "Bearer first-token", bytes: "efgh" },
+      { index: 1, token: "Bearer second-token", bytes: "efgh" },
+      { index: 2, token: "Bearer second-token", bytes: "ij" },
+    ]);
+    expect(api.completeUploadSession).toHaveBeenCalledTimes(1);
   });
 
   it("resumes by skipping already-received chunks", async () => {
@@ -218,6 +254,66 @@ describe("resumableUpload", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["chunk", "complete"] as const)("waits for Retry-After before repeating the same %s request", async (stage) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-28T10:00:00Z"));
+    vi.mocked(api.completeUploadSession).mockRestore();
+    const attempts: RequestInit[] = [];
+    const firstAttempt = Promise.withResolvers<void>();
+    fetchMock.mockImplementation((url: string, opts: RequestInit) => {
+      const target = stage === "chunk" ? "/chunks/0" : "/complete";
+      if (url.endsWith(target) && attempts.push(opts) === 1) {
+        firstAttempt.resolve();
+        const retry = stage === "chunk" ? "60" : "Sat, 28 Nov 2026 10:01:00 GMT";
+        return new Response(null, { status: 429, headers: { "Retry-After": retry } });
+      }
+      const complete = url.endsWith("/complete");
+      const n = complete ? 2 : Number(url.split("/").pop());
+      return chunkResponse(statusFor([0, 1, 2].slice(0, n + 1), complete ? "completed" : "active"));
+    });
+    const result = resumableUpload("v1", makeFile()).catch((err: unknown) => err);
+    // Computing the file fingerprint uses native crypto before the first PUT.
+    await firstAttempt.promise;
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(attempts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0].body).toBe(attempts[1].body);
+    await expect(result).resolves.toMatchObject({ video: { id: "v1" } });
+  });
+
+  it("cancels a rate-limit wait without repeating the PUT", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const firstAttempt = Promise.withResolvers<void>();
+    fetchMock.mockImplementation(() => {
+      firstAttempt.resolve();
+      return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+    });
+    const result = resumableUpload("v1", makeFile(), { signal: controller.signal }).catch((err: unknown) => err);
+    await firstAttempt.promise;
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.abort();
+    await expect(result).resolves.toMatchObject({ code: UPLOAD_CANCELLED_CODE });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the resumable session when Retry-After exceeds the automatic wait limit", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 429, headers: { "Retry-After": "3600" } }));
+    await expect(resumableUpload("v1", makeFile())).rejects.toMatchObject({ status: 429 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(findResumableUploadSession({ name: "clip.mp4", size: 10 })?.uploadId).toBe("up1");
+  });
+
+  it("uses the configured retry budget when a rate limit has no usable delay", async () => {
+    fetchMock.mockImplementation(() => new Response(null, { status: 429, headers: { "Retry-After": "unavailable" } }));
+    await expect(resumableUpload("v1", makeFile(), { chunkRetries: 2, retryBaseMs: 0 })).rejects.toMatchObject({ status: 429 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(api.completeUploadSession).not.toHaveBeenCalled();
+  });
+
   // --- asynchronous completion (202 → poll) --------------------------------
   //
   // Completion no longer returns the finalised video: the server validates,
@@ -248,6 +344,22 @@ describe("resumableUpload", () => {
     expect(phases.at(-1)).toBe("processing");
     // A finished upload is forgotten only once it actually finished.
     expect(findResumableUploadSession({ name: "clip.mp4", size: 10 })).toBeNull();
+  });
+
+  it("keeps waiting while the server confirms a long-running upload", async () => {
+    acceptingChunks();
+    vi.spyOn(api, "completeUploadSession").mockResolvedValue(statusFor([0, 1, 2], "queued"));
+    const realNow = Date.now();
+    let time = realNow;
+    vi.spyOn(Date, "now").mockImplementation(() => time);
+    const poll = vi.spyOn(api, "getUploadSession").mockImplementationOnce(async () => {
+      time += 45 * 60_000;
+      return statusFor([0, 1, 2], "processing");
+    }).mockResolvedValueOnce(statusFor([0, 1, 2], "completed"));
+    vi.spyOn(api, "getVideo").mockResolvedValue(publishedVideo());
+    const res = await resumableUpload("v1", makeFile(), { pollIntervalMs: 0 });
+    expect(poll).toHaveBeenCalledTimes(2);
+    expect(res.video.state).toBe("published");
   });
 
   it("rejects with the server's reason when the session ends failed", async () => {

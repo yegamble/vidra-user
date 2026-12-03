@@ -11,6 +11,7 @@ export function Avatar({
   name,
   alt = "",
   className = "h-8 w-8 text-sm",
+  eager = false,
 }: {
   /** Image URL, or null to render the initial-letter fallback directly. */
   src: string | null;
@@ -23,6 +24,11 @@ export function Avatar({
   alt?: string;
   /** Size/typography overrides: height, width, and fallback text size. */
   className?: string;
+  /**
+   * Load immediately instead of lazily. Only for an avatar that is always above
+   * the fold (the header account menu); every other avatar defers off-screen.
+   */
+  eager?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
   const [prevSrc, setPrevSrc] = useState(src);
@@ -50,6 +56,8 @@ export function Avatar({
     <img
       src={src}
       alt={alt}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
       onError={() => setBroken(true)}
       className={`inline-block shrink-0 rounded-full bg-surface-muted object-cover ${className}`}
     />

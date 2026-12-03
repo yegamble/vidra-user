@@ -4,13 +4,14 @@ import { useRef, useState } from "react";
 
 import { Avatar } from "@/components/ui/Avatar";
 import { ApiError, errorMessage } from "@/lib/api";
+import { imageUploadErrorMessage } from "@/lib/image-upload-errors";
 
 // ProfileImageManager is the shared avatar/banner upload surface (account
 // settings + the studio channel rows), mirroring ThumbnailManager: it shows the
 // current image — an initial-letter fallback for avatars, a "none yet" note for
 // banners — plus a JPEG/PNG/WebP picker and a Remove control. A successful
-// upload cache-busts the preview so the replacement shows immediately; a 415
-// maps to a friendly type message. Owner-only: it is only ever rendered on
+// upload cache-busts the preview so the replacement shows immediately; the
+// upload answers (413/415/429/503) map to plain copy via lib/image-upload-errors. Owner-only: it is only ever rendered on
 // surfaces the caller already owns (settings / own channel rows).
 export function ProfileImageManager({
   kind,
@@ -52,11 +53,7 @@ export function ProfileImageManager({
       setVersion((v) => v + 1);
       onChanged?.(true);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 415) {
-        setError("The image must be a JPEG, PNG, or WebP.");
-      } else {
-        setError(errorMessage(err, `Could not set the ${kind}.`));
-      }
+      setError(imageUploadErrorMessage(err) ?? errorMessage(err, `Could not set the ${kind}.`));
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";

@@ -9,6 +9,7 @@
 // from here.
 
 import { apiBaseUrl } from "@/lib/config";
+import { IMAGE_TYPE_MESSAGE } from "@/lib/image-upload-errors";
 import type { BrandingAsset } from "@/lib/instance-config.server";
 
 /**
@@ -35,8 +36,10 @@ export function twitterSiteHandle(username: string | null | undefined): string |
 
 // --- Upload validation (mirrors the backend gates) --------------------------
 
-// The backend accepts JPEG/PNG/WebP by file extension (415 otherwise — the
-// same gate as user/channel avatars, vidra-core profileimage pipeline)…
+// The picker pre-check: JPEG/PNG/WebP by file extension, so an obviously wrong
+// pick fails before a request. It is a convenience only — the backend decodes
+// and re-encodes the upload and decides on the pixels, not the name (415
+// otherwise; an animated WebP is refused)…
 const ACCEPTED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 
 /** The file-picker accept attribute matching the backend's type gate. */
@@ -53,7 +56,7 @@ export const BRANDING_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 export function validateBrandingImage(file: Pick<File, "name" | "size">): string | null {
   const name = file.name.toLowerCase();
   if (!ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext))) {
-    return "The image must be a JPEG, PNG, or WebP.";
+    return IMAGE_TYPE_MESSAGE;
   }
   if (file.size > BRANDING_IMAGE_MAX_BYTES) {
     return "The image must be 8 MiB or smaller.";

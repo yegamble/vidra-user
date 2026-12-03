@@ -332,6 +332,7 @@ function InstanceIdentityHero({
         <img
           src={bannerUrl}
           alt={`${name} banner`}
+          decoding="async"
           className="h-40 w-full bg-surface-strong object-cover sm:h-56 lg:h-64"
         />
       ) : (
@@ -344,6 +345,7 @@ function InstanceIdentityHero({
             <img
               src={avatarUrl}
               alt={`${name} icon`}
+              decoding="async"
               className="h-16 w-16 shrink-0 rounded-2xl border border-border bg-surface object-cover shadow-sm sm:h-20 sm:w-20"
             />
           ) : (
@@ -448,7 +450,7 @@ function GeneralSection({
 
         {hasTermsBlock ? (
           <div className="flex flex-col gap-3 border-t border-border-subtle pt-6">
-            <h2 className="text-lg font-bold tracking-tight text-fg">Terms</h2>
+            <h2 id="terms" className="scroll-mt-20 text-lg font-bold tracking-tight text-fg">Terms</h2>
             {about.terms ? <Markdown>{about.terms}</Markdown> : null}
             {instance.terms_url || instance.privacy_url ? (
               <ul className="flex flex-col gap-2 text-sm">

@@ -21,6 +21,7 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId?: string;
+  readonly retryAfter?: string;
   readonly fields?: FieldError[];
   /**
    * The video a `password_required` 401 refers to. Core sends it ONLY on that
@@ -43,6 +44,7 @@ export class ApiError extends Error {
     code: string;
     message: string;
     requestId?: string;
+    retryAfter?: string;
     fields?: FieldError[];
     videoId?: string;
     mailReason?: MailSendFailureReason;
@@ -53,6 +55,7 @@ export class ApiError extends Error {
     this.status = args.status;
     this.code = args.code;
     this.requestId = args.requestId;
+    this.retryAfter = args.retryAfter;
     this.fields = args.fields;
     this.videoId = args.videoId;
     this.mailReason = args.mailReason;
@@ -115,7 +118,7 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
  * status to an ApiError. Shared by the fetch client (below) and the XHR upload
  * path (upload.ts) so both transports surface identical errors.
  */
-export function apiErrorFromBody(status: number, text: string): ApiError {
+export function apiErrorFromBody(status: number, text: string, retryAfter?: string): ApiError {
   let code = "http_error";
   let message = `request failed with status ${status}`;
   let requestId: string | undefined;
@@ -139,6 +142,7 @@ export function apiErrorFromBody(status: number, text: string): ApiError {
   }
   return new ApiError({
     status,
+    retryAfter,
     code,
     message,
     requestId,
@@ -156,7 +160,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     // An unreadable body — keep the generic message.
   }
-  return apiErrorFromBody(res.status, text);
+  return apiErrorFromBody(res.status, text, res.headers.get("Retry-After") ?? undefined);
 }
 
 // doRequest performs one HTTP round trip (no retry logic) with the given
@@ -170,15 +174,18 @@ async function doRequest<T>(
   const url = buildUrl(path, opts.query);
   const correlationId = requestId();
 
-  // A FormData body is a multipart upload: let the browser set the
-  // content-type (with its boundary) and send it as-is, no JSON encoding.
-  const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData;
-
   const headers: Record<string, string> = {
     accept: "application/json",
     "x-correlation-id": correlationId,
   };
-  if (opts.body !== undefined && !isForm) {
+  let body: BodyInit | undefined;
+  if (typeof FormData !== "undefined" && opts.body instanceof FormData) {
+    body = opts.body; // The browser supplies the multipart boundary.
+  } else if (typeof Blob !== "undefined" && opts.body instanceof Blob) {
+    body = opts.body; // A file slice can be streamed again after token renewal.
+    headers["content-type"] = "application/octet-stream";
+  } else if (opts.body !== undefined) {
+    body = JSON.stringify(opts.body);
     headers["content-type"] = "application/json";
   }
   if (token) {
@@ -212,12 +219,7 @@ async function doRequest<T>(
     res = await fetch(url, {
       method,
       headers,
-      body:
-        opts.body === undefined
-          ? undefined
-          : isForm
-            ? (opts.body as FormData)
-            : JSON.stringify(opts.body),
+      body,
       signal: opts.signal,
       ...(opts.credentials ? { credentials: opts.credentials } : {}),
       ...(opts.keepalive ? { keepalive: true } : {}),

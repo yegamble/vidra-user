@@ -255,13 +255,15 @@ test("a creator can replace their video's thumbnail", async ({ page, request }) 
   await expect.poll(() => page.getByRole("img", { name: "Current thumbnail" })
     .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
-  // Persisted: the stored thumbnail is served as image/png (a custom upload, not the
-  // ffmpeg-generated JPEG) — read back through the public thumbnail endpoint.
+  // Persisted and readable through the public thumbnail endpoint. Core re-encodes
+  // every uploaded poster, and an opaque PNG comes back as a JPEG — so the content
+  // type no longer tells a custom upload from the ffmpeg-generated poster; the
+  // accepted POST above is what shows the upload was taken.
   const vid = (await channelVideos(request, handle)).find((v) => v.title === videoTitle);
   expect(vid).toBeTruthy();
   const res = await request.get(`${API_URL}/api/v1/videos/${vid!.id}/thumbnail`);
   expect(res.status()).toBe(200);
-  expect(res.headers()["content-type"]).toContain("image/png");
+  expect(res.headers()["content-type"]).toContain("image/jpeg");
 });
 
 // Proves ASYNC URL import against a real vidra-core + PostgreSQL: a creator
