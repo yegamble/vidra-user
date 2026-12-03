@@ -254,6 +254,7 @@ test(`a ${visibility} playlist cover uploaded from the detail page persists`, as
   const playlistId = page.url().split("/playlists/")[1];
   const res = await request.get(`${API_URL}/api/v1/playlists/${playlistId}/thumbnail`);
   expect(res.status()).toBe(visibility === "private" ? 404 : 200);
-  if (visibility === "public") expect(res.headers()["content-type"]).toContain("image/png");
+  // Core re-encodes an uploaded cover; an opaque PNG is stored as a JPEG.
+  if (visibility === "public") expect(res.headers()["content-type"]).toContain("image/jpeg");
 });
 }
