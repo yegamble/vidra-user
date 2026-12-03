@@ -18,7 +18,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({
   isSensitiveVideo: (video: { is_sensitive?: boolean }) => video.is_sensitive === true,
   videoOriginalUrl: (id: string) => `/api/v1/videos/${id}/original`,
-  videoThumbnailUrl: (id: string) => `/api/v1/videos/${id}/thumbnail`,
+  videoThumbnailUrl: (id: string, _pt?: string | null, version?: string | null) =>
+    `/api/v1/videos/${id}/thumbnail${version ? `?v=${version}` : ""}`,
   remoteVideoThumbnailUrl: (id: string) => `/api/v1/remote-videos/${id}/thumbnail`,
 }));
 
@@ -106,6 +107,16 @@ describe("routing and poster by federation", () => {
     expect(p.isRemote).toBe(false);
     expect(p.watchHref).toBe("/videos/v1");
     expect(p.posterSrc).toBe("/api/v1/videos/v1/thumbnail");
+  });
+
+  it("a card carrying the API's poster version asks for the versioned poster URL", () => {
+    expect(presentation({ thumbnail_version: "abc123" }).posterSrc).toBe(
+      "/api/v1/videos/v1/thumbnail?v=abc123",
+    );
+    // A remote card's poster has no version scheme.
+    expect(presentation({ remote: true, thumbnail_version: "abc123" }).posterSrc).toBe(
+      "/api/v1/remote-videos/v1/thumbnail",
+    );
   });
 
   it("no thumbnail means no poster", () => {

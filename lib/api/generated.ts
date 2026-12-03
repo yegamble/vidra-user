@@ -7864,6 +7864,8 @@ export interface components {
             height?: number | null;
             /** @description Whether a poster image is available at GET /videos/{id}/thumbnail. Present on the detail endpoint; omitted on list/feed views. */
             has_thumbnail?: boolean;
+            /** @description Opaque token naming the poster's current bytes. Append it as `?v=` to the thumbnail URL (`/videos/{id}/thumbnail?v=<token>`) to get a URL whose bytes never change, which caches for a long time. Absent or empty means use the bare thumbnail URL: the video has no poster, the poster has no recorded hash, or the video is not publicly viewable (private, unlisted, unpublished, blocked, or behind the sensitive sign-in wall). Present on detail and card views alike. */
+            thumbnail_version?: string;
             /** @description Present (true) on a LISTED sensitive video for a caller without a session while the instance's `sensitive_anonymous_access` is `sign_in`: opening it answers 401 `sign_in_required`, and its poster is withheld (`has_thumbnail` is false on that card). Absent otherwise. Whether a sensitive video is listed at all is still `sensitive_content_policy`'s decision. */
             sign_in_required?: boolean;
             /** @description Whether a seek-preview storyboard is available at GET /videos/{id}/storyboard.jpg (+ the .vtt map). Present on the detail endpoint; omitted on list/feed views. */

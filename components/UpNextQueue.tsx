@@ -65,7 +65,7 @@ function UpNextRow({ video }: { video: Video }) {
   const thumbUrl = video.has_thumbnail
     ? isRemote
       ? remoteVideoThumbnailUrl(video.id)
-      : videoThumbnailUrl(video.id)
+      : videoThumbnailUrl(video.id, null, video.thumbnail_version)
     : null;
 
   const meta: string[] = [];

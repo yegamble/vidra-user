@@ -1027,7 +1027,7 @@ export function VideoPlayer({
   }
 
   const posterUrl =
-    poster ?? (video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken) : undefined);
+    poster ?? (video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken, video.thumbnail_version) : undefined);
   // The chapter the playhead is currently inside (CORE-15) — shown, muted and
   // truncated, beside the time readout. Null before the first chapter / no chapters.
   const currentChapterTitle = chapters?.chapterAt(currentTime)?.title ?? null;

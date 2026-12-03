@@ -182,7 +182,7 @@ function LatestVideoCard({ handle }: { handle: string }) {
             {video.has_thumbnail ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={videoThumbnailUrl(video.id)}
+                src={videoThumbnailUrl(video.id, null, video.thumbnail_version)}
                 alt=""
                 loading="lazy"
                 decoding="async"

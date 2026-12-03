@@ -137,7 +137,7 @@ export function useVideoCardPresentation(
       video.has_thumbnail && !signInRequired
         ? isRemote
           ? remoteVideoThumbnailUrl(video.id)
-          : videoThumbnailUrl(video.id)
+          : videoThumbnailUrl(video.id, null, video.thumbnail_version)
         : null,
     signInRequired,
     duration,
