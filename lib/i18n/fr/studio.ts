@@ -479,4 +479,10 @@ export const studio = {
   "studio.bulkPlaylist.loading": "Chargement de vos playlists",
   "studio.bulkPlaylist.none": "Vous n’avez pas encore de playlist. Créez-en d’abord une depuis la page Playlists.",
   "studio.bulkPlaylist.moreError": "Impossible de charger davantage de playlists.",
+  "studio.thumb.err.tooLarge": "Cette image est trop volumineuse. Les miniatures sont limitées à 8 Mio — choisissez un fichier plus léger ou exportez-le avec une qualité moindre.",
+  "studio.thumb.err.unsupported": "L’image doit être au format JPEG, PNG ou WebP (non animé).",
+  "studio.thumb.err.inFlight": "Un autre envoi d’image de votre compte est encore en cours. Attendez qu’il se termine, puis réessayez.",
+  "studio.thumb.err.rateLimited": "Trop de requêtes. Patientez une minute, puis réessayez.",
+  "studio.thumb.err.busy": "Le serveur est occupé à traiter des images. Réessayez dans un instant.",
+  "studio.thumb.err.unavailable": "Le traitement des images est indisponible sur cette instance pour le moment. Réessayez plus tard ou contactez l’opérateur de l’instance.",
 } satisfies Messages;

@@ -14,7 +14,9 @@ vi.mock("@/lib/api", () => ({
   videoThumbnailUrl: (id: string) => `/api/v1/videos/${id}/thumbnail`,
 }));
 
+import { I18nProvider } from "@/components/I18nProvider";
 import { ThumbnailManager } from "@/components/ThumbnailManager";
+import { fr } from "@/lib/i18n/fr";
 
 afterEach(cleanup);
 
@@ -44,5 +46,38 @@ describe("ThumbnailManager preview", () => {
     fireEvent.change(screen.getByLabelText("Thumbnail image"), { target: { files: [file] } });
     await screen.findByText("Could not set the thumbnail.");
     expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("ThumbnailManager upload errors", () => {
+  function failWith(status: number, code?: string) {
+    setVideoThumbnail.mockRejectedValue(Object.assign(new Error(code ?? "err"), { status, code }));
+    render(<ThumbnailManager videoId="v1" hasThumbnail />);
+    const file = new File(["x"], "p.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Thumbnail image"), { target: { files: [file] } });
+  }
+
+  it.each([
+    [413, undefined, "That image is too large. Posters are limited to 8 MiB — pick a smaller file or export it at a lower quality."],
+    [415, undefined, "The image must be a JPEG, PNG, or WebP (not animated)."],
+    [429, "image_upload_in_flight", "Another image upload from your account is still in progress. Wait for it to finish, then try again."],
+    [429, "rate_limited", "Too many requests. Wait a minute, then try again."],
+    [503, "image_busy", "The server is busy processing images. Try again in a moment."],
+    [503, "unavailable", "Image processing is unavailable on this instance right now. Try again later, or ask the instance operator."],
+  ])("maps %s %s to specific copy", async (status, code, copy) => {
+    failWith(status, code);
+    await screen.findByText(copy);
+  });
+
+  it("renders the French copy under a fr locale", async () => {
+    setVideoThumbnail.mockRejectedValue(Object.assign(new Error("x"), { status: 413 }));
+    render(
+      <I18nProvider locale="fr" messages={fr}>
+        <ThumbnailManager videoId="v1" hasThumbnail />
+      </I18nProvider>,
+    );
+    const file = new File(["x"], "p.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Thumbnail image"), { target: { files: [file] } });
+    await screen.findByText(/trop volumineuse/);
   });
 });

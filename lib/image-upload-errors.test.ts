@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   IMAGE_TYPE_MESSAGE,
+  imageUploadErrorKind,
   imageUploadErrorMessage,
 } from "./image-upload-errors";
 
@@ -43,5 +44,17 @@ describe("imageUploadErrorMessage", () => {
     expect(imageUploadErrorMessage(new Error("boom"))).toBeNull();
     expect(imageUploadErrorMessage("nope")).toBeNull();
     expect(imageUploadErrorMessage(null)).toBeNull();
+  });
+});
+
+describe("imageUploadErrorKind", () => {
+  it("classifies coded and uncoded 429/503 answers", () => {
+    expect(imageUploadErrorKind(apiErr(429, "image_upload_in_flight"))).toBe("inFlight");
+    expect(imageUploadErrorKind(apiErr(429, "rate_limited"))).toBe("rateLimited");
+    expect(imageUploadErrorKind(apiErr(503, "image_busy"))).toBe("busy");
+    expect(imageUploadErrorKind(apiErr(503, "scanner_not_configured"))).toBe("unavailable");
+    expect(imageUploadErrorKind(apiErr(413))).toBe("tooLarge");
+    expect(imageUploadErrorKind(apiErr(415))).toBe("unsupported");
+    expect(imageUploadErrorKind(apiErr(500))).toBeNull();
   });
 });

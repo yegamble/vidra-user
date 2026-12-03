@@ -496,4 +496,10 @@ export const studio = {
   "studio.badge.published": "published",
   "studio.badge.failed": "failed",
   "studio.badge.blocked": "blocked",
+  "studio.thumb.err.tooLarge": "That image is too large. Posters are limited to 8 MiB — pick a smaller file or export it at a lower quality.",
+  "studio.thumb.err.unsupported": "The image must be a JPEG, PNG, or WebP (not animated).",
+  "studio.thumb.err.inFlight": "Another image upload from your account is still in progress. Wait for it to finish, then try again.",
+  "studio.thumb.err.rateLimited": "Too many requests. Wait a minute, then try again.",
+  "studio.thumb.err.busy": "The server is busy processing images. Try again in a moment.",
+  "studio.thumb.err.unavailable": "Image processing is unavailable on this instance right now. Try again later, or ask the instance operator.",
 } as const;
