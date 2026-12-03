@@ -59,10 +59,10 @@ describe("RatingControls", () => {
     getVideoRating.mockResolvedValue(rating({ like_count: 3, dislike_count: 1, my_rating: "like" }));
     render(<RatingControls videoId="v1" />);
 
-    const like = await screen.findByLabelText("Like");
+    const like = await screen.findByRole("button", { name: /^Like\b/ });
     expect(like.getAttribute("aria-pressed")).toBe("true");
     expect(like.textContent).toContain("3");
-    expect(screen.getByLabelText("Dislike").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: /^Dislike\b/ }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("flips a like to a dislike and adopts the server's fresh summary", async () => {
@@ -72,14 +72,14 @@ describe("RatingControls", () => {
     );
     render(<RatingControls videoId="v1" />);
 
-    fireEvent.click(await screen.findByLabelText("Dislike"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Dislike\b/ }));
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Dislike").getAttribute("aria-pressed")).toBe("true"),
+      expect(screen.getByRole("button", { name: /^Dislike\b/ }).getAttribute("aria-pressed")).toBe("true"),
     );
     expect(setVideoRating).toHaveBeenCalledWith("v1", "dislike");
-    expect(screen.getByLabelText("Like").getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByLabelText("Like").textContent).toContain("2");
+    expect(screen.getByRole("button", { name: /^Like\b/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: /^Like\b/ }).textContent).toContain("2");
   });
 
   it("clears the rating when the held value is clicked again", async () => {
@@ -87,10 +87,10 @@ describe("RatingControls", () => {
     clearVideoRating.mockResolvedValue(rating({ like_count: 2, my_rating: null }));
     render(<RatingControls videoId="v1" />);
 
-    fireEvent.click(await screen.findByLabelText("Like"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Like\b/ }));
 
     await waitFor(() => expect(clearVideoRating).toHaveBeenCalledWith("v1"));
-    expect(screen.getByLabelText("Like").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: /^Like\b/ }).getAttribute("aria-pressed")).toBe("false");
     expect(setVideoRating).not.toHaveBeenCalled();
   });
 
@@ -99,7 +99,7 @@ describe("RatingControls", () => {
     getVideoRating.mockResolvedValue(rating({ like_count: 5, dislike_count: 2, my_rating: null }));
     render(<RatingControls videoId="v1" />);
 
-    const like = await screen.findByLabelText("Like");
+    const like = await screen.findByRole("button", { name: /^Like\b/ });
     expect((like as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Sign in to rate")).toBeTruthy();
     fireEvent.click(like);
@@ -124,7 +124,7 @@ describe("RatingControls", () => {
     session = { status: "authed" };
     rerender(<RatingControls videoId="v1" />);
 
-    const like = await screen.findByLabelText("Like");
+    const like = await screen.findByRole("button", { name: /^Like\b/ });
     expect(like.getAttribute("aria-pressed")).toBe("true");
     expect(getVideoRating).toHaveBeenCalledTimes(1);
   });
@@ -138,7 +138,7 @@ describe("RatingControls", () => {
     session = { status: "anon" };
     rerender(<RatingControls videoId="v1" />);
 
-    await screen.findByLabelText("Like");
+    await screen.findByRole("button", { name: /^Like\b/ });
     expect(getVideoRating).toHaveBeenCalledTimes(1);
   });
 });
@@ -151,9 +151,9 @@ describe("RatingControls on a federated video", () => {
     clearRemoteVideoRating.mockResolvedValue({ my_rating: null });
     render(ui());
 
-    const like = await screen.findByLabelText("Like");
+    const like = await screen.findByRole("button", { name: /^Like\b/ });
     expect(like.getAttribute("aria-pressed")).toBe("true");
-    expect(like.textContent).toBe("");
+    expect(like.textContent).not.toMatch(/\d/); // the hidden "Like" label only, no count
     expect(getVideoRating).not.toHaveBeenCalled();
 
     fireEvent.click(like);
@@ -165,9 +165,9 @@ describe("RatingControls on a federated video", () => {
     getRemoteVideoRating.mockResolvedValue({ my_rating: "like" });
     setRemoteVideoRating.mockResolvedValue({ my_rating: "dislike" });
     render(ui());
-    fireEvent.click(await screen.findByLabelText("Dislike"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Dislike\b/ }));
     await waitFor(() =>
-      expect(screen.getByLabelText("Dislike").getAttribute("aria-pressed")).toBe("true"),
+      expect(screen.getByRole("button", { name: /^Dislike\b/ }).getAttribute("aria-pressed")).toBe("true"),
     );
     expect(setRemoteVideoRating).toHaveBeenCalledWith("r1", "dislike");
   });
@@ -175,7 +175,7 @@ describe("RatingControls on a federated video", () => {
   it("does not read for an anonymous viewer (own-vote read is auth-only) and offers sign-in", async () => {
     session = { status: "anon" };
     render(ui());
-    expect(await screen.findByLabelText("Like")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Like\b/ })).toBeTruthy();
     expect(getRemoteVideoRating).not.toHaveBeenCalled();
     expect(screen.getByText("Sign in to rate")).toBeTruthy();
   });
@@ -184,9 +184,9 @@ describe("RatingControls on a federated video", () => {
     getRemoteVideoRating.mockResolvedValue({ my_rating: null });
     setRemoteVideoRating.mockRejectedValue({ status: 503 });
     render(ui());
-    fireEvent.click(await screen.findByLabelText("Like"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Like\b/ }));
     expect(await screen.findByText(/Federation is turned off/)).toBeTruthy();
-    const like = screen.getByLabelText("Like") as HTMLButtonElement;
+    const like = screen.getByRole("button", { name: /^Like\b/ }) as HTMLButtonElement;
     expect(like.disabled).toBe(true);
     expect(like.title).toMatch(/Federation is turned off/);
   });
@@ -195,9 +195,9 @@ describe("RatingControls on a federated video", () => {
     getRemoteVideoRating.mockResolvedValue({ my_rating: null });
     setRemoteVideoRating.mockRejectedValue({ status: 429 });
     render(ui());
-    fireEvent.click(await screen.findByLabelText("Like"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Like\b/ }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/too quickly/);
-    expect((screen.getByLabelText("Like") as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByLabelText("Like").getAttribute("aria-pressed")).toBe("false");
+    expect((screen.getByRole("button", { name: /^Like\b/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: /^Like\b/ }).getAttribute("aria-pressed")).toBe("false");
   });
 });

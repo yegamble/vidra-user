@@ -25,7 +25,7 @@ test("liking a video from the watch page persists it", async ({ page, request })
   await page.getByRole("heading", { name: videoTitle }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: videoTitle })).toBeVisible();
 
-  const like = page.getByRole("button", { name: "Like", exact: true });
+  const like = page.getByRole("button", { name: /^Like\b/ });
   await expect(like).toHaveAttribute("aria-pressed", "false");
   await like.click();
 

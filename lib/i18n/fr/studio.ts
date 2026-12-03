@@ -199,7 +199,7 @@ export const studio = {
   "studio.channel.deleteAsk": "Supprimer la chaîne ?",
   "studio.channel.confirm": "Confirmer",
   "studio.channel.cancel": "Annuler",
-  "studio.channel.deleteAria": "Supprimer {handle}",
+  "studio.channel.deleteAria": "Supprimer la chaîne {handle}",
   "studio.channel.delete": "Supprimer la chaîne",
   "studio.channel.firstTitle": "Créez votre première chaîne",
   "studio.channel.firstMessage": "Une chaîne regroupe vos vidéos et vos diffusions en direct. Créez-en une pour commencer à publier.",

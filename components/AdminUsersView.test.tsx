@@ -151,7 +151,7 @@ describe("AdminUsersView pagination", () => {
     mocks.getAdminUsers.mockResolvedValue(page(0, 3, 3));
     render(<AdminUsersView />);
 
-    await screen.findByRole("button", { name: "Open person0" });
+    await screen.findByRole("button", { name: /^Open person0(?!\d)/ });
     // Both steps are dead ends, but the rows-per-page picker is the only way to
     // change the page size — hiding it here would strand it.
     expect(screen.getByText("1–3 of 3")).toBeTruthy();
@@ -215,7 +215,7 @@ describe("AdminUsersView search", () => {
   it("clearing the search also returns to the first page", async () => {
     mocks.getAdminUsers.mockResolvedValueOnce(page(0, 2, 2));
     render(<AdminUsersView />);
-    await screen.findByRole("button", { name: "Open person0" });
+    await screen.findByRole("button", { name: /^Open person0(?!\d)/ });
 
     fireEvent.change(screen.getByLabelText("Search users"), { target: { value: "ada" } });
     mocks.getAdminUsers.mockResolvedValueOnce(page(0, 1, 1));
@@ -263,7 +263,7 @@ describe("AdminUsersView account filters", () => {
       ...page(0, PAGE, 12), users: Array.from({ length: PAGE }, (_, i) => account(42 + i, { role: "moderator" })), counts,
     });
     fireEvent.click(chip);
-    expect(await screen.findByRole("button", { name: "Open person42" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Open person42(?!\d)/ })).toBeTruthy();
     expect(requestedPage(1)).toMatchObject({ q: "person", filter: "staff", offset: 0 });
     expect(screen.getByText("1–10 of 12")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Staff, 12" }).getAttribute("aria-pressed")).toBe("true");
@@ -300,7 +300,7 @@ describe("AdminUsersView tombstones", () => {
 
     // The table row's own status cell — not the "Deactivated" facet chip, which
     // is a filter label and stays whatever the page holds.
-    const row = await screen.findByRole("button", { name: "Open deleted-312a3b06" });
+    const row = await screen.findByRole("button", { name: /^Open deleted-312a3b06(?!\d)/ });
     expect(row.textContent).toContain("Deleted");
     expect(row.textContent).not.toContain("Deactivated");
   });
@@ -308,7 +308,7 @@ describe("AdminUsersView tombstones", () => {
   it("offers no Reactivate and no Delete on a tombstone", async () => {
     mocks.getAdminUsers.mockResolvedValue({ users: [deleted()], total: 1, limit: PAGE, offset: 0 });
     render(<AdminUsersView />);
-    await screen.findByRole("button", { name: "Open deleted-312a3b06" });
+    await screen.findByRole("button", { name: /^Open deleted-312a3b06(?!\d)/ });
 
     expect(screen.queryAllByRole("button", { name: /^Reactivate/ })).toHaveLength(0);
     expect(screen.queryAllByRole("button", { name: /^Delete .* permanently$/ })).toHaveLength(0);
@@ -391,7 +391,7 @@ describe("AdminUsersView account flags", () => {
       offset: 0,
     });
     render(<AdminUsersView />);
-    await screen.findByRole("button", { name: "Open person0" });
+    await screen.findByRole("button", { name: /^Open person0(?!\d)/ });
 
     expect(screen.queryAllByRole("switch")).toHaveLength(0);
   });
@@ -422,9 +422,9 @@ describe("AdminUsersView owner protection", () => {
     });
     render(<AdminUsersView />);
 
-    const ownerRow = await screen.findByRole("button", { name: "Open mona" });
+    const ownerRow = await screen.findByRole("button", { name: /^Open mona(?!\d)/ });
     expect(ownerRow.textContent).toContain("owner");
-    expect(screen.getByRole("button", { name: "Open avery" }).textContent).not.toContain("owner");
+    expect(screen.getByRole("button", { name: /^Open avery(?!\d)/ }).textContent).not.toContain("owner");
   });
 
   it("disables role, deactivation and deletion on the owner, and says why", async () => {
@@ -436,7 +436,7 @@ describe("AdminUsersView owner protection", () => {
     });
     render(<AdminUsersView />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Open mona" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
     expect((desktop().getByRole("button", { name: "Delete mona permanently" }) as HTMLButtonElement).disabled).toBe(true);
@@ -455,7 +455,7 @@ describe("AdminUsersView owner protection", () => {
     });
     mocks.updateAdminUser.mockResolvedValue(owner({ email_verified: true }));
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open mona" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     const toggle = desktop().getByRole("switch", { name: /Email verified for mona/ });
     expect((toggle as HTMLButtonElement).disabled).toBe(false);
@@ -475,7 +475,7 @@ describe("AdminUsersView owner protection", () => {
     });
     mocks.updateAdminUser.mockResolvedValue(account(1, { daily_quota_bytes: 5 * GIB }));
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open person1" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open person1(?!\d)/ }));
 
     // The card shows the trailing-24h usage against the override.
     expect(desktop().getByText("Daily upload quota")).toBeTruthy();
@@ -505,7 +505,7 @@ describe("AdminUsersView owner protection", () => {
       offset: 0,
     });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open avery" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open avery(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate avery" }) as HTMLButtonElement).disabled).toBe(false);
     expect((desktop().getByRole("button", { name: "Delete avery permanently" }) as HTMLButtonElement).disabled).toBe(false);
@@ -527,7 +527,7 @@ describe("AdminUsersView last-admin guard", () => {
       offset: 0,
     });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open mona" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
     expect((desktop().getByRole("button", { name: "Delete mona permanently" }) as HTMLButtonElement).disabled).toBe(true);
@@ -542,7 +542,7 @@ describe("AdminUsersView last-admin guard", () => {
       offset: 0,
     });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open solo" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open solo(?!\d)/ }));
 
     // One admin on this page proves nothing about the other 4,648 accounts.
     expect((desktop().getByRole("button", { name: "Deactivate solo" }) as HTMLButtonElement).disabled).toBe(false);
@@ -560,7 +560,7 @@ describe("AdminUsersView last-admin guard", () => {
       offset: 0,
     });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open avery" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open avery(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate avery" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -576,7 +576,7 @@ describe("AdminUsersView last-admin guard", () => {
       offset: 0,
     });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open mona" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -602,7 +602,7 @@ describe("AdminUsersView ownership transfer", () => {
   it("offers the transfer to the owner, on another admin", async () => {
     loadAs({ id: "owner-1", role: "admin", is_owner: true }, [owner(), otherAdmin()]);
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open avery" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open avery(?!\d)/ }));
 
     const control = desktop().getByRole("button", { name: /transfer ownership/i });
     expect(control).toBeTruthy();
@@ -633,7 +633,7 @@ describe("AdminUsersView ownership transfer", () => {
   it("does not offer it to an ordinary admin at all", async () => {
     loadAs({ id: "admin-2", role: "admin" }, [owner(), otherAdmin()]);
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open mona" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     expect(desktop().queryByRole("button", { name: /transfer ownership/i })).toBeNull();
     expect(mocks.transferInstanceOwnership).not.toHaveBeenCalled();
@@ -642,7 +642,7 @@ describe("AdminUsersView ownership transfer", () => {
   it("does not offer the owner their own account", async () => {
     loadAs({ id: "owner-1", role: "admin", is_owner: true }, [owner(), otherAdmin()]);
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open mona" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     expect(desktop().queryByRole("button", { name: /transfer ownership/i })).toBeNull();
   });
@@ -660,7 +660,7 @@ describe("AdminUsersView ownership transfer", () => {
     ] as const) {
       loadAs({ id: "owner-1", role: "admin", is_owner: true }, [owner(), target]);
       render(<AdminUsersView />);
-      fireEvent.click(await screen.findByRole("button", { name: `Open ${target.username}` }));
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^Open ${target.username}(?!\\d)`) }));
 
       const control = desktop().getByRole("button", {
         name: /transfer ownership/i,
@@ -694,7 +694,7 @@ describe("AdminUsersView second factor", () => {
     mocks.removeAdminUserMFA.mockResolvedValue(undefined);
     loadOne({ mfa_enabled: true });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open ada" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open ada(?!\d)/ }));
 
     const pane = () => screen.getByTestId("admin-users-desktop").textContent ?? "";
     expect(pane()).toContain("Two-factor");
@@ -721,7 +721,7 @@ describe("AdminUsersView second factor", () => {
   it("disables the action with a reason when the account has no second factor", async () => {
     loadOne({ mfa_enabled: false });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open ada" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open ada(?!\d)/ }));
 
     const control = desktop().getByRole("button", {
       name: /remove second factor for ada/i,
@@ -738,7 +738,7 @@ describe("AdminUsersView second factor", () => {
   it("offers nothing on a tombstone", async () => {
     loadOne({ mfa_enabled: true, deleted_at: "2026-02-02T00:00:00Z" });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open ada" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open ada(?!\d)/ }));
 
     expect(
       desktop().queryByRole("button", { name: /remove second factor for ada/i }),
@@ -760,7 +760,7 @@ describe("AdminUsersView password reset link", () => {
     const user = account(0, { id: "user-9", username: "ada", ...overrides });
     mocks.getAdminUsers.mockResolvedValue({ users: [user], total: 1, limit: PAGE, offset: 0 });
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open ada" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open ada(?!\d)/ }));
   }
 
   const action = () =>
@@ -880,7 +880,7 @@ describe("AdminUsersView sign-in unlock", () => {
     mocks.getAdminUsers.mockResolvedValue(page(0, 1));
     mocks.clearUserLoginLockout.mockResolvedValue(undefined);
     render(<AdminUsersView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open person0" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open person0(?!\d)/ }));
     const buttons = await screen.findAllByRole("button", { name: "Unlock sign-in for person0" });
     expect(buttons).toHaveLength(2);
     fireEvent.click(buttons[1]);
@@ -907,7 +907,7 @@ describe("AdminUsersView sign-in unlock", () => {
     mocks.session = { user: { id: "mod-1", role: "moderator" } };
     mocks.getAdminUsers.mockResolvedValue(page(0, 1));
     render(<AdminUsersView />);
-    await screen.findByRole("button", { name: "Open person0" });
+    await screen.findByRole("button", { name: /^Open person0(?!\d)/ });
     expect(screen.queryByRole("button", { name: "Unlock sign-in for person0" })).toBeNull();
     expect(mocks.clearUserLoginLockout).not.toHaveBeenCalled();
   });

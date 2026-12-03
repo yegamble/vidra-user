@@ -64,7 +64,10 @@ export function ReportButton({
     <>
       <button
         type="button"
-        aria-label={`Report this ${reportNoun(kind)}`}
+        // WCAG 2.5.3 Label in Name: the accessible name must contain the visible
+        // text. The account variant shows "Report user", so it takes that as its
+        // name; the others show "Report", which "Report this <noun>" contains.
+        aria-label={kind === "account" ? "Report user" : `Report this ${reportNoun(kind)}`}
         onClick={() => setOpen(true)}
         className={
           variant === "pill"
