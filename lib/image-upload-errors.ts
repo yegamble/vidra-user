@@ -11,20 +11,48 @@
 
 export const IMAGE_TYPE_MESSAGE = "The image must be a JPEG, PNG, or WebP (not animated).";
 
+export type ImageUploadErrorKind =
+  | "busy"
+  | "inFlight"
+  | "unsupported"
+  | "tooLarge"
+  | "rateLimited"
+  | "unavailable";
+
 /**
- * The message for a known image-upload answer, or null so the caller can fall
- * back to its own `errorMessage(err, ...)`.
+ * Classify an image-upload failure. The one place status/code become a kind, so
+ * the English helper below and the translated surfaces (ThumbnailManager) agree
+ * on what each answer means. `rateLimited` / `unavailable` are the uncoded 429 /
+ * 503 (a global limiter, a scanner or normaliser that is down); the coded ones
+ * win when the server names the reason.
  */
-export function imageUploadErrorMessage(err: unknown): string | null {
+export function imageUploadErrorKind(err: unknown): ImageUploadErrorKind | null {
   if (!(err instanceof Error)) return null;
   const { status, code } = err as Error & { status?: unknown; code?: unknown };
-  if (status === 503 && code === "image_busy") {
-    return "The server is busy processing images. Try again in a moment.";
-  }
-  if (status === 429 && code === "image_upload_in_flight") {
-    return "Another image upload from your account is still in progress.";
-  }
-  if (status === 415) return IMAGE_TYPE_MESSAGE;
-  if (status === 413) return "The image is too large for this server.";
+  if (status === 503) return code === "image_busy" ? "busy" : "unavailable";
+  if (status === 429) return code === "image_upload_in_flight" ? "inFlight" : "rateLimited";
+  if (status === 415) return "unsupported";
+  if (status === 413) return "tooLarge";
   return null;
+}
+
+/**
+ * The message for a known image-upload answer, or null so the caller can fall
+ * back to its own `errorMessage(err, ...)`. Only the coded 429/503 and 413/415
+ * answers have English copy here; the uncoded ones fall through to the shared
+ * formatter on these surfaces.
+ */
+export function imageUploadErrorMessage(err: unknown): string | null {
+  switch (imageUploadErrorKind(err)) {
+    case "busy":
+      return "The server is busy processing images. Try again in a moment.";
+    case "inFlight":
+      return "Another image upload from your account is still in progress.";
+    case "unsupported":
+      return IMAGE_TYPE_MESSAGE;
+    case "tooLarge":
+      return "The image is too large for this server.";
+    default:
+      return null;
+  }
 }

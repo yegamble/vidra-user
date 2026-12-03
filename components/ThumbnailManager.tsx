@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useT } from "@/components/I18nProvider";
 import { VideoIcon } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
 import {
-  ApiError,
   api,
   errorMessage,
   videoOriginalUrl,
@@ -14,6 +14,7 @@ import {
   videoThumbnailUrl,
 } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
+import { imageUploadErrorKind } from "@/lib/image-upload-errors";
 import { canFramePick, clampFrameTime, frameThumbnailError } from "@/lib/frame-pick";
 import { cueAt, parseStoryboardVtt, type StoryboardCue } from "@/lib/storyboard";
 
@@ -46,6 +47,7 @@ export function ThumbnailManager({
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const t = useT();
 
   async function upload(file: File) {
     setBusy(true);
@@ -57,11 +59,10 @@ export function ThumbnailManager({
       setVersion((v) => v + 1);
       onChanged?.();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 415) {
-        setError("The image must be a JPEG, PNG, or WebP.");
-      } else {
-        setError(errorMessage(err, "Could not set the thumbnail."));
-      }
+      const kind = imageUploadErrorKind(err);
+      setError(
+        kind ? t(`studio.thumb.err.${kind}`) : errorMessage(err, "Could not set the thumbnail."),
+      );
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -151,7 +152,7 @@ export function ThumbnailManager({
       ) : null}
 
       {busy ? <p className="text-xs text-fg-muted">Saving…</p> : null}
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
     </div>
   );
 }
