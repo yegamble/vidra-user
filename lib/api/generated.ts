@@ -16634,7 +16634,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
             429: {
                 headers: {
                     "Retry-After"?: number;
@@ -16808,7 +16808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
             429: {
                 headers: {
                     "Retry-After"?: number;
@@ -16932,7 +16932,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
             429: {
                 headers: {
                     "Retry-After"?: number;
@@ -17054,7 +17054,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
             429: {
                 headers: {
                     "Retry-After"?: number;
@@ -30604,7 +30604,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
             429: {
                 headers: {
                     "Retry-After"?: number;
@@ -30744,7 +30744,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
             429: {
                 headers: {
                     "Retry-After"?: number;
@@ -30895,7 +30895,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`), or the account has used its per-user image-upload allowance for the current minute (code `rate_limited`, which also carries X-RateLimit-* headers). Retry after the Retry-After interval. */
             429: {
                 headers: {
                     "Retry-After"?: number;
