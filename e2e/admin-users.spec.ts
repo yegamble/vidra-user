@@ -150,7 +150,7 @@ test("an admin sees the users table with a self marker and a self-guarded detail
 
   // The admin's own detail is display-only for role (no editable segmented
   // control — the backend forbids self-demote) and its status/delete are disabled.
-  await desktop.getByRole("button", { name: "Open boss" }).click();
+  await desktop.getByRole("button", { name: /^Open boss(?!\w)/ }).click();
   await expect(page.getByRole("group", { name: "Role for boss" })).toHaveCount(0);
   await expect(
     desktop.getByText("You can't change your own role or status, or delete your own account."),
@@ -206,7 +206,7 @@ test("an admin can change a user's role via the segmented control in the detail"
   });
 
   const desktop = await openUsers(page);
-  await desktop.getByRole("button", { name: "Open alice" }).click();
+  await desktop.getByRole("button", { name: /^Open alice(?!\w)/ }).click();
 
   const role = page.getByRole("group", { name: "Role for alice" });
   await expect(role.getByRole("button", { name: "User" })).toHaveAttribute("aria-pressed", "true");
@@ -244,7 +244,7 @@ test("an admin can set and reset a user's storage quota override", async ({ page
   });
 
   const desktop = await openUsers(page);
-  await desktop.getByRole("button", { name: "Open alice" }).click();
+  await desktop.getByRole("button", { name: /^Open alice(?!\w)/ }).click();
 
   // Alice starts on the instance default (no override) → only "Change quota".
   await expect(page.getByRole("button", { name: "Change quota: alice" })).toBeVisible();
@@ -293,7 +293,7 @@ test("an admin can deactivate a user", async ({ page }) => {
   });
 
   const desktop = await openUsers(page);
-  await desktop.getByRole("button", { name: "Open alice" }).click();
+  await desktop.getByRole("button", { name: /^Open alice(?!\w)/ }).click();
 
   // Deactivating is a ban: it needs a stated reason, which core emails to the user.
   await page.getByRole("button", { name: "Deactivate alice" }).click();
@@ -334,7 +334,7 @@ test("an admin can permanently delete a user after the double confirm", async ({
   });
 
   const desktop = await openUsers(page);
-  await desktop.getByRole("button", { name: "Open alice" }).click();
+  await desktop.getByRole("button", { name: /^Open alice(?!\w)/ }).click();
 
   // Step 1: arm the delete for alice.
   await page.getByRole("button", { name: "Delete account: alice" }).click();
@@ -374,7 +374,7 @@ test("cancelling the admin delete keeps the user", async ({ page }) => {
   });
 
   const desktop = await openUsers(page);
-  await desktop.getByRole("button", { name: "Open alice" }).click();
+  await desktop.getByRole("button", { name: /^Open alice(?!\w)/ }).click();
   await page.getByRole("button", { name: "Delete account: alice" }).click();
   await page.getByLabel("Type alice to confirm deletion").fill("alice");
   await page.getByRole("button", { name: "Cancel" }).click();

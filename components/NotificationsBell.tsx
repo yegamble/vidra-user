@@ -121,8 +121,11 @@ export function NotificationsBell() {
 
   if (status !== "authed") return null;
 
+  // The badge caps at "99+"; the name is built from the SAME string so it always
+  // contains the visible text (WCAG 2.5.3).
+  const shownCount = count > 99 ? "99+" : String(count);
   const label =
-    count > 0 ? t("notifications.labelUnread", { count: String(count) }) : t("notifications.label");
+    count > 0 ? t("notifications.labelUnread", { count: shownCount }) : t("notifications.label");
 
   function markReadQuietly(n: Notification) {
     if (n.read) return;
@@ -157,7 +160,7 @@ export function NotificationsBell() {
         <span className="sr-only">{label}</span>
         {count > 0 ? (
           <span aria-hidden className="absolute right-0.5 top-0.5 flex min-w-4 items-center justify-center rounded-full bg-danger-solid px-1 text-[10px] font-semibold leading-4 text-danger-fg ring-2 ring-canvas">
-            {count > 99 ? "99+" : count}
+            {shownCount}
           </span>
         ) : null}
       </button>
