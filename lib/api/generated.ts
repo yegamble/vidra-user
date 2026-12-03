@@ -10195,6 +10195,8 @@ export interface components {
             channel_images_set: number;
             /** @description Avatars/banners the export names but that were refused (not a usable files/ image entry, wrong or mismatched type, over 8 MiB, out-of-bounds dimensions, scan policy, no storage). */
             channel_images_skipped: number;
+            /** @description Applied avatars/banners (already counted in channel_images_set) stored exactly as the export had them because re-encoding them was not possible. */
+            channel_images_not_normalized?: number;
             settings_applied: number;
             skipped_sections: {
                 [key: string]: number;
