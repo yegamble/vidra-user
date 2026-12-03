@@ -268,7 +268,7 @@ export function VideoPlayer({
   const [statsOpen, setStatsOpen] = useState(false);
   const closeStats = useCallback(() => {
     setStatsOpen(false);
-    containerRef.current?.querySelector<HTMLElement>('button[aria-label="Settings"]')?.focus({ preventScroll: true });
+    containerRef.current?.querySelector<HTMLElement>('button[aria-label^="Settings"]')?.focus({ preventScroll: true });
   }, []);
   const sleepTimer = useSleepTimer(videoRef, video.id);
 

@@ -321,7 +321,7 @@ test("a creator can delete a channel", async ({ page }) => {
   });
 
   await gotoStudioTab(page, "Channel");
-  await page.getByRole("button", { name: "Delete ada_makes" }).click();
+  await page.getByRole("button", { name: "Delete channel ada_makes" }).click();
   await page.getByRole("button", { name: "Confirm" }).click();
 
   // The only channel is gone → back to the create-your-first-channel onboarding.
@@ -461,7 +461,7 @@ test("an editor sees a read-only Channel tab and read-only collaborators", async
   await expect(page.getByText("You’re an editor of this channel.", { exact: false })).toBeVisible();
   await expect(page.getByLabel("Edit channel name")).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "Federate this channel over ActivityPub" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Delete ada_makes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete channel ada_makes" })).toHaveCount(0);
   // The collaborator list is visible but read-only (no invite form / remove).
   const collab = page.getByRole("region", { name: "Collaborators" });
   await expect(collab.getByText(/@ada/)).toBeVisible();

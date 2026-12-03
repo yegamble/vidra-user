@@ -49,10 +49,10 @@ test("shows counts and prompts anonymous viewers only after a rating click", asy
 
   await page.goto("/videos/v1");
 
-  const like = page.getByRole("button", { name: "Like", exact: true });
+  const like = page.getByRole("button", { name: /^Like\b/ });
   await expect(like).toBeEnabled();
   await expect(like).toContainText("3");
-  await expect(page.getByRole("button", { name: "Dislike", exact: true })).toContainText("1");
+  await expect(page.getByRole("button", { name: /^Dislike\b/ })).toContainText("1");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await like.click();
   await expect(page.getByRole("dialog", { name: "Sign in to like this video" })).toBeVisible();
@@ -85,7 +85,7 @@ test("an authenticated viewer can like a video", async ({ page }) => {
   );
 
   await page.getByRole("heading", { name: "Watch Me" }).click();
-  const like = page.getByRole("button", { name: "Like", exact: true });
+  const like = page.getByRole("button", { name: /^Like\b/ });
   await expect(like).toHaveAttribute("aria-pressed", "false");
 
   await like.click();

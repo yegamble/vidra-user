@@ -90,7 +90,7 @@ test("a creator connects, syncs, and removes a channel auto-sync — the DB row 
 
   // Sync now is accepted (202 — scheduled for the next tick, not synchronous).
   const syncResp = page.waitForResponse((r) => /\/sync-now$/.test(r.url()) && r.request().method() === "POST");
-  await row.getByRole("button", { name: /Sync .* now/ }).click();
+  await row.getByRole("button", { name: /^Sync now/ }).click();
   expect((await syncResp).status()).toBe(202);
   await expect(page.getByText("Sync scheduled — it’ll run on the next pass.")).toBeVisible();
 

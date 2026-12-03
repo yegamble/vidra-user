@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 export async function openPlayerSettings(page: Page) {
   const menu = page.getByRole("menu", { name: "Settings", exact: true });
-  if (!(await menu.isVisible())) await page.getByRole("button", { name: "Settings", exact: true }).click();
+  if (!(await menu.isVisible())) await page.getByRole("button", { name: /^Settings\b/ }).click();
   await expect(menu).toBeVisible();
   return menu;
 }

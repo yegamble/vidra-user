@@ -53,7 +53,7 @@ test("a creator can edit and delete their channel", async ({ page, request }) =>
   const deleted = page.waitForResponse(
     (r) => byHandle.test(r.url()) && r.request().method() === "DELETE" && r.ok(),
   );
-  await page.getByRole("button", { name: `Delete ${handle}` }).click();
+  await page.getByRole("button", { name: `Delete channel ${handle}` }).click();
   await page.getByRole("button", { name: "Confirm" }).click();
   await deleted;
 

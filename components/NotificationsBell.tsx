@@ -121,8 +121,11 @@ export function NotificationsBell() {
 
   if (status !== "authed") return null;
 
+  // The badge caps at "99+"; the name is built from the SAME string so it always
+  // contains the visible text (WCAG 2.5.3).
+  const shownCount = count > 99 ? "99+" : String(count);
   const label =
-    count > 0 ? t("notifications.labelUnread", { count: String(count) }) : t("notifications.label");
+    count > 0 ? t("notifications.labelUnread", { count: shownCount }) : t("notifications.label");
 
   function markReadQuietly(n: Notification) {
     if (n.read) return;
@@ -137,7 +140,6 @@ export function NotificationsBell() {
       <button
         ref={buttonRef}
         type="button"
-        aria-label={label}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => {
@@ -152,9 +154,13 @@ export function NotificationsBell() {
         className="focus-ring relative inline-flex h-11 w-11 items-center justify-center rounded-full text-fg transition-colors hover:bg-surface-muted"
       >
         <BellIcon size={20} strokeWidth={2} />
+        {/* WCAG 2.5.3 Label in Name: the unread badge is visible text, so an
+            aria-label could not be trusted to contain it. The name is hidden text
+            instead, and the badge (a duplicate of the count in it) is aria-hidden. */}
+        <span className="sr-only">{label}</span>
         {count > 0 ? (
-          <span className="absolute right-0.5 top-0.5 flex min-w-4 items-center justify-center rounded-full bg-danger-solid px-1 text-[10px] font-semibold leading-4 text-danger-fg ring-2 ring-canvas">
-            {count > 99 ? "99+" : count}
+          <span aria-hidden className="absolute right-0.5 top-0.5 flex min-w-4 items-center justify-center rounded-full bg-danger-solid px-1 text-[10px] font-semibold leading-4 text-danger-fg ring-2 ring-canvas">
+            {shownCount}
           </span>
         ) : null}
       </button>

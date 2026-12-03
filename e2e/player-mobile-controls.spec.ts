@@ -60,7 +60,7 @@ test.describe("touch audio controls", () => {
     await page.goto("/videos/v1");
     const bar = page.getByTestId("player-controls");
     const media = page.getByTestId("video-player").locator("video").first();
-    await expect(bar.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: /^Settings\b/ })).toBeVisible();
     // The route-mocked stream has no decoded frames; model its first 720p resize.
     await media.evaluate((element: HTMLVideoElement) => {
       Object.defineProperty(element, "videoHeight", { value: 720, configurable: true });
@@ -72,7 +72,7 @@ test.describe("touch audio controls", () => {
       await expect(media).toHaveJSProperty("muted", true);
       await bar.getByRole("button", { name: "Unmute", exact: true }).tap();
       await expect(media).toHaveJSProperty("muted", false);
-      const settings = bar.getByRole("button", { name: "Settings", exact: true });
+      const settings = bar.getByRole("button", { name: /^Settings\b/ });
       const badge = settings.getByTestId("player-resolution");
       await expect(badge).toHaveText("720p");
       const iconBox = await settings.locator("svg").boundingBox();

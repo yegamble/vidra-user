@@ -157,7 +157,7 @@ for (const width of [320, 390]) test(`guest actions fit one row at ${width}px wi
   await mockWatch(page, []);
   await page.goto("/videos/v1");
   const actions = page.getByRole("group", { name: "Video actions" });
-  await expect(actions.getByRole("button", { name: "Like", exact: true })).toBeVisible();
+  await expect(actions.getByRole("button", { name: /^Like\b/ })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   const geometry = await actions.evaluate((element) => ({
     scrolls: element.scrollWidth > element.clientWidth,

@@ -154,7 +154,7 @@ test("the watch page streams HLS via hls.js and the quality menu drives level se
   // Selecting a rendition pins it: Settings reports the selection even while
   // the smooth switch remains pending (no fragments load in this mock).
   await menu.getByRole("menuitemradio", { name: "480p" }).click();
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const settings = page.getByRole("button", { name: /^Settings\b/ });
   await expect(menu).toHaveCount(0);
   await expect(settings).toBeFocused();
   await expectPlayerSetting(page, /^Playback quality 480p/);

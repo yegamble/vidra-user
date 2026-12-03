@@ -278,7 +278,7 @@ export const studio = {
   "studio.channel.deleteAsk": "Delete channel?",
   "studio.channel.confirm": "Confirm",
   "studio.channel.cancel": "Cancel",
-  "studio.channel.deleteAria": "Delete {handle}",
+  "studio.channel.deleteAria": "Delete channel {handle}",
   "studio.channel.delete": "Delete channel",
   "studio.channel.firstTitle": "Create your first channel",
   "studio.channel.firstMessage": "A channel is where your videos and live streams live. Create one to start publishing.",

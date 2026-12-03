@@ -52,9 +52,9 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); window.history.replaceState({},
 it("presents compact guest actions without duplicate destinations or upfront sign-in prose", async () => {
   setup();
   const actions = within(screen.getByRole("group", { name: "Video actions" }));
-  expect((await actions.findByRole("button", { name: "Like" }) as HTMLButtonElement).disabled).toBe(false);
-  expect(actions.getAllByRole("button").map((button) => button.getAttribute("aria-label") || button.textContent))
-    .toEqual(["Like", "Dislike", "Share", "Save", "More actions"]);
+  expect((await actions.findByRole("button", { name: /^Like\b/ }) as HTMLButtonElement).disabled).toBe(false);
+  expect(actions.getAllByRole("button").map((button) => button.getAttribute("aria-label") || (button.textContent ?? "").trim()))
+    .toEqual(["Like 3", "Dislike 1", "Share", "Save", "More actions"]);
   expect(screen.queryByText(/Sign in to/)).toBeNull();
   expect(screen.getByRole("button", { name: "Follow" })).toBeTruthy();
 });
@@ -62,7 +62,7 @@ it("presents compact guest actions without duplicate destinations or upfront sig
 it.each([["Like", "like this video"], ["Dislike", "dislike this video"], ["Save", "save this video"], ["Follow", "follow this channel"]])(
   "%s opens a contextual prompt without a protected mutation", async (label, action) => {
     setup();
-    fireEvent.click(await screen.findByRole("button", { name: label }));
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${label}\\b`) }));
     const dialog = screen.getByRole("dialog", { name: `Sign in to ${action}` });
     expect(within(dialog).getByRole("link", { name: "Sign in" }).getAttribute("href"))
       .toBe("/login?return_to=%2Fv%2Fclip%3Ft%3D17%26playlist%3Dmix%23comments");
@@ -105,7 +105,7 @@ it("keeps authenticated save, rating, follow, and playlist actions usable", asyn
   setup();
   await waitFor(() => expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Like" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Like\b/ }));
   fireEvent.click(screen.getByRole("button", { name: "Follow" }));
   await waitFor(() => expect(api.saveVideo).toHaveBeenCalledWith("v1"));
   expect(api.setVideoRating).toHaveBeenCalledWith("v1", "like");
@@ -121,10 +121,10 @@ it("keeps authenticated save, rating, follow, and playlist actions usable", asyn
 it("does not prompt for a rating while the existing viewer session is restoring", async () => {
   const tree = <WatchSignInProvider><RatingControls videoId="v1" /></WatchSignInProvider>;
   const { rerender } = render(tree);
-  await screen.findByRole("button", { name: "Like" });
+  await screen.findByRole("button", { name: /^Like\b/ });
   status = "restoring";
   rerender(<WatchSignInProvider><RatingControls videoId="v1" /></WatchSignInProvider>);
-  const like = screen.getByRole("button", { name: "Like" }) as HTMLButtonElement;
+  const like = screen.getByRole("button", { name: /^Like\b/ }) as HTMLButtonElement;
   expect(like.disabled).toBe(true);
   fireEvent.click(like);
   expect(screen.queryByRole("dialog")).toBeNull();
