@@ -369,7 +369,7 @@ function ChannelSyncRow({
           <Button
             variant="secondary"
             size="sm"
-            aria-label={`Sync ${sync.external_channel_url} now`}
+            aria-label={`Sync now: ${sync.external_channel_url}`}
             disabled={phase !== "idle"}
             onClick={() => void syncNow()}
           >

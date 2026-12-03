@@ -310,7 +310,7 @@ test("the PiP control is hidden when the browser reports no Picture-in-Picture s
   await page.goto("/videos/v1");
   await expect(page.getByRole("heading", { name: "Theater Clip" })).toBeVisible();
   await expect(page.getByRole("button", { name: /picture-in-picture/i })).toHaveCount(0);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: /^Settings\b/ }).click();
   await expect(page.getByRole("menuitemcheckbox", { name: "Picture-in-picture" })).toHaveCount(0);
 });
 

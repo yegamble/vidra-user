@@ -165,7 +165,7 @@ test("Sync now schedules the run and the list refetch reflects the new state", a
   const row = page.getByRole("listitem").filter({ hasText: "youtube.com/@example" });
   await expect(row.getByText("Waiting first run")).toBeVisible();
 
-  await row.getByRole("button", { name: /Sync .* now/ }).click();
+  await row.getByRole("button", { name: /^Sync now/ }).click();
 
   await expect(page.getByText("Sync scheduled — it’ll run on the next pass.")).toBeVisible();
   await expect(row.getByText("Syncing")).toBeVisible();

@@ -555,12 +555,17 @@ function UsersTable({
               <button
                 type="button"
                 onClick={() => onOpen(u.id)}
-                aria-label={t("admin.users.open", { name: u.username })}
                 className={cn(
                   "focus-ring grid w-full items-center gap-3 border-b border-border-subtle px-3.5 py-3 text-left transition-colors hover:bg-surface-muted",
                   TABLE_GRID,
                 )}
               >
+                {/* WCAG 2.5.3 Label in Name: the row's visible text (name, email,
+                    role...) is its accessible name, so a replacement aria-label
+                    could not contain it. The verb rides along as hidden text,
+                    ahead of the name, so the name reads "Open <username> ...". */}
+                <span className="sr-only">{t("admin.users.openVerb")}</span>
+                {" "}
                 {/* The design fades deactivated rows to 0.55 opacity; that drops
                     even fg-muted below the AA contrast gate, so we de-emphasise
                     with a muted name + the explicit "Deactivated" status instead
@@ -1270,7 +1275,7 @@ function UserRow({
               <Button
                 variant="danger-outline"
                 size="sm"
-                aria-label={t("admin.users.deleteAria", { name: user.username })}
+                aria-label={t("admin.users.deletePermanentlyAria", { name: user.username })}
                 disabled={!guard.allowed || saving}
                 onClick={() => setDeleteArmed(true)}
               >

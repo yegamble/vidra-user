@@ -183,7 +183,6 @@ function RatingButton({
   return (
     <button
       type="button"
-      aria-label={label}
       title={title}
       aria-pressed={active}
       disabled={disabled}
@@ -195,6 +194,11 @@ function RatingButton({
       }
     >
       {label === "Like" ? <ThumbsUpIcon size={16} /> : <ThumbsDownIcon size={16} />}
+      {/* WCAG 2.5.3 Label in Name: the visible count is part of the button's
+          content, so an aria-label of just "Like" could not contain it. The verb
+          is hidden text in front of the count instead: the name reads "Like 12". */}
+      <span className="sr-only">{label}</span>
+      {" "}
       {count === undefined ? null : <span className="tabular-nums">{formatCount(count)}</span>}
     </button>
   );

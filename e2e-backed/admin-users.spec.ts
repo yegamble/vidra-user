@@ -51,7 +51,7 @@ test("an admin promotes then deactivates a user, and it persists", async ({ page
   await expect(desktop.getByText(target.email)).toBeVisible();
 
   // The desktop console is a master → detail table: open the user's detail.
-  await desktop.getByRole("button", { name: `Open ${target.username}` }).click();
+  await desktop.getByRole("button", { name: new RegExp(`^Open ${target.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\w)`) }).click();
 
   // Promote to moderator. The role control is now the design's SegmentedControl —
   // a role=group of aria-pressed toggle buttons (was a <select>) — so pick the
@@ -91,7 +91,7 @@ test("an admin promotes then deactivates a user, and it persists", async ({ page
     .getByRole("link", { name: "Users" })
     .click();
   await searchUsers(page, target.username);
-  await desktop.getByRole("button", { name: `Open ${target.username}` }).click();
+  await desktop.getByRole("button", { name: new RegExp(`^Open ${target.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\w)`) }).click();
   await expect(roleGroup().getByRole("button", { name: "Moderator" })).toHaveAttribute(
     "aria-pressed",
     "true",

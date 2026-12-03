@@ -413,7 +413,7 @@ test("the thread header shows the peer's name, handle, and a report affordance",
   await expect(page.getByRole("heading", { name: "Bob Builder" })).toBeVisible();
   await expect(page.getByText("@bob")).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to messages" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Report this user" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Report user" })).toBeVisible();
 });
 
 test("an optimistic send that fails shows Not sent · Retry and recovers on retry", async ({

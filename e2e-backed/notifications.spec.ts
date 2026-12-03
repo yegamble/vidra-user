@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { API_URL, registerUser, sendDirectMessage, uniqueId } from "./fixtures";
 
-// The header NotificationsBell is now a <button aria-label="Notifications (N
-// unread)"> that opens a popover (it is no longer a link). The full list lives
+// The header NotificationsBell is a <button> whose accessible name comes from
+// hidden text ("Notifications (N unread)") and that opens a popover (it is no longer a link). The full list lives
 // on /notifications, reached via the popover's "See all notifications" link —
 // so opening the list is: click the bell, then click that footer link.
 async function openNotificationsList(page: Page) {

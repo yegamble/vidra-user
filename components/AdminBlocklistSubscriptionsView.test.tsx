@@ -136,7 +136,7 @@ describe("AdminBlocklistSubscriptionsView", () => {
   it("syncs now and reports added/removed and the ignored severities", async () => {
     mocks.getBlocklistSubscriptions.mockResolvedValue(subsPage([sub()]));
     render(<AdminBlocklistSubscriptionsView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Sync Shared list now" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now: Shared list" }));
     await waitFor(() => expect(mocks.syncBlocklistSubscription).toHaveBeenCalledWith(sub().id, false));
     expect(await screen.findByText("Synced: 2 added, 1 removed, 4 ignored (silence/limit).")).toBeTruthy();
     expect(screen.getByText(/13 blocks from this list/)).toBeTruthy();
@@ -146,7 +146,7 @@ describe("AdminBlocklistSubscriptionsView", () => {
     mocks.getBlocklistSubscriptions.mockResolvedValue(subsPage([sub()]));
     mocks.syncBlocklistSubscription.mockRejectedValue(new ApiError({ status: 429, code: "rate_limited", message: "slow" }));
     render(<AdminBlocklistSubscriptionsView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Sync Shared list now" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now: Shared list" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Wait a minute");
   });
 
@@ -189,7 +189,7 @@ describe("held syncs", () => {
       .mockResolvedValueOnce({ status: "needs_confirmation", error: "this list would remove 40 of 50 blocks; nothing was changed", pending_removals: 40, added: 0, removed: 0, entries: 5, ignored_severity: 0, invalid: 0, protected: 0 })
       .mockResolvedValueOnce({ status: "ok", added: 0, removed: 40, entries: 5, ignored_severity: 0, invalid: 0, protected: 0 });
     render(<AdminBlocklistSubscriptionsView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Sync Shared list now" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now: Shared list" }));
     expect(await screen.findByText(/would remove 40 blocks, so nothing was changed/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Apply anyway" }));
     await waitFor(() => expect(mocks.syncBlocklistSubscription).toHaveBeenLastCalledWith(sub().id, true));

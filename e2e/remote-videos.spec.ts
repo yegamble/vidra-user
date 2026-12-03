@@ -244,8 +244,8 @@ test("the remote watch page plays the origin stream and always links the origin 
   // exactly that, alongside the mirrored origin thread it shows below.
   await expect(page.getByText(/Saving lives on the origin instance/)).toBeVisible();
   await expect(page.getByText(/You can reply here/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Like", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Dislike", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Like\b/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Dislike\b/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
   // Anonymous viewer: no composer textbox, but a prompt to sign in and author.
   await expect(page.getByRole("textbox")).toHaveCount(0);
