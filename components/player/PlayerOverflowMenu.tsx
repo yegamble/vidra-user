@@ -101,7 +101,9 @@ export function PlayerOverflowMenu({ toggles, groups, resolution }: {
 
   return (
     <div ref={rootRef} className="relative shrink-0">
-      <OverlayButton ref={buttonRef} label="Settings" tip={showResolution ? `Settings · ${resolution}p` : "Settings"} aria-haspopup="menu" aria-expanded={open}
+      {/* WCAG 2.5.3 Label in Name: the resolution badge is visible text, so the name
+          carries it too ("Settings, 720p"); it begins with "Settings" either way. */}
+      <OverlayButton ref={buttonRef} label={showResolution ? `Settings, ${resolution}p` : "Settings"} tip={showResolution ? `Settings · ${resolution}p` : "Settings"} aria-haspopup="menu" aria-expanded={open}
         onClick={() => open ? closePopup() : openRoot()}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); openRoot(); } }}>
         <SettingsIcon size={24} className={showResolution ? "translate-y-1" : undefined} />
