@@ -187,6 +187,24 @@ describe("api endpoints", () => {
     });
   });
 
+  it("videoThumbnailUrl asks for the long-lived URL only when it is safe to", () => {
+    const base = "http://localhost:8080/api/v1/videos/v1/thumbnail";
+    // A server-issued version: exactly ?v=, nothing else, or the URL is no longer canonical.
+    expect(videoThumbnailUrl("v1", null, "0123456789abcdef0123456789abcdef")).toBe(
+      `${base}?v=0123456789abcdef0123456789abcdef`,
+    );
+    expect(videoThumbnailUrl("v1", undefined, "abc")).toBe(`${base}?v=abc`);
+    // No / empty version: the bare URL, as before.
+    expect(videoThumbnailUrl("v1", null, "")).toBe(base);
+    expect(videoThumbnailUrl("v1", null, undefined)).toBe(base);
+    // A credentialed request is never long-lived: keep pt, drop the version.
+    expect(videoThumbnailUrl("v1", "tok1", "abc")).toBe(`${base}?pt=tok1`);
+    // The id and the version are both URL-encoded.
+    expect(videoThumbnailUrl("a/b", null, "x y&z")).toBe(
+      "http://localhost:8080/api/v1/videos/a%2Fb/thumbnail?v=x%20y%26z",
+    );
+  });
+
   it("media URL helpers build direct stream/poster/caption URLs", () => {
     expect(videoOriginalUrl("v1")).toBe("http://localhost:8080/api/v1/videos/v1/original");
     expect(videoThumbnailUrl("v1")).toBe("http://localhost:8080/api/v1/videos/v1/thumbnail");
@@ -1140,9 +1158,9 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/stats");
   });
 
-  it("getAdminUsers targets the admin users endpoint with the q filter", async () => {
-    await api.getAdminUsers({ q: "ada", limit: 100 });
-    expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/users?q=ada&limit=100");
+  it("getAdminUsers sends search and account filters together", async () => {
+    await api.getAdminUsers({ q: "ada", filter: "staff", limit: 100 });
+    expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/users?q=ada&filter=staff&limit=100");
   });
 
   it("getAdminUsers omits q when not provided", async () => {

@@ -23,5 +23,7 @@ export const search = {
   "search.typeChannel": "Channel",
   "search.typeTag": "Tag",
   "search.personalizedHint": "Results are personalized for you.",
+  "search.end": "End of results.",
+  "search.endRefine": "End of results. Narrow your search to see more.",
   "search.personalizedManage": "Manage",
 } as const;

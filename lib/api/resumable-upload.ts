@@ -1,4 +1,3 @@
-import { requestId } from "./request-id";
 // Resumable (chunked) upload orchestration for the studio's original-file upload.
 //
 // The flow: open a session (POST /videos/:id/upload-session), PUT each chunk of
@@ -21,11 +20,9 @@ import { requestId } from "./request-id";
 // browser refresh) leaves a resumable session recorded in localStorage so the
 // same file, re-picked, can resume from the chunks that already landed.
 
-import { apiBaseUrl } from "@/lib/config";
 import { logger } from "@/lib/logger";
 
-import { ApiError, apiErrorFromBody } from "./client";
-import { getAccessToken } from "./auth-store";
+import { ApiError, apiRequest } from "./client";
 import { api } from "./endpoints";
 import { computeFileFingerprint } from "./fingerprint";
 import type { UploadProgress } from "./upload";
@@ -67,9 +64,8 @@ const DEFAULT_POLL_INTERVAL_MS = 2_000;
 /** The poll interval never grows past this — a stalled bar needs a live signal. */
 const MAX_POLL_INTERVAL_MS = 10_000;
 /**
- * Overall cap on server-side processing. Generous, because a multi-gigabyte
- * upload behind a busy queue legitimately takes a while; finite, because a
- * promise that never settles is a spinner that never stops.
+ * Stop polling after this long without a status response. A large video can
+ * spend longer in the processing queue while the server keeps reporting it.
  */
 const DEFAULT_PROCESSING_TIMEOUT_MS = 30 * 60_000;
 
@@ -81,10 +77,19 @@ function isCancelled(err: unknown): boolean {
   return err instanceof ApiError && err.status === 0 && err.code === UPLOAD_CANCELLED_CODE;
 }
 
-// A chunk PUT is retriable only on a transient failure: a network error
-// (status 0) or a 5xx. A 4xx (404/409/413/422) will not get better on retry.
-function isRetriable(err: unknown): boolean {
-  return err instanceof ApiError && !isCancelled(err) && (err.status === 0 || err.status >= 500);
+// The same chunk and completion are safe to replay after a temporary failure.
+function isRetriable(err: unknown): err is ApiError {
+  return err instanceof ApiError && !isCancelled(err) && (err.status === 0 || err.status === 429 || err.status >= 500);
+}
+
+function uploadRetryDelay(err: ApiError, backoff: number): number {
+  if (err.status !== 429 || !err.retryAfter) return backoff;
+  const hint = err.retryAfter.trim();
+  const delay = /^\d+$/.test(hint) ? Number(hint) * 1_000 : Date.parse(hint) - Date.now();
+  // Preserve the resumable session for a later retry if the server requires a
+  // long wait. Clamping the delay would retry before that window has elapsed.
+  if (delay > 5 * 60_000) throw err;
+  return Number.isNaN(delay) ? backoff : Math.max(backoff, delay);
 }
 
 // --- localStorage session store ---------------------------------------------
@@ -150,41 +155,6 @@ export function findResumableUploadSession(file: { name: string; size: number })
 
 // --- chunk transport ---------------------------------------------------------
 
-// putUploadChunk stores one chunk (raw octet-stream body) at index n. Unlike the
-// JSON client, this streams a Blob body, so it lives here rather than in the
-// fetch/JSON client. Errors map through the SAME envelope parser as apiRequest.
-async function putUploadChunk(
-  uploadId: string,
-  n: number,
-  chunk: Blob,
-  signal?: AbortSignal,
-): Promise<UploadStatusResponse> {
-  const url = `${apiBaseUrl}/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${n}`;
-  const correlationId = requestId();
-  const token = getAccessToken();
-  const headers: Record<string, string> = {
-    accept: "application/json",
-    "content-type": "application/octet-stream",
-    "x-correlation-id": correlationId,
-  };
-  if (token) headers.authorization = `Bearer ${token}`;
-
-  let res: Response;
-  try {
-    res = await fetch(url, { method: "PUT", headers, body: chunk, signal });
-  } catch (cause) {
-    if (signal?.aborted) throw cancelledError();
-    logger.warn("upload chunk network error", { upload_id: uploadId, chunk: n, correlation_id: correlationId });
-    void cause;
-    throw new ApiError({ status: 0, code: "network_error", message: "could not reach the server" });
-  }
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw apiErrorFromBody(res.status, text);
-  }
-  return (await res.json()) as UploadStatusResponse;
-}
-
 // abortableDelay resolves after ms, or rejects as a cancellation if aborted.
 function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -249,7 +219,7 @@ export interface ResumableUploadOptions {
    */
   pollIntervalMs?: number;
   /**
-   * Overall cap on the server-side processing phase (default 30 min). Past it
+   * Optional overall cap on the server-side processing phase. Past it
    * the promise rejects with UPLOAD_PROCESSING_TIMEOUT_CODE rather than polling
    * forever; the bytes are safely stored either way.
    */
@@ -292,12 +262,17 @@ async function putChunkWithRetry(
   for (let attempt = 0; attempt < retries; attempt++) {
     if (opts.signal?.aborted) throw cancelledError();
     try {
-      return await putUploadChunk(uploadId, n, chunk, opts.signal);
+      return await apiRequest<UploadStatusResponse>(`/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${n}`, {
+        method: "PUT",
+        body: chunk,
+        signal: opts.signal,
+      });
     } catch (err) {
+      if (opts.signal?.aborted) throw cancelledError();
       if (isCancelled(err)) throw err;
       if (!isRetriable(err)) throw err;
       lastErr = err;
-      if (attempt < retries - 1) await abortableDelay(base * 2 ** attempt, opts.signal);
+      if (attempt < retries - 1) await abortableDelay(uploadRetryDelay(err, base * 2 ** attempt), opts.signal);
     }
   }
   // Retries exhausted: surface the last transient failure honestly. The session
@@ -329,7 +304,7 @@ async function completeWithRetry(
       if (isCancelled(err)) throw err;
       if (!isRetriable(err)) throw err;
       lastErr = err;
-      if (attempt < retries - 1) await abortableDelay(base * 2 ** attempt, opts.signal);
+      if (attempt < retries - 1) await abortableDelay(uploadRetryDelay(err, base * 2 ** attempt), opts.signal);
     }
   }
   throw lastErr instanceof ApiError
@@ -368,8 +343,8 @@ function legacyCompletionVideo(body: unknown): Video | null {
  * caller lost access) is fatal.
  *
  * The interval backs off mildly so a long transcode-heavy queue does not turn
- * into hundreds of requests, and the whole phase is capped so the promise always
- * settles.
+ * into hundreds of requests. A prolonged loss of contact ends polling, while
+ * a server-confirmed running job keeps its processing status.
  */
 async function awaitFinalized(
   uploadId: string,
@@ -377,14 +352,16 @@ async function awaitFinalized(
   opts: ResumableUploadOptions,
 ): Promise<UploadStatusResponse> {
   const base = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-  const deadline = Date.now() + (opts.processingTimeoutMs ?? DEFAULT_PROCESSING_TIMEOUT_MS);
+  const now = Date.now();
+  const deadline = opts.processingTimeoutMs === undefined ? Infinity : now + opts.processingTimeoutMs;
+  let lastConfirmedAt = now;
   let status = first;
   let wait = base;
   let consecutivePollErrors = 0;
 
   while (status.state === "queued" || status.state === "processing") {
     if (opts.signal?.aborted) throw cancelledError();
-    if (Date.now() > deadline) {
+    if (Date.now() > deadline || (consecutivePollErrors > 0 && Date.now() - lastConfirmedAt > DEFAULT_PROCESSING_TIMEOUT_MS)) {
       throw new ApiError({
         status: 0,
         code: UPLOAD_PROCESSING_TIMEOUT_CODE,
@@ -395,12 +372,13 @@ async function awaitFinalized(
     await abortableDelay(wait, opts.signal);
     try {
       status = await api.getUploadSession(uploadId, opts.signal);
+      lastConfirmedAt = Date.now();
       consecutivePollErrors = 0;
     } catch (err) {
       if (isCancelled(err)) throw err;
       // A 4xx means the session is genuinely gone/inaccessible; anything else is
       // transient and the job is still queued server-side.
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500) throw err;
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429) throw err;
       consecutivePollErrors += 1;
       logger.warn("upload status poll failed", {
         upload_id: uploadId,

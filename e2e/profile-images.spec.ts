@@ -123,7 +123,7 @@ test("an unsupported avatar file type shows the 415 message", async ({ page }) =
     buffer: PNG,
   });
 
-  await expect(avatarSection.getByText("The image must be a JPEG, PNG, or WebP.")).toBeVisible();
+  await expect(avatarSection.getByText("The image must be a JPEG, PNG, or WebP (not animated).")).toBeVisible();
   await expect(avatarSection.locator("img")).toHaveCount(0); // still the fallback
 });
 

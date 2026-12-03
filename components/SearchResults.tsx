@@ -132,6 +132,22 @@ function ResultCount({
   );
 }
 
+/**
+ * The last line of a finished list. A list that simply stops looks the same as
+ * one that stalled, and infinite scroll reaches the end in seconds. When the
+ * server said its count is a floor, more matched than a search can list, so the
+ * line says what to do about that. Only that flag: the count against the rows
+ * on screen proves nothing once a seam row has been dropped.
+ */
+function EndOfResults({ lowerBound }: { lowerBound: boolean }) {
+  const t = useT();
+  return (
+    <p className="text-center text-footnote text-fg-muted">
+      {t(lowerBound ? "search.endRefine" : "search.end")}
+    </p>
+  );
+}
+
 // SearchResultRow is the template's SEARCH list-row treatment of a result:
 // thumbnail left (148px, 220px from `sm`), title/channel/meta right, hairline
 // divider below. Same links, strings, and remote-video handling as the grid
@@ -168,7 +184,7 @@ function SearchResultRow({
 
   const meta: string[] = [];
   if (typeof video.views === "number") meta.push(`${formatCount(video.views)} views`);
-  const when = relativeTime(video.created_at);
+  const when = relativeTime(video.published_at ?? video.created_at);
   if (when) meta.push(when);
 
   if (restrictedHidden) {
@@ -388,6 +404,8 @@ function VideoResults({
   const list = useAppendingList<Video>({
     queryKey: searchFilterKey(query, filters),
     viewer,
+    // Every page is ranked afresh, so a result can slide across the seam.
+    getId: (video) => video.id,
     load: (window, signal) =>
       api
         .searchVideos(
@@ -516,6 +534,9 @@ function VideoResults({
             ))}
           </ul>
         ) : null}
+        {list.items.length > 0 && !list.hasMore ? (
+          <EndOfResults lowerBound={list.totalIsLowerBound} />
+        ) : null}
         <ListTail
           hasMore={list.hasMore}
           autoLoad={autoLoad}
@@ -566,7 +587,7 @@ function EntityResults<T>({
   // SearchPublicAccounts take the viewer and drop what they have muted or
   // blocked), so they wait for the session exactly as the video tab does.
   const viewer = useSettledOptionalSession();
-  const list = useAppendingList<T>({ queryKey: query, viewer, load });
+  const list = useAppendingList<T>({ queryKey: query, viewer, getId: itemKey, load });
 
   if (list.status === "loading") return <EntityResultsSkeleton />;
   if (list.status === "error") return <ErrorState message={error} onRetry={list.reload} />;
@@ -581,6 +602,7 @@ function EntityResults<T>({
           <li key={itemKey(item)}>{renderItem(item)}</li>
         ))}
       </ul>
+      {list.hasMore ? null : <EndOfResults lowerBound={list.totalIsLowerBound} />}
       <ListTail
         hasMore={list.hasMore}
         autoLoad={autoLoad}

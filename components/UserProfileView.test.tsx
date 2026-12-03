@@ -13,7 +13,7 @@ vi.mock("@/lib/api", () => ({
   api: { getUserProfile: vi.fn(), listUserVideos: vi.fn() },
   channelAvatarUrl: () => "",
   userAvatarUrl: () => "",
-  userBannerUrl: () => "",
+  userBannerUrl: () => "/banner.png",
 }));
 
 // The session in context. null is the shipped default for this file: the view
@@ -59,6 +59,16 @@ function profile(overrides: Partial<PublicUserProfile> = {}): PublicUserProfile 
 
 afterEach(() => {
   cleanup();
+});
+
+describe("UserProfileView banner image", () => {
+  it("decodes async but is not lazy (it is the top of the page)", () => {
+    const { container } = render(<UserProfileView profile={profile({ has_banner: true })} />);
+    const img = container.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("decoding")).toBe("async");
+    expect(img?.getAttribute("loading")).toBeNull();
+  });
 });
 
 describe("UserProfileView Bluesky row", () => {

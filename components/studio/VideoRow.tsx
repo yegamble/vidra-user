@@ -89,6 +89,9 @@ export function VideoRow({
 }) {
   const t = useT();
   const { formatDateTime } = useFormat();
+  // Bumped when the creator replaces the poster: from then on the row must not
+  // trust the list's `thumbnail_version` (the browser holds ?v=<old> for a day).
+  const [posterRev, setPosterRev] = useState(0);
   const [mode, setMode] = useState<RowMode>(initiallyEditing ? "edit" : "view");
   const [title, setTitle] = useState(video.title);
   const [description, setDescription] = useState(video.description);
@@ -436,6 +439,7 @@ export function VideoRow({
               hasThumbnail={video.has_thumbnail ?? false}
               hasStoryboard={(detail ?? video).has_storyboard ?? false}
               durationSeconds={(detail ?? video).duration_seconds ?? undefined}
+              onChanged={() => setPosterRev((n) => n + 1)}
             />
             <CaptionsManager videoId={video.id} />
             <ChaptersManager
@@ -463,9 +467,9 @@ export function VideoRow({
       {/* Design row thumbnail: poster when ready, else a plain surface tile; a
           spinner overlays while the backend is still transcoding. */}
       <div className="relative aspect-video w-[92px] shrink-0 overflow-hidden rounded-lg bg-surface-strong sm:w-28">
-        {video.has_thumbnail ? (
+        {video.has_thumbnail || posterRev > 0 ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={videoThumbnailUrl(video.id)} alt="" className="h-full w-full object-cover" />
+          <img src={posterRev > 0 ? `${videoThumbnailUrl(video.id)}?_r=${posterRev}` : videoThumbnailUrl(video.id, null, video.thumbnail_version)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : null}
         {video.state === "processing" ? (
           <span className="absolute inset-0 flex items-center justify-center bg-black/45">

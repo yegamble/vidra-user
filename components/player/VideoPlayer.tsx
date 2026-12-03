@@ -21,6 +21,7 @@ import { PlaybackFeedback } from "@/components/player/PlaybackFeedback";
 import { EndCard } from "@/components/player/EndCard";
 import { PrerollAd } from "@/components/player/PrerollAd";
 import { useVastPreroll } from "@/components/player/use-vast-preroll";
+import { useStaffDocument } from "@/components/StaffDocumentBoundary";
 import { useVastBreaks } from "@/components/player/use-vast-breaks";
 import { markVastPlayed } from "@/lib/vast-cooldown";
 import { useT } from "@/components/I18nProvider";
@@ -211,7 +212,8 @@ export function VideoPlayer({
 }) {
   const t = useT();
   const instanceAds = useInstanceAds();
-  const adBreaks = adBreaksOverride !== undefined ? adBreaksOverride : instanceAds === undefined ? { pending: true }
+  const staff = useStaffDocument();
+  const adBreaks = staff ? null : adBreaksOverride !== undefined ? adBreaksOverride : instanceAds === undefined ? { pending: true }
     // Embeds with ads turned off make no tag request at all.
     : instanceAds && !(variant === "embed" && instanceAds.embed_enabled === false)
       ? { before: instanceAds.vast_tag_url || null, mid: instanceAds.midroll_tag_url || null,
@@ -1025,7 +1027,7 @@ export function VideoPlayer({
   }
 
   const posterUrl =
-    poster ?? (video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken) : undefined);
+    poster ?? (video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken, video.thumbnail_version) : undefined);
   // The chapter the playhead is currently inside (CORE-15) — shown, muted and
   // truncated, beside the time readout. Null before the first chapter / no chapters.
   const currentChapterTitle = chapters?.chapterAt(currentTime)?.title ?? null;
@@ -1226,16 +1228,12 @@ export function VideoPlayer({
               {paused ? <PlayGlyph /> : <PauseGlyph />}
             </OverlayButton>
 
-            {/* Mute joins the bar at a 480px stage; below that it lives in the
-                overflow menu (a phone's hardware volume covers the common case). */}
-            <div className="hidden @min-[480px]/stage:contents">
-              <VolumeControl
-                volume={volume}
-                muted={muted}
-                onToggleMute={toggleMute}
-                onSetVolume={applyVolume}
-              />
-            </div>
+            <VolumeControl
+              volume={volume}
+              muted={muted}
+              onToggleMute={toggleMute}
+              onSetVolume={applyVolume}
+            />
 
             {/* Elapsed always; the "/ total" tail costs ~46px on a long video and is
                 held back until the stage can afford it. The total is never lost to

@@ -441,7 +441,7 @@ export function WatchView({
 
   const meta: string[] = [];
   if (typeof video.views === "number") meta.push(t("watch.meta.views", { count: formatCount(video.views) }));
-  const when = relativeTime(video.created_at);
+  const when = relativeTime(video.published_at ?? video.created_at);
   if (when) meta.push(when);
 
   // The detail response carries the owning channel's handle/display name (Wave A
@@ -897,7 +897,7 @@ function Player({
   // Ambient glow (Watch signature): a blurred copy of the poster bleeds behind
   // the player for a soft halo (see AmbientGlow). Absent when the video has no
   // thumbnail — there is no imagery to bloom from.
-  const posterUrl = video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken) : null;
+  const posterUrl = video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken, video.thumbnail_version) : null;
   const ambientEnabled = useAmbientMode();
 
   return (
