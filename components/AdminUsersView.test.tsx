@@ -311,7 +311,7 @@ describe("AdminUsersView tombstones", () => {
     await screen.findByRole("button", { name: /^Open deleted-312a3b06(?!\d)/ });
 
     expect(screen.queryAllByRole("button", { name: /^Reactivate/ })).toHaveLength(0);
-    expect(screen.queryAllByRole("button", { name: /^Delete .* permanently$/ })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /^Delete (account|permanently): / })).toHaveLength(0);
     // The row is still there to read, and it says why nothing can be done to it.
     expect(screen.getAllByText(/permanently deleted/i).length).toBeGreaterThan(0);
   });
@@ -326,7 +326,7 @@ describe("AdminUsersView tombstones", () => {
     render(<AdminUsersView />);
 
     expect((await screen.findAllByRole("button", { name: /^Reactivate/ })).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: /permanently$/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /^Delete (account|permanently): / }).length).toBeGreaterThan(0);
   });
 });
 
@@ -439,7 +439,7 @@ describe("AdminUsersView owner protection", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((desktop().getByRole("button", { name: "Delete mona permanently" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((desktop().getByRole("button", { name: "Delete account: mona" }) as HTMLButtonElement).disabled).toBe(true);
     // The three-way role control is replaced by a static pill, exactly as it is
     // for the admin's own row.
     expect(desktop().queryByRole("radiogroup", { name: "Role for mona" })).toBeNull();
@@ -481,7 +481,7 @@ describe("AdminUsersView owner protection", () => {
     expect(desktop().getByText("Daily upload quota")).toBeTruthy();
     expect(desktop().getByText(/1.0 GB of 2.0 GB/)).toBeTruthy();
 
-    fireEvent.click(desktop().getByRole("button", { name: "Change daily upload quota for person1" }));
+    fireEvent.click(desktop().getByRole("button", { name: "Change daily quota: person1" }));
     fireEvent.change(desktop().getByRole("spinbutton", { name: "Daily upload quota in GB for person1" }), {
       target: { value: "5" },
     });
@@ -491,7 +491,7 @@ describe("AdminUsersView owner protection", () => {
     );
 
     // Reset sends null on the daily field only.
-    fireEvent.click(desktop().getByRole("button", { name: "Reset person1 to the instance default daily upload quota" }));
+    fireEvent.click(desktop().getByRole("button", { name: "Reset to default: person1, daily upload quota" }));
     await waitFor(() =>
       expect(mocks.updateAdminUser).toHaveBeenCalledWith("user-1", { daily_quota_bytes: null }),
     );
@@ -508,7 +508,7 @@ describe("AdminUsersView owner protection", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Open avery(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate avery" }) as HTMLButtonElement).disabled).toBe(false);
-    expect((desktop().getByRole("button", { name: "Delete avery permanently" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((desktop().getByRole("button", { name: "Delete account: avery" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
@@ -530,7 +530,7 @@ describe("AdminUsersView last-admin guard", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
     expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((desktop().getByRole("button", { name: "Delete mona permanently" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((desktop().getByRole("button", { name: "Delete account: mona" }) as HTMLButtonElement).disabled).toBe(true);
     expect(desktop().queryByText(/last active administrator/i)).not.toBeNull();
   });
 

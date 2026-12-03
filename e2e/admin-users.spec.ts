@@ -156,7 +156,7 @@ test("an admin sees the users table with a self marker and a self-guarded detail
     desktop.getByText("You can't change your own role or status, or delete your own account."),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Deactivate boss" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Delete boss permanently" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Delete account: boss" })).toBeDisabled();
 
   // Back returns to the table.
   await page.getByRole("button", { name: "All users" }).click();
@@ -247,11 +247,11 @@ test("an admin can set and reset a user's storage quota override", async ({ page
   await desktop.getByRole("button", { name: "Open alice" }).click();
 
   // Alice starts on the instance default (no override) → only "Change quota".
-  await expect(page.getByRole("button", { name: "Change storage quota for alice" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change quota: alice" })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Reset alice to the instance default quota" }),
+    page.getByRole("button", { name: "Reset to default: alice, storage quota" }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Change storage quota for alice" }).click();
+  await page.getByRole("button", { name: "Change quota: alice" }).click();
   await page.getByRole("spinbutton", { name: "Storage quota in GB for alice" }).fill("50");
   const saved = page.waitForResponse(
     (r) => UPDATE.test(r.url()) && r.request().method() === "PATCH" && r.ok(),
@@ -261,7 +261,7 @@ test("an admin can set and reset a user's storage quota override", async ({ page
   expect(lastQuota).toBe(50 * 1024 ** 3);
 
   // The override now shows a Reset control; resetting sends null.
-  const reset = page.getByRole("button", { name: "Reset alice to the instance default quota" });
+  const reset = page.getByRole("button", { name: "Reset to default: alice, storage quota" });
   await expect(reset).toBeVisible();
   const wasReset = page.waitForResponse(
     (r) => UPDATE.test(r.url()) && r.request().method() === "PATCH" && r.ok(),
@@ -337,8 +337,8 @@ test("an admin can permanently delete a user after the double confirm", async ({
   await desktop.getByRole("button", { name: "Open alice" }).click();
 
   // Step 1: arm the delete for alice.
-  await page.getByRole("button", { name: "Delete alice permanently" }).click();
-  const confirm = page.getByRole("button", { name: "Confirm permanent deletion of alice" });
+  await page.getByRole("button", { name: "Delete account: alice" }).click();
+  const confirm = page.getByRole("button", { name: "Confirm permanent delete: alice" });
   await expect(confirm).toBeDisabled(); // nothing typed yet
 
   // Step 2: the confirm stays disabled until the exact username is typed.
@@ -375,7 +375,7 @@ test("cancelling the admin delete keeps the user", async ({ page }) => {
 
   const desktop = await openUsers(page);
   await desktop.getByRole("button", { name: "Open alice" }).click();
-  await page.getByRole("button", { name: "Delete alice permanently" }).click();
+  await page.getByRole("button", { name: "Delete account: alice" }).click();
   await page.getByLabel("Type alice to confirm deletion").fill("alice");
   await page.getByRole("button", { name: "Cancel" }).click();
 

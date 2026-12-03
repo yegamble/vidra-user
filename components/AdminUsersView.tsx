@@ -1275,7 +1275,7 @@ function UserRow({
               <Button
                 variant="danger-outline"
                 size="sm"
-                aria-label={t("admin.users.deleteAria", { name: user.username })}
+                aria-label={t("admin.users.deletePermanentlyAria", { name: user.username })}
                 disabled={!guard.allowed || saving}
                 onClick={() => setDeleteArmed(true)}
               >
