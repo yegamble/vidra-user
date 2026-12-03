@@ -1561,7 +1561,7 @@ export interface paths {
         put?: never;
         /**
          * Set a channel's avatar image
-         * @description Uploads the channel's avatar (owner only) as a multipart form with a single "file" part, replacing any previous one. Accepted types are JPEG/PNG/WebP (by extension; otherwise 415); the served Content-Type is derived from the extension. A non-owner or unknown handle is 404 (the route does not reveal whether the caller could act on it). The upload is bounded by the global HTTP body limit.
+         * @description Uploads the channel's avatar (owner only) as a multipart form with a single "file" part, replacing any previous one. The image is decoded and re-encoded before it is stored: a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 512x512, stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency. The ProfileImage in the response and the served Content-Type describe the stored image, not the upload. A non-owner or unknown handle is 404 (the route does not reveal whether the caller could act on it). The upload is limited to 8 MiB, one at a time per account.
          */
         post: operations["setChannelAvatar"];
         /**
@@ -1589,7 +1589,7 @@ export interface paths {
         put?: never;
         /**
          * Set a channel's banner image
-         * @description Uploads the channel's banner (owner only) as a multipart form with a single "file" part, replacing any previous one. Same type gate, size bound, and 404-for-non-owner semantics as the avatar route.
+         * @description Uploads the channel's banner (owner only) as a multipart form with a single "file" part, replacing any previous one. Re-encoded before storage exactly as the avatar route describes, scaled down to fit 2048x2048; same 8 MiB limit and 404-for-non-owner semantics.
          */
         post: operations["setChannelBanner"];
         /**
@@ -1613,7 +1613,7 @@ export interface paths {
         put?: never;
         /**
          * Set the authenticated user's avatar image
-         * @description Uploads the caller's account avatar as a multipart form with a single "file" part, replacing any previous one. Accepted types are JPEG/PNG/WebP (by extension; otherwise 415); the served Content-Type is derived from the extension. The upload is bounded by the global HTTP body limit. Served publicly at GET /users/{id}/avatar.
+         * @description Uploads the caller's account avatar as a multipart form with a single "file" part, replacing any previous one. The image is decoded and re-encoded before it is stored: a JPEG, a PNG or a still WebP is accepted by content (the filename is not consulted; anything else, including an animated WebP, is 415), scaled down to fit 512x512, stripped of metadata, and stored as a JPEG, or as a PNG when it has transparency. The ProfileImage in the response and the served Content-Type describe the stored image, not the upload. The upload is limited to 8 MiB, one at a time per account. Served publicly at GET /users/{id}/avatar.
          */
         post: operations["setMyAvatar"];
         /**
@@ -1637,7 +1637,7 @@ export interface paths {
         put?: never;
         /**
          * Set the authenticated user's banner image
-         * @description Uploads the caller's account (profile) banner as a multipart form with a single "file" part, replacing any previous one. Same type gate and size bound as the avatar route. Served publicly at GET /users/{id}/banner.
+         * @description Uploads the caller's account (profile) banner as a multipart form with a single "file" part, replacing any previous one. Re-encoded before storage exactly as the avatar route describes, scaled down to fit 2048x2048; same 8 MiB limit. Served publicly at GET /users/{id}/banner.
          */
         post: operations["setMyBanner"];
         /**
@@ -6035,7 +6035,7 @@ export interface paths {
         put?: never;
         /**
          * Upload the instance avatar (admin)
-         * @description Stores the instance's avatar (config-parity W1; multipart form field "file", JPEG/PNG/WebP by extension, otherwise 415 — the same gate as user/channel avatars), replacing any previous one. Bounded by the global HTTP body limit. Restricted to admins; audited (admin.instance_asset.update). The GET /api/v1/instance branding block reflects the new URL immediately.
+         * @description Stores the instance's avatar (config-parity W1; multipart form field "file"), replacing any previous one. Re-encoded before storage exactly as user/channel avatars are (JPEG, PNG or still WebP by content, otherwise 415; scaled down to fit 512x512; stored as JPEG, or PNG when transparent). Limited to 8 MiB. Restricted to admins; audited (admin.instance_asset.update). The GET /api/v1/instance branding block reflects the new URL immediately.
          */
         post: operations["setInstanceAvatar"];
         /**
@@ -6059,7 +6059,7 @@ export interface paths {
         put?: never;
         /**
          * Upload the instance banner (admin)
-         * @description Stores the instance's banner, replacing any previous one. Same multipart/type gate as the avatar. Restricted to admins; audited.
+         * @description Stores the instance's banner, replacing any previous one. Same multipart form and re-encoding as the avatar, scaled down to fit 2048x2048. Restricted to admins; audited.
          */
         post: operations["setInstanceBanner"];
         /**
@@ -6083,7 +6083,7 @@ export interface paths {
         put?: never;
         /**
          * Upload an instance logo slot (admin)
-         * @description Stores one of the instance's typed logo slots (favicon, header-wide, header-square, opengraph — PeerTube LogoType parity; the opengraph slot doubles as the social-card image), replacing any previous one. Same multipart/type gate as the avatar. Restricted to admins; audited.
+         * @description Stores one of the instance's typed logo slots (favicon, header-wide, header-square, opengraph — PeerTube LogoType parity; the opengraph slot doubles as the social-card image), replacing any previous one. Same multipart form and re-encoding as the avatar: favicon, header-wide and header-square are scaled down to fit 512x512, opengraph to fit 1280x720. Restricted to admins; audited.
          */
         post: operations["setInstanceLogo"];
         /**
@@ -7552,7 +7552,7 @@ export interface components {
             /** @enum {string} */
             kind: "avatar" | "banner";
             /**
-             * @description Derived from the upload's file extension.
+             * @description The type of the stored image. Uploads are re-encoded, so this is image/jpeg or image/png whatever was uploaded; images stored before re-encoding was introduced may still be image/webp.
              * @example image/png
              */
             content_type: string;
@@ -16571,7 +16571,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The avatar image (JPEG/PNG/WebP).
+                     * @description The avatar image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16614,9 +16614,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16716,7 +16745,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The banner image (JPEG/PNG/WebP).
+                     * @description The banner image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16759,9 +16788,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16820,7 +16878,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The avatar image (JPEG/PNG/WebP).
+                     * @description The avatar image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16854,9 +16912,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16913,7 +17000,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The banner image (JPEG/PNG/WebP).
+                     * @description The banner image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -16947,9 +17034,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The file extension is not an accepted image type. */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -30425,7 +30541,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The image (JPEG/PNG/WebP).
+                     * @description The image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -30468,9 +30584,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not an accepted image type (JPEG/PNG/WebP by extension). */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -30536,7 +30681,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The image (JPEG/PNG/WebP).
+                     * @description The image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -30579,9 +30724,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not an accepted image type (JPEG/PNG/WebP by extension). */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -30649,7 +30823,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The image (JPEG/PNG/WebP).
+                     * @description The image (JPEG, PNG or still WebP).
                      */
                     file: string;
                 };
@@ -30701,9 +30875,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not an accepted image type (JPEG/PNG/WebP by extension). */
+            /** @description The upload exceeds the 8 MiB image limit, or the image's pixel dimensions are too large to process. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not an image this server accepts: the content is not a JPEG, a PNG or a still WebP, or it does not decode. The filename is not consulted. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another image upload for the same account is still being processed (code `image_upload_in_flight`). Retry after the Retry-After interval. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server is at its image-processing capacity (code `image_busy`, with a Retry-After to honour), or media storage is not configured. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

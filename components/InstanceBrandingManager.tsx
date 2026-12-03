@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Spinner } from "@/components/ui/Spinner";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { imageUploadErrorMessage } from "@/lib/image-upload-errors";
 import type { InstanceLogoType } from "@/lib/api";
 import {
   BRANDING_IMAGE_ACCEPT,
@@ -160,13 +161,11 @@ export function InstanceBrandingManager() {
       setVersions((prev) => ({ ...prev, [slot.id]: (prev[slot.id] ?? 0) + 1 }));
       await refresh();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 415) {
-        setSlotError(slot.id, "The image must be a JPEG, PNG, or WebP.");
-      } else if (err instanceof ApiError && err.status === 413) {
-        setSlotError(slot.id, "The image is too large for this server.");
-      } else {
-        setSlotError(slot.id, errorMessage(err, `Could not set the ${slot.label.toLowerCase()}.`));
-      }
+      setSlotError(
+        slot.id,
+        imageUploadErrorMessage(err) ??
+          errorMessage(err, `Could not set the ${slot.label.toLowerCase()}.`),
+      );
     } finally {
       setBusy(null);
     }
