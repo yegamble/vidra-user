@@ -75,7 +75,7 @@ export function PlaylistPanel({ queue, videoId }: { queue: Queue; videoId: strin
                   <span className="w-5 shrink-0 text-center text-xs tabular-nums text-fg-muted">{i + 1}</span>
                   {v.has_thumbnail ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={videoThumbnailUrl(v.id)} alt="" loading="lazy" className="aspect-video w-24 shrink-0 rounded-md object-cover" />
+                    <img src={videoThumbnailUrl(v.id, null, v.thumbnail_version)} alt="" loading="lazy" className="aspect-video w-24 shrink-0 rounded-md object-cover" />
                   ) : null}
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-[13px] font-semibold leading-snug">{v.title}</span>

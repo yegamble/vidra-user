@@ -3702,9 +3702,24 @@ export function liveHlsMasterUrl(
   );
 }
 
-/** Direct URL to a video's poster image (for an <img> src). */
-export function videoThumbnailUrl(id: string, pt?: string | null): string {
-  return withPlaybackToken(`${apiBaseUrl}/api/v1/videos/${encodeURIComponent(id)}/thumbnail`, pt);
+/**
+ * Direct URL to a video's poster image (for an <img> src).
+ *
+ * `version` is the API's `thumbnail_version` token. When present, and the
+ * request carries no playback token, the URL is `…/thumbnail?v=<version>` and
+ * NOTHING else: the server gives that exact shape a long cache lifetime, and any
+ * extra query parameter makes it non-canonical and short-lived again. A playback
+ * token marks the request credentialed (never long-lived), so it keeps `pt` and
+ * drops the version. Absent/empty version is the bare URL.
+ */
+export function videoThumbnailUrl(
+  id: string,
+  pt?: string | null,
+  version?: string | null,
+): string {
+  const base = `${apiBaseUrl}/api/v1/videos/${encodeURIComponent(id)}/thumbnail`;
+  if (!pt && version) return `${base}?v=${encodeURIComponent(version)}`;
+  return withPlaybackToken(base, pt);
 }
 
 /**

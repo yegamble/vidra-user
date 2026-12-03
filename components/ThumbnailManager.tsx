@@ -37,7 +37,7 @@ export function ThumbnailManager({
   /** Probed duration; only a known positive value enables frame-pick. */
   durationSeconds?: number;
 }) {
-  const [version, setVersion] = useState(0); // bumped to bust the <img> cache
+  const [version, setVersion] = useState(0); // bumped to bust the <img> cache (sent as `_r`, never `v`: `v` is the server's poster version token)
   const [shown, setShown] = useState(hasThumbnail);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function ThumbnailManager({
     }
   }
 
-  const src = shown ? `${videoThumbnailUrl(videoId)}?v=${version}` : null;
+  const src = shown ? `${videoThumbnailUrl(videoId)}?_r=${version}` : null;
   const canPick = canFramePick(durationSeconds);
 
   return (

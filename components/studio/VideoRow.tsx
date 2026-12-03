@@ -465,7 +465,7 @@ export function VideoRow({
       <div className="relative aspect-video w-[92px] shrink-0 overflow-hidden rounded-lg bg-surface-strong sm:w-28">
         {video.has_thumbnail ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={videoThumbnailUrl(video.id)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+          <img src={videoThumbnailUrl(video.id, null, video.thumbnail_version)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : null}
         {video.state === "processing" ? (
           <span className="absolute inset-0 flex items-center justify-center bg-black/45">

@@ -46,7 +46,7 @@ export function FeaturedBanner({
   const cta = (ctaLabel && ctaLabel.trim()) || "Watch now";
   const chipLabel = label === "sponsored" ? "Sponsored" : "Featured";
 
-  const poster = video.has_thumbnail ? videoThumbnailUrl(video.id) : null;
+  const poster = video.has_thumbnail ? videoThumbnailUrl(video.id, null, video.thumbnail_version) : null;
   const channelName = video.channel_display_name || video.channel_handle || "";
   const avatarSrc = video.channel_handle ? channelAvatarUrl(video.channel_handle) : null;
 

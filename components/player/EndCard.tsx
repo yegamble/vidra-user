@@ -107,7 +107,7 @@ export function EndCard({
     nextVideo && nextVideo.has_thumbnail
       ? nextVideo.remote === true
         ? remoteVideoThumbnailUrl(nextVideo.id)
-        : videoThumbnailUrl(nextVideo.id)
+        : videoThumbnailUrl(nextVideo.id, null, nextVideo.thumbnail_version)
       : null;
 
   return (
