@@ -29,6 +29,7 @@ export function ThumbnailManager({
   hasThumbnail,
   hasStoryboard = false,
   durationSeconds,
+  onChanged,
 }: {
   videoId: string;
   hasThumbnail: boolean;
@@ -36,6 +37,8 @@ export function ThumbnailManager({
   hasStoryboard?: boolean;
   /** Probed duration; only a known positive value enables frame-pick. */
   durationSeconds?: number;
+  /** Called after a successful upload or frame pick, so a holder of the Video can stop trusting its stale `thumbnail_version`. */
+  onChanged?: () => void;
 }) {
   const [version, setVersion] = useState(0); // bumped to bust the <img> cache (sent as `_r`, never `v`: `v` is the server's poster version token)
   const [shown, setShown] = useState(hasThumbnail);
@@ -52,6 +55,7 @@ export function ThumbnailManager({
       setShown(true);
       setPicking(false);
       setVersion((v) => v + 1);
+      onChanged?.();
     } catch (err) {
       if (err instanceof ApiError && err.status === 415) {
         setError("The image must be a JPEG, PNG, or WebP.");
@@ -72,6 +76,7 @@ export function ThumbnailManager({
       setShown(true);
       setPicking(false);
       setVersion((v) => v + 1);
+      onChanged?.();
     } catch (err) {
       setError(frameThumbnailError(err));
     } finally {
