@@ -897,7 +897,7 @@ function Player({
   // Ambient glow (Watch signature): a blurred copy of the poster bleeds behind
   // the player for a soft halo (see AmbientGlow). Absent when the video has no
   // thumbnail — there is no imagery to bloom from.
-  const posterUrl = video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken) : null;
+  const posterUrl = video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken, video.thumbnail_version) : null;
   const ambientEnabled = useAmbientMode();
 
   return (
