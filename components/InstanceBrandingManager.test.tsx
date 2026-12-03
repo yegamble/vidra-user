@@ -145,7 +145,7 @@ describe("InstanceBrandingManager", () => {
       target: { files: [pngFile("anim.gif")] },
     });
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText("The image must be a JPEG, PNG, or WebP.")).toBeTruthy();
+    expect(screen.getByText("The image must be a JPEG, PNG, or WebP (not animated).")).toBeTruthy();
     expect(mocks.setInstanceLogo).not.toHaveBeenCalled();
   });
 
@@ -168,7 +168,21 @@ describe("InstanceBrandingManager", () => {
     fireEvent.change(screen.getByLabelText("Avatar image"), {
       target: { files: [pngFile("sneaky.png")] },
     });
-    expect(await screen.findByText("The image must be a JPEG, PNG, or WebP.")).toBeTruthy();
+    expect(await screen.findByText("The image must be a JPEG, PNG, or WebP (not animated).")).toBeTruthy();
+  });
+
+  it.each([
+    [503, "image_busy", "The server is busy processing images. Try again in a moment."],
+    [429, "image_upload_in_flight", "Another image upload from your account is still in progress."],
+  ])("maps %i %s to its own copy", async (status, code, message) => {
+    mocks.setInstanceAvatar.mockRejectedValue(new FakeApiError(status, code));
+    render(<InstanceBrandingManager />);
+    await screen.findByRole("group", { name: "Branding assets" });
+
+    fireEvent.change(screen.getByLabelText("Avatar image"), {
+      target: { files: [pngFile("face.png")] },
+    });
+    expect(await screen.findByText(message)).toBeTruthy();
   });
 
   it("removes only after the inline confirmation (cancel keeps the image)", async () => {
