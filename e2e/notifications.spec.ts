@@ -239,6 +239,9 @@ async function signInMobile(page: Page) {
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/");
   await expect(page.getByRole("link", { name: "Inbox" })).toBeVisible();
+  // On a phone the Inbox tab is the only unread indicator: the header bell
+  // (same count) is sm+ only.
+  await expect(page.getByRole("banner").getByRole("button", { name: /^Notifications/ })).toBeHidden();
 }
 
 test.describe("mobile Inbox segmented control", () => {
