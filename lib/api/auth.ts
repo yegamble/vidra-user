@@ -109,6 +109,21 @@ export const authApi = {
     }),
 
   /**
+   * POST /api/v1/auth/reactivate — switch back on an account its OWNER
+   * deactivated, on proof of the password. Unauthenticated, the login body
+   * without cookie_mode. 204 issues NO session (sign in afterwards); 401 is
+   * login's credentials answer, 403 the generic "cannot be reactivated here",
+   * 429 the per-IP limiter it shares with login. Only worth calling after
+   * login answered 403 `account_deactivated_self`.
+   */
+  reactivate: (body: LoginCredentials) =>
+    apiRequest<void>("/api/v1/auth/reactivate", {
+      method: "POST",
+      body,
+      retryOn401: false,
+    }),
+
+  /**
    * POST /api/v1/auth/mfa/challenge — second half of a two-factor login:
    * the login's mfa_token plus a 6-digit TOTP code (or one unused recovery
    * code, consumed on use) for the full session. Cookie mode like login; a

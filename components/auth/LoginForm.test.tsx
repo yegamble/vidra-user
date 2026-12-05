@@ -6,8 +6,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { routerReplace, routerPush, loginMock, getInstanceMock, resendMock, challengeMock } =
+const { routerReplace, routerPush, loginMock, getInstanceMock, resendMock, challengeMock, reactivateMock } =
   vi.hoisted(() => ({
+    reactivateMock: vi.fn(),
     routerReplace: vi.fn(),
     routerPush: vi.fn(),
     loginMock: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock("@/lib/api", async () => {
   return {
     ...actual,
     api: { getInstance: getInstanceMock },
-    authApi: { resendEmailVerification: resendMock },
+    authApi: { resendEmailVerification: resendMock, reactivate: reactivateMock },
   };
 });
 
@@ -48,6 +49,7 @@ afterEach(() => {
   routerReplace.mockReset();
   resendMock.mockReset();
   challengeMock.mockReset();
+  reactivateMock.mockReset();
 });
 
 describe("Sign-in form transport", () => {
@@ -275,5 +277,170 @@ describe("LoginForm (provider sign-up refused for want of the terms)", () => {
     await waitFor(() =>
       expect(routerReplace).toHaveBeenCalledWith("/signup?oauth_error=age_required"),
     );
+  });
+});
+
+// Self-service reactivation: login answers 403 `account_deactivated_self` only
+// once the password is proven and the account's OWNER deactivated it. That
+// refusal is the moment to offer the way back, with the credentials already in
+// the form — the alternative was writing in to the administrators.
+describe("LoginForm self-reactivation", () => {
+  const deactivatedSelf = () =>
+    new ApiError({ status: 403, code: "account_deactivated_self", message: "account is disabled" });
+  const reactivateButton = () => screen.findByRole("button", { name: "Reactivate your account" });
+
+  it("offers reactivation, then signs in with the same credentials", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf()).mockResolvedValueOnce({ status: "authed" });
+    reactivateMock.mockResolvedValue(undefined);
+    await signIn("ada");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/deactivated by its owner/);
+    fireEvent.click(await reactivateButton());
+
+    await waitFor(() =>
+      expect(reactivateMock).toHaveBeenCalledWith({ identifier: "ada", password: "supersecret" }),
+    );
+    // 204 issues no session: the ordinary login runs next, same body.
+    await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(2));
+    expect(loginMock.mock.calls[1][0]).toEqual({ identifier: "ada", password: "supersecret" });
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/"));
+  });
+
+  it("does not offer reactivation for the generic disabled-account answer (older backend)", async () => {
+    loginMock.mockRejectedValue(
+      new ApiError({ status: 403, code: "forbidden", message: "account is disabled" }),
+    );
+    await signIn("ada");
+    await screen.findByText("account is disabled");
+    expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull();
+  });
+
+  it("shows a busy state and never double-submits", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    let resolve: () => void = () => {};
+    reactivateMock.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    await signIn("ada");
+    const button = await reactivateButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    const busy = await screen.findByRole("button", { name: "Reactivating…" });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    expect(reactivateMock).toHaveBeenCalledTimes(1);
+    resolve();
+    await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("tells the person to contact the administrators on a 403", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    reactivateMock.mockRejectedValue(
+      new ApiError({ status: 403, code: "forbidden", message: "account is disabled" }),
+    );
+    await signIn("ada");
+    fireEvent.click(await reactivateButton());
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /can't be reactivated from here\. Contact this instance's administrators/,
+    );
+    expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull();
+    expect(loginMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports changed credentials on a 401 and withdraws the offer", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    reactivateMock.mockRejectedValue(
+      new ApiError({ status: 401, code: "unauthorized", message: "invalid credentials" }),
+    );
+    await signIn("ada");
+    fireEvent.click(await reactivateButton());
+    await screen.findByText(/^Invalid email\/username or password\./);
+    expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull();
+  });
+
+  it("keeps the offer on a 429 and on a network failure", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    reactivateMock
+      .mockRejectedValueOnce(new ApiError({ status: 429, code: "rate_limited", message: "rate limit exceeded" }))
+      .mockRejectedValueOnce(new ApiError({ status: 0, code: "network_error", message: "could not reach the server" }));
+    await signIn("ada");
+    fireEvent.click(await reactivateButton());
+    await screen.findByText("Too many attempts — wait a few minutes, then try again.");
+    fireEvent.click(await reactivateButton());
+    await screen.findByText("Couldn't reach the server. Check your connection and try again.");
+    expect(await reactivateButton()).toBeTruthy();
+    expect(loginMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the account is back when the sign-in after it fails", async () => {
+    loginMock
+      .mockRejectedValueOnce(deactivatedSelf())
+      .mockRejectedValueOnce(new ApiError({ status: 429, code: "rate_limited", message: "rate limit exceeded" }));
+    reactivateMock.mockResolvedValue(undefined);
+    await signIn("ada");
+    fireEvent.click(await reactivateButton());
+    await screen.findByText(/^Your account has been reactivated\. You're doing that too often/);
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("sends an email-shaped identifier as `email` to reactivate", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf()).mockResolvedValueOnce({ status: "authed" });
+    reactivateMock.mockResolvedValue(undefined);
+    await signIn("ada@example.com");
+    fireEvent.click(await reactivateButton());
+    await waitFor(() =>
+      expect(reactivateMock).toHaveBeenCalledWith({ email: "ada@example.com", password: "supersecret" }),
+    );
+  });
+
+  it.each([
+    [401, "unauthorized"],
+    [403, "forbidden"],
+  ])("keeps focus on the form when a %i withdraws the pressed button", async (status, code) => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    reactivateMock.mockRejectedValue(new ApiError({ status, code, message: "refused" }));
+    await signIn("ada");
+    const button = await reactivateButton();
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull(),
+    );
+    // A failed attempt leaves the person on the Sign in button, as a failed
+    // login does — never on <body>, where a screen reader loses its place.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign in" }));
+  });
+
+  it("runs reactivation, not another login, when the form is submitted during the offer", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf()).mockResolvedValueOnce({ status: "authed" });
+    let resolve: () => void = () => {};
+    reactivateMock.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    const field = await signIn("ada");
+    await reactivateButton();
+    // Enter in a field submits the form; twice, to prove the shared guard.
+    const form = field.closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(reactivateMock).toHaveBeenCalledTimes(1));
+    expect(loginMock).toHaveBeenCalledTimes(1);
+    resolve();
+    await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(2));
+    expect(reactivateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops back to the normal sign-in state when a field is edited", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    const field = await signIn("ada");
+    await reactivateButton();
+    fireEvent.change(field, { target: { value: "ada2" } });
+    expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await reactivateButton();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "other" } });
+    expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull();
+    expect(reactivateMock).not.toHaveBeenCalled();
   });
 });

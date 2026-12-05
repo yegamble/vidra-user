@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
 import { AuthWordmark } from "@/components/auth/AuthPage";
@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { Spinner } from "@/components/ui/Spinner";
-import { ApiError, api, errorMessage } from "@/lib/api";
+import { ApiError, api, authApi, errorMessage } from "@/lib/api";
 import type { InstanceResponse } from "@/lib/api";
 import { loginCredentials, looksLikeEmail } from "@/lib/login-identifier";
 import { safeLoginReturn } from "@/lib/login-return";
@@ -113,6 +113,20 @@ export function LoginForm({
   // Null when the attempt used a username — this instance knows the address,
   // and the browser does not, so there is nothing honest to offer.
   const [verificationBlocked, setVerificationBlocked] = useState<string | null>(null);
+  // Set when login answers 403 `account_deactivated_self`: the password was
+  // right and the account's OWNER deactivated it, so the refusal becomes an
+  // offer to reactivate with the credentials still in the form (never stored
+  // anywhere else). An older backend never sends the code, so the offer never
+  // appears there. Editing either field withdraws it.
+  const [reactivatable, setReactivatable] = useState(false);
+  const [reactivating, setReactivating] = useState(false);
+  // Synchronous double-submit guard: state updates land after the handler.
+  const reactivatingRef = useRef(false);
+  // A 401/403 removes the Reactivate button the person just pressed, which
+  // would drop focus to <body>. Set then, consumed by the effect below once the
+  // button is gone and Sign in is enabled again.
+  const refocusSignInRef = useRef(false);
+  const signInRef = useRef<HTMLFormElement>(null);
   const [oauthLanding] = useState(oauthPending && !oauthError);
   const [landingDismissed, setLandingDismissed] = useState(false);
   const completingOAuth = oauthLanding && !landingDismissed && status === "restoring";
@@ -163,9 +177,12 @@ export function LoginForm({
     return () => controller.abort();
   }, [initialProviders, initialProviderDetails]);
 
-  async function submit() {
+  // `reactivated` marks the sign-in that follows a successful reactivation, so
+  // a failure there still says the account is back.
+  async function submit(reactivated = false) {
     setError(null);
     setVerificationBlocked(null);
+    setReactivatable(false);
     setLandingDismissed(true); // a manual attempt supersedes the OAuth landing
     setSubmitting(true);
     try {
@@ -190,7 +207,10 @@ export function LoginForm({
       ) {
         setVerificationBlocked(identifier.trim());
       }
-      setError(
+      if (err instanceof ApiError && err.code === "account_deactivated_self") {
+        setReactivatable(true);
+      }
+      const message =
         errorMessage(err, "Something went wrong. Please try again.", {
           // Identifier-neutral: the attempt may have used a username.
           // Deliberately generic, exactly like the API: a wrong password, an
@@ -205,9 +225,64 @@ export function LoginForm({
           // W7 verification hold: valid credentials, account not yet verified.
           email_verification_required:
             "Verify your email address first — check your inbox for the verification link, then sign in again.",
+          // Only sent once the password is proven and reactivation would succeed.
+          account_deactivated_self:
+            "This account was deactivated by its owner. If it is yours, you can reactivate it and sign in with the details above.",
+        });
+      setError(reactivated ? `Your account has been reactivated. ${message}` : message);
+      setSubmitting(false);
+    }
+  }
+
+  async function reactivate() {
+    if (reactivatingRef.current) return;
+    reactivatingRef.current = true;
+    setReactivating(true);
+    setError(null);
+    try {
+      // 204 issues no session: the account is active again, and the ordinary
+      // sign-in below (with its verification and two-factor gates) follows.
+      await authApi.reactivate(loginCredentials(identifier, password));
+    } catch (err) {
+      reactivatingRef.current = false;
+      setReactivating(false);
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        // Neither is fixed by pressing the button again: withdraw it.
+        setReactivatable(false);
+        refocusSignInRef.current = true;
+      }
+      setError(
+        errorMessage(err, "Could not reactivate your account. Please try again.", {
+          // Login's answer, word for word: the credentials no longer match.
+          "401":
+            "Invalid email/username or password. If you have tried several times, wait a few minutes before trying again.",
+          // Generic by design: the reason is in the audit log, not the response.
+          "403":
+            "This account can't be reactivated from here. Contact this instance's administrators to ask for it back.",
+          "429": "Too many attempts — wait a few minutes, then try again.",
         }),
       );
-      setSubmitting(false);
+      return;
+    }
+    reactivatingRef.current = false;
+    setReactivating(false);
+    await submit(true);
+  }
+
+  // The withdrawn offer hands focus to Sign in: where a failed login leaves the
+  // person who pressed it, and the next useful control either way.
+  useEffect(() => {
+    if (reactivatable || reactivating || !refocusSignInRef.current) return;
+    refocusSignInRef.current = false;
+    signInRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+  }, [reactivatable, reactivating]);
+
+  // Changing the credentials after the offer appeared withdraws it: the offer
+  // was made for exactly the pair that proved the password.
+  function editCredentials() {
+    if (reactivatable) {
+      setReactivatable(false);
+      setError(null);
     }
   }
 
@@ -351,11 +426,16 @@ export function LoginForm({
 
   return (
     <form
+      ref={signInRef}
       method="post"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        // While the offer shows, submitting (Enter in a field) means "yes":
+        // another login would only earn the same 403 and spend the rate
+        // limit it shares with reactivation. Same guard as the button.
+        if (reactivatable) void reactivate();
+        else void submit();
       }}
       className="flex flex-col gap-4"
     >
@@ -374,6 +454,19 @@ export function LoginForm({
 
       {errorBanner}
       {verificationBlocked ? <ResendVerification email={verificationBlocked} /> : null}
+      {reactivatable ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          className="w-full"
+          disabled={reactivating || submitting}
+          aria-busy={reactivating}
+          onClick={() => void reactivate()}
+        >
+          {reactivating ? "Reactivating…" : "Reactivate your account"}
+        </Button>
+      ) : null}
 
       {/* type="text", not "email": a username is a valid value here, and the
           browser's built-in email validation would reject one. autoComplete
@@ -387,7 +480,10 @@ export function LoginForm({
         autoComplete="username"
         required
         value={identifier}
-        onChange={(e) => setIdentifier(e.target.value)}
+        onChange={(e) => {
+          setIdentifier(e.target.value);
+          editCredentials();
+        }}
         className="min-h-12 text-base"
       />
 
@@ -400,7 +496,10 @@ export function LoginForm({
           autoComplete="current-password"
           required
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            editCredentials();
+          }}
           className="min-h-12 text-base"
         />
         <Link
@@ -411,7 +510,7 @@ export function LoginForm({
         </Link>
       </div>
 
-      <Button type="submit" size="lg" className="w-full" disabled={status === "restoring" || submitting}>
+      <Button type="submit" size="lg" className="w-full" disabled={status === "restoring" || submitting || reactivating}>
         {submitting ? "Signing in…" : "Sign in"}
       </Button>
 

@@ -365,8 +365,8 @@ function DeactivateSection({ deactivate }: { deactivate: (password: string) => P
 
 // DeleteAccountSection is the IRREVERSIBLE variant of the danger zone: a
 // two-step confirmation (explicit arm step, then password + type-the-username)
-// before DELETE /auth/me. Distinct from Deactivate, which is reversible by an
-// admin. On success the parent shows the goodbye state (the session is gone).
+// before DELETE /auth/me. Distinct from Deactivate, which is reversible (by
+// the owner at sign-in, or by an admin). On success the parent shows the goodbye state (the session is gone).
 function DeleteAccountSection({
   username,
   deleteAccount,

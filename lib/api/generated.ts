@@ -417,6 +417,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate an account its owner deactivated
+         * @description Switches back on an account that its OWNER deactivated (POST /api/v1/auth/me/deactivate), on proof of the account's password. Unauthenticated, with the same body as login and behind the same strict per-IP auth rate limit. Success is 204 with an empty body and issues NO session, cookie or token: sign in through POST /api/v1/auth/login afterwards, which still applies the email-verification and two-factor gates. Every session that existed before the reactivation is revoked. An unknown account, a wrong password and a temporarily locked account answer exactly as login does (the same 401). Once the password is proven, an account that is already active answers 204 (nothing changes); an account its owner cannot reactivate — suspended by staff, deactivated by staff after the owner, deleted, deactivated before this endpoint existed, imported inactive, or two-factor-enrolled (those need an administrator for now) — answers login's generic 403 "account is disabled", and the reason is recorded only in the audit log. A login that answers 403 `account_deactivated_self` is the signal that this endpoint will succeed.
+         */
+        post: operations["reactivateAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -696,7 +716,7 @@ export interface paths {
         put?: never;
         /**
          * Deactivate the current account
-         * @description Disables the authenticated account after confirming its password, and revokes all of its sessions (signs out everywhere). A disabled account cannot log in and its tokens stop resolving; deactivation is reversible by an administrator. Requires a bearer access token. Hard deletion is a separate, policy-gated flow.
+         * @description Disables the authenticated account after confirming its password, and revokes all of its sessions (signs out everywhere). A disabled account cannot log in and its tokens stop resolving. The owner can reactivate it by confirming the password at POST /api/v1/auth/reactivate (login answers 403 `account_deactivated_self` meanwhile); an account with two-factor authentication enabled needs an administrator to reactivate it for now. A staff action on the account (suspension, re-enable) removes the owner's ability to reactivate it. Requires a bearer access token. Hard deletion is a separate, policy-gated flow.
          */
         post: operations["deactivateAccount"];
         delete?: never;
@@ -12442,6 +12462,21 @@ export interface components {
              */
             cookie_mode: boolean;
         };
+        /** @description LoginRequest without `cookie_mode` (no session is issued). Send EXACTLY ONE identifier: `identifier` (an email address or a username) or the legacy `email`; both is a 422 on `identifier`, neither a 422 on `email`. */
+        ReactivateRequest: {
+            /**
+             * @description Legacy email-only identifier. Prefer `identifier`.
+             * @example ada@example.test
+             */
+            email?: string;
+            /**
+             * @description An email address OR a username, resolved exactly as login resolves it (an email-address match always wins).
+             * @example ada
+             */
+            identifier?: string;
+            /** Format: password */
+            password: string;
+        };
         RefreshRequest: {
             /** @description The opaque refresh token returned by register/login/refresh. May be omitted when the request carries the `vidra_refresh` cookie (cookie mode) — the cookie value is used instead. An explicit body token takes precedence over the cookie. 422 when neither is present. */
             refresh_token?: string;
@@ -13435,8 +13470,66 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Account is disabled — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
+            /** @description Account is disabled (code `forbidden`, message "account is disabled") — or, with the stable code `account_deactivated_self`, the account's owner deactivated it and may reactivate it with POST /api/v1/auth/reactivate (same identifier and password); that code is returned only after the password is proven, and only when the reactivation would be accepted, so every other disabled account (suspended, deleted, deactivated by staff or before self-service reactivation existed, or two-factor-enrolled) keeps the generic answer — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reactivateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactivateRequest"];
+            };
+        };
+        responses: {
+            /** @description The account is active (reactivated now, or already active). No session is issued; sign in with POST /api/v1/auth/login. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid credentials — the identifier is unknown, the password is wrong, or sign-in is temporarily locked. Identical to login's 401. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The password is right but this account cannot be reactivated by its owner (code `forbidden`, message "account is disabled" — identical to login's answer for a disabled account). Contact an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation failed — the same rules as LoginRequest (exactly one of `identifier` or `email`, and a `password`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests (auth rate limit, shared with login). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
