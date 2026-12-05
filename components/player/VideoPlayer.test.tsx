@@ -93,6 +93,12 @@ afterEach(() => {
   const videoProto = HTMLVideoElement.prototype as unknown as Record<string, unknown>;
   delete videoProto.webkitEnterFullscreen;
   delete videoProto.webkitExitFullscreen;
+  // ...and any element/document Fullscreen API stubs.
+  const elementProto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  delete elementProto.requestFullscreen;
+  delete elementProto.webkitRequestFullscreen;
+  Reflect.deleteProperty(document, "fullscreenElement");
+  Reflect.deleteProperty(document, "webkitFullscreenElement");
 });
 
 describe("VideoPlayer shell", () => {
@@ -786,6 +792,24 @@ describe("VideoPlayer shell", () => {
     return enter;
   }
 
+  // React does not rethrow a handler's error out of fireEvent: it reports it as
+  // an uncaught window error. `expect(() => click).not.toThrow()` therefore
+  // passes whatever the handler does — collect the window errors instead.
+  function clickCollectingErrors(target: HTMLElement): unknown[] {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.error ?? event.message);
+      event.preventDefault();
+    };
+    window.addEventListener("error", onError);
+    try {
+      fireEvent.click(target);
+    } finally {
+      window.removeEventListener("error", onError);
+    }
+    return errors;
+  }
+
   it("enters the native video fullscreen where the container cannot go fullscreen (iPhone)", () => {
     const enter = stubNativeVideoFullscreen();
     render(<Harness />);
@@ -793,26 +817,58 @@ describe("VideoPlayer shell", () => {
       (document.createElement("div") as unknown as { requestFullscreen?: unknown }).requestFullscreen,
     ).toBeUndefined();
 
-    expect(() => fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }))).not.toThrow();
+    expect(clickCollectingErrors(screen.getByRole("button", { name: "Fullscreen" }))).toEqual([]);
     expect(enter).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing, without throwing, when no fullscreen API exists at all", () => {
     render(<Harness />);
-    expect(() => fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }))).not.toThrow();
+    expect(clickCollectingErrors(screen.getByRole("button", { name: "Fullscreen" }))).toEqual([]);
     expect(screen.getByRole("button", { name: "Fullscreen" }).getAttribute("aria-pressed")).toBe(
       "false",
     );
   });
 
-  it("swallows the native enter's InvalidStateError (thrown before metadata loads)", () => {
+  it("swallows the native enter's InvalidStateError (no media player yet)", () => {
     const enter = stubNativeVideoFullscreen();
     enter.mockImplementation(() => {
       throw new DOMException("not ready", "InvalidStateError");
     });
     render(<Harness />);
-    expect(() => fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }))).not.toThrow();
+    expect(clickCollectingErrors(screen.getByRole("button", { name: "Fullscreen" }))).toEqual([]);
     expect(enter).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the CONTAINER path wherever the element API exists, never the native player", () => {
+    const request = vi.fn(() => Promise.resolve());
+    (HTMLElement.prototype as unknown as { requestFullscreen?: () => Promise<void> })
+      .requestFullscreen = request;
+    const enter = stubNativeVideoFullscreen();
+    render(<Harness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.contexts[0]).toBe(screen.getByTestId("video-player"));
+    expect(enter).not.toHaveBeenCalled();
+  });
+
+  it("uses the prefixed element API (older iPad) and reflects its change event", () => {
+    const request = vi.fn();
+    (HTMLElement.prototype as unknown as { webkitRequestFullscreen?: () => void })
+      .webkitRequestFullscreen = request;
+    const enter = stubNativeVideoFullscreen();
+    render(<Harness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(enter).not.toHaveBeenCalled();
+
+    const target = request.mock.contexts[0] as HTMLElement;
+    Object.defineProperty(document, "webkitFullscreenElement", { get: () => target, configurable: true });
+    act(() => void fireEvent(document, new Event("webkitfullscreenchange")));
+    expect(screen.getByRole("button", { name: "Exit fullscreen" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 
   it("follows the native fullscreen in the button and hands captions to the OS player while it lasts", () => {
@@ -840,14 +896,45 @@ describe("VideoPlayer shell", () => {
     expect(screen.getByTestId("player-caption-cue").textContent).toBe("Back in the stage");
   });
 
+  it("keeps the button pressed when a document fullscreenchange arrives during native fullscreen", () => {
+    stubNativeVideoFullscreen();
+    const { container } = render(<Harness />);
+    const video = container.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(document, "fullscreenElement", { get: () => video, configurable: true });
+    act(() => void fireEvent(video, new Event("webkitbeginfullscreen")));
+    act(() => void fireEvent(document, new Event("fullscreenchange")));
+    expect(screen.getByRole("button", { name: "Exit fullscreen" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("shows the caption track the viewer CHOSE inside the native player", () => {
+    stubNativeVideoFullscreen();
+    const fake = installTracks(2);
+    const { container } = render(
+      <Harness
+        tracks={[
+          { language: "l0", label: "Track 0", url: "blob:cc0" },
+          { language: "l1", label: "Track 1", url: "blob:cc1" },
+        ]}
+      />,
+    );
+    const video = container.querySelector("video") as HTMLVideoElement;
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Subtitles/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Language/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Track 1" }));
+    expect(fake.tracks.map((t) => t.mode)).toEqual(["disabled", "hidden"]);
+
+    act(() => void fireEvent(video, new Event("webkitbeginfullscreen")));
+    expect(fake.tracks.map((t) => t.mode)).toEqual(["disabled", "showing"]);
+  });
+
   it("exits the native fullscreen through the video when that is what is showing", () => {
     stubNativeVideoFullscreen();
     const exit = vi.fn();
-    const proto = HTMLVideoElement.prototype as unknown as {
-      webkitExitFullscreen?: () => void;
-      webkitDisplayingFullscreen?: boolean;
-    };
-    proto.webkitExitFullscreen = exit;
+    (HTMLVideoElement.prototype as unknown as { webkitExitFullscreen?: () => void })
+      .webkitExitFullscreen = exit;
     const { container } = render(<Harness />);
     const video = container.querySelector("video") as HTMLVideoElement;
     Object.defineProperty(video, "webkitDisplayingFullscreen", { value: true, configurable: true });
@@ -871,6 +958,52 @@ describe("VideoPlayer shell", () => {
     mode = "inline";
     act(() => void fireEvent(video, new Event("webkitpresentationmodechanged")));
     expect(fake.tracks[0].mode).toBe("hidden");
+  });
+
+  it("keeps captions in the OS player when leavepictureinpicture lands AFTER the switch to fullscreen", () => {
+    const fake = installTracks();
+    const { container } = render(<Harness tracks={CC_TRACKS} />);
+    const video = container.querySelector("video") as HTMLVideoElement;
+    act(() => void fireEvent.click(screen.getByRole("button", { name: "Captions" })));
+    let mode = "picture-in-picture";
+    Object.defineProperty(video, "webkitPresentationMode", { get: () => mode, configurable: true });
+    act(() => void fireEvent(video, new Event("enterpictureinpicture")));
+    expect(fake.tracks[0].mode).toBe("showing");
+
+    mode = "fullscreen";
+    act(() => void fireEvent(video, new Event("webkitpresentationmodechanged")));
+    act(() => void fireEvent(video, new Event("leavepictureinpicture")));
+    expect(fake.tracks[0].mode).toBe("showing");
+  });
+
+  it("walks PiP → native fullscreen → inline with the right renderer at each step", () => {
+    const fake = installTracks();
+    const { container } = render(<Harness tracks={CC_TRACKS} />);
+    const video = container.querySelector("video") as HTMLVideoElement;
+    act(() => void fireEvent.click(screen.getByRole("button", { name: "Captions" })));
+    expect(fake.tracks[0].mode).toBe("hidden");
+
+    let mode = "picture-in-picture";
+    Object.defineProperty(video, "webkitPresentationMode", { get: () => mode, configurable: true });
+    act(() => void fireEvent(video, new Event("webkitpresentationmodechanged")));
+    expect(fake.tracks[0].mode).toBe("showing");
+
+    mode = "fullscreen";
+    act(() => void fireEvent(video, new Event("webkitpresentationmodechanged")));
+    act(() => void fireEvent(video, new Event("leavepictureinpicture")));
+    act(() => void fireEvent(video, new Event("webkitbeginfullscreen")));
+    expect(fake.tracks[0].mode).toBe("showing");
+    expect(screen.getByRole("button", { name: "Exit fullscreen" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+
+    mode = "inline";
+    act(() => void fireEvent(video, new Event("webkitendfullscreen")));
+    act(() => void fireEvent(video, new Event("webkitpresentationmodechanged")));
+    expect(fake.tracks[0].mode).toBe("hidden");
+    expect(screen.getByRole("button", { name: "Fullscreen" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
   });
 
   it("lifts the cue above the MEASURED control bar, and settles it into the title-safe band when the chrome hides", () => {
