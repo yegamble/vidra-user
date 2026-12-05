@@ -234,3 +234,42 @@ describe("WatchView theater toggle", () => {
     expect(root.firstElementChild).toBe(stage);
   });
 });
+
+// The ambient glow is invisible below md (`hidden md:block`), but a mounted
+// glow still samples a canvas and re-renders on its interval. On a phone that
+// is all cost, so it is not MOUNTED there — and mounting it when the viewport
+// widens must not remount the player beside it.
+describe("WatchView ambient glow", () => {
+  function stubViewport(matches: (query: string) => boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: matches(query),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      }),
+    });
+  }
+
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it("is not mounted below md", () => {
+    stubViewport(() => false);
+    renderWatch();
+    expect(screen.getByTestId("player")).toBeTruthy();
+    expect(screen.queryByTestId("stub-glow")).toBeNull();
+  });
+
+  it("is mounted from md up", () => {
+    stubViewport((query) => query === "(min-width: 768px)");
+    renderWatch();
+    expect(screen.getByTestId("stub-glow")).toBeTruthy();
+    expect(mounts.count).toBe(1);
+  });
+});

@@ -896,14 +896,18 @@ function Player({
 
   // Ambient glow (Watch signature): a blurred copy of the poster bleeds behind
   // the player for a soft halo (see AmbientGlow). Absent when the video has no
-  // thumbnail — there is no imagery to bloom from.
+  // thumbnail — there is no imagery to bloom from. Not MOUNTED below md: it is
+  // `hidden md:block` there anyway, and a mounted glow still samples a canvas and
+  // re-renders on its interval for something nobody can see. The SSR snapshot
+  // is false, so it mounts after hydration on wider screens.
   const posterUrl = video.has_thumbnail ? videoThumbnailUrl(video.id, playbackToken, video.thumbnail_version) : null;
   const ambientEnabled = useAmbientMode();
+  const ambientRoom = useMediaQuery("(min-width: 768px)");
 
   return (
     <div className={cn("flex flex-col gap-2", theater ? "xl:gap-0" : null)}>
       <div className={cn("relative isolate", theater ? "watch-theater-band" : null)}>
-        {ambientEnabled ? <AmbientGlow posterUrl={posterUrl} videoRef={videoRef} /> : null}
+        {ambientEnabled && ambientRoom ? <AmbientGlow posterUrl={posterUrl} videoRef={videoRef} /> : null}
         <VideoPlayer
           video={video}
           videoRef={videoRef}

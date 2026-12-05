@@ -175,9 +175,11 @@ export function AmbientGlow({ posterUrl, videoRef }: GlowProps) {
         // the hard vertical seam this whole change exists to remove.
         "pointer-events-none absolute -z-10",
         "-bottom-[22%] -top-[22%] -left-[min(6%,1.5rem)] -right-[min(6%,1.5rem)]",
-        // Below md the stage is full-bleed: there is no gutter to glow into and
-        // no room beside the player, so the layer would be all cost (a canvas,
-        // an interval, a blurred composite) for something nobody can see.
+        // Below md the stage sits in a 16px page gutter (`.watch-layout`) with
+        // no room beside the player to glow into, so the layer would be all
+        // cost (a canvas, an interval, a blurred composite) for something
+        // nobody can see. WatchView does not mount it there; this class is the
+        // CSS backstop for the frame before a resize reaches the media query.
         "hidden md:block",
         // Horizontal edge falloff + the per-theme opacity (app/globals.css).
         "ambient-glow",
