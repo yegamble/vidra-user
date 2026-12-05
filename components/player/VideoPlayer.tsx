@@ -112,15 +112,44 @@ const IDLE_HIDE_MS = 3000;
 // positioned at the bottom of the video element with no knowledge of our chrome,
 // which is exactly how caption text ended up behind the transport row.
 //
-// The one exception is picture-in-picture: that window is the browser's, our
-// overlay cannot follow the video into it, so there the browser has to draw the
-// captions and the mode goes back to `showing`.
+// The exceptions are picture-in-picture and the native (iPhone) video
+// fullscreen: both are the OS's surface, our overlay cannot follow the video
+// into them, so there the browser has to draw the captions and the mode goes
+// back to `showing`.
 function captionsOnMode(el: HTMLVideoElement): "hidden" | "showing" {
-  const webkitMode = (el as { webkitPresentationMode?: string }).webkitPresentationMode;
-  const inPip =
+  return inPip(el) || inNativeFullscreen(el) ? "showing" : "hidden";
+}
+
+function inPip(el: HTMLVideoElement): boolean {
+  return (
     (typeof document !== "undefined" && document.pictureInPictureElement === el) ||
-    webkitMode === "picture-in-picture";
-  return inPip ? "showing" : "hidden";
+    (el as WebkitVideo).webkitPresentationMode === "picture-in-picture"
+  );
+}
+
+function inNativeFullscreen(el: HTMLVideoElement): boolean {
+  const v = el as WebkitVideo;
+  return v.webkitDisplayingFullscreen === true || v.webkitPresentationMode === "fullscreen";
+}
+
+// WebKit-only members lib.dom does not declare. iPhone WebKit has no element
+// Fullscreen API at all — only the video's own native fullscreen — and older
+// iPad Safari has only the prefixed element API.
+type WebkitVideo = HTMLVideoElement & {
+  webkitPresentationMode?: string;
+  webkitSetPresentationMode?: (mode: string) => void;
+  webkitDisplayingFullscreen?: boolean;
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+};
+type WebkitFullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => void };
+type WebkitFullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => void;
+};
+
+function documentFullscreenElement(): Element | null {
+  return document.fullscreenElement ?? (document as WebkitFullscreenDocument).webkitFullscreenElement ?? null;
 }
 
 export interface CaptionTrack {
@@ -518,12 +547,28 @@ export function VideoPlayer({
     [videoRef],
   );
 
+  // The CONTAINER goes fullscreen wherever the element API exists, so the
+  // custom chrome survives. iPhone WebKit has no such API: calling it threw a
+  // TypeError and the button was a silent no-op. There the only fullscreen is
+  // the native video player (OS controls, not ours). Never throw from here —
+  // the button, the F shortcut and the embed all land on this seam.
   const toggleFullscreen = useCallback(() => {
-    const c = containerRef.current;
+    const c = containerRef.current as WebkitFullscreenElement | null;
     if (!c) return;
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else void c.requestFullscreen().catch(() => {});
-  }, []);
+    const doc = document as WebkitFullscreenDocument;
+    const v = videoRef.current as WebkitVideo | null;
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      else if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
+      else if (v?.webkitDisplayingFullscreen) v.webkitExitFullscreen?.();
+      else if (typeof c.requestFullscreen === "function") void c.requestFullscreen().catch(() => {});
+      else if (typeof c.webkitRequestFullscreen === "function") c.webkitRequestFullscreen();
+      // Throws InvalidStateError before metadata has loaded; nothing to do then.
+      else if (typeof v?.webkitEnterFullscreen === "function") v.webkitEnterFullscreen();
+    } catch {
+      /* The browser owns fullscreen availability. */
+    }
+  }, [videoRef]);
 
   const togglePip = useCallback(() => {
     const el = videoRef.current;
@@ -885,11 +930,39 @@ export function VideoPlayer({
 
   // Reflect fullscreen changes (including exits via Esc / browser UI) on the
   // container so the toggle's aria-pressed / icon stay truthful.
+  // The prefixed event is the only one older iPad Safari fires.
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
+    const onFsChange = () => setIsFullscreen(documentFullscreenElement() === containerRef.current);
     document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("webkitfullscreenchange", onFsChange);
+    };
   }, []);
+
+  // iPhone's native video fullscreen fires no fullscreenchange — only these, on
+  // the video — so without them the toggle would never read pressed. Captions
+  // change renderer here as they do for PiP: our layer is not in the OS player,
+  // so a `hidden` track would leave the viewer with no captions at all.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const onBegin = () => {
+      setIsFullscreen(true);
+      applyCaptionsMode("showing");
+    };
+    const onEnd = () => {
+      setIsFullscreen(false);
+      applyCaptionsMode(inPip(el) ? "showing" : "hidden");
+    };
+    el.addEventListener("webkitbeginfullscreen", onBegin);
+    el.addEventListener("webkitendfullscreen", onEnd);
+    return () => {
+      el.removeEventListener("webkitbeginfullscreen", onBegin);
+      el.removeEventListener("webkitendfullscreen", onEnd);
+    };
+  }, [videoRef, playback.src, applyCaptionsMode]);
 
   // Resolve PiP support (client-only) and mirror the element's PiP state from its
   // own enter/leave events — so the button hides where PiP is unavailable (not
@@ -918,11 +991,15 @@ export function VideoPlayer({
     };
     // Safari drives PiP through its own presentation-mode event (the same one
     // that reports its native fullscreen), so the standard enter/leave pair is
-    // not enough there. "fullscreen" and "inline" both mean our layer is back.
+    // not enough there. Only "inline" means our layer is back: "fullscreen" is
+    // the native video player, which our layer cannot reach either.
     const onPresentationChange = () => {
-      const mode = (el as { webkitPresentationMode?: string }).webkitPresentationMode;
+      const mode = (el as WebkitVideo).webkitPresentationMode;
       if (mode === "picture-in-picture") onEnter();
-      else onLeave();
+      else if (mode === "fullscreen") {
+        setPipActive(false);
+        applyCaptionsMode("showing");
+      } else onLeave();
     };
     el.addEventListener("enterpictureinpicture", onEnter);
     el.addEventListener("leavepictureinpicture", onLeave);
