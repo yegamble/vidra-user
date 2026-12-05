@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { anchoredPosition } from "@/lib/anchored-position";
+import { currentFullscreenElement } from "@/lib/fullscreen-element";
 
 /**
  * usePlayerPopup is the shared open/placement machinery for the player's
@@ -14,7 +15,8 @@ import { anchoredPosition } from "@/lib/anchored-position";
  *    ~185px tall on a phone, so an in-stage `absolute` popup gets clipped by
  *    the top edge of the video. Popups are portaled out and positioned
  *    `fixed` — the design system's documented Wave D pattern.
- * 2. **Fullscreen.** The portal must target `document.fullscreenElement` while
+ * 2. **Fullscreen.** The portal must target the fullscreen element (prefixed
+ *    on older iPad Safari — see currentFullscreenElement) while
  *    the player is fullscreen; nothing under <body> is painted in that state,
  *    so a popup portaled there would simply vanish.
  * 3. **Placement.** Trigger-anchored, flipped and clamped to the viewport by
@@ -49,7 +51,7 @@ export function usePlayerPopup() {
 
   // Resolving the portal target in the OPEN handler rather than in an effect
   // keeps it a single render (and avoids a setState-in-effect cascade).
-  const portalTarget = () => (document.fullscreenElement as HTMLElement | null) ?? document.body;
+  const portalTarget = () => (currentFullscreenElement() as HTMLElement | null) ?? document.body;
   const openPopup = useCallback(() => {
     setContainer(portalTarget());
     setOpen(true);
@@ -66,7 +68,11 @@ export function usePlayerPopup() {
     if (!open) return;
     const onFullscreenChange = () => setContainer(portalTarget());
     document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", onFullscreenChange);
+    };
   }, [open]);
 
   // useLayoutEffect, not useEffect: the position is measured and applied before
