@@ -3,6 +3,8 @@ import { act, cleanup, render } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MD_QUERY } from "@/lib/use-media-query";
+
 import { AmbientGlow, SAMPLE_INTERVAL_MS } from "./AmbientGlow";
 
 // jsdom ships no 2D context (no `canvas` package), so getContext() returns null
@@ -19,12 +21,16 @@ function stubCanvas() {
 // The component SUBSCRIBES to prefers-reduced-motion (lib/use-prefers-reduced-
 // motion.ts); jsdom has no matchMedia at all, so every test states the answer
 // and keeps the listeners so the preference can be flipped mid-test.
+// The sampler also waits for MD_QUERY (the layer is `hidden md:block`), so the
+// stub states the viewport too: wide (md+) unless a test says otherwise.
 let reducedMotionListeners: Array<(e: MediaQueryListEvent) => void> = [];
+let viewportWide = true;
 
-function stubMatchMedia(reduced: boolean) {
+function stubMatchMedia(reduced: boolean, wide: boolean = viewportWide) {
   reducedMotionListeners = [];
+  viewportWide = wide;
   window.matchMedia = ((query: string) => ({
-    matches: reduced && query.includes("prefers-reduced-motion"),
+    matches: query.includes("prefers-reduced-motion") ? reduced : query === MD_QUERY ? wide : false,
     media: query,
     onchange: null,
     addEventListener: (_t: string, fn: (e: MediaQueryListEvent) => void) => {
@@ -63,7 +69,7 @@ function playingVideo() {
 beforeEach(() => {
   drawImage.mockClear();
   stubCanvas();
-  stubMatchMedia(false);
+  stubMatchMedia(false, true);
   hidden(false);
 });
 
@@ -164,6 +170,35 @@ describe("AmbientGlow", () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(10_000);
     expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it("renders the hidden layer but never starts the sampler below md", () => {
+    stubMatchMedia(false, false);
+    vi.useFakeTimers();
+    const { ref } = playingVideo();
+    const { container } = render(
+      <AmbientGlow posterUrl="https://cdn.example/poster.jpg" videoRef={ref} />,
+    );
+
+    // The layer (and its poster wash) still renders — the server HTML is the
+    // same at every width — and CSS keeps it unpainted below md.
+    const glow = container.querySelector('[data-testid="ambient-glow"]');
+    expect(glow?.className).toContain("hidden md:block");
+    expect(container.querySelector('[data-testid="ambient-glow-poster"]')).not.toBeNull();
+    // No interval, no frame draws: a phone pays nothing for a layer it cannot see.
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10_000);
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it("starts the sampler from md up", () => {
+    stubMatchMedia(false, true);
+    vi.useFakeTimers();
+    const { ref } = playingVideo();
+    render(<AmbientGlow posterUrl="https://cdn.example/poster.jpg" videoRef={ref} />);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(SAMPLE_INTERVAL_MS);
+    expect(drawImage).toHaveBeenCalledTimes(1);
   });
 
   it("never samples under prefers-reduced-motion — the static poster glow only", () => {

@@ -15,8 +15,8 @@ import { FULL_LIST_LIMIT } from "@/lib/api/pagination";
 export function SaveButton({ videoId }: { videoId: string }) {
   const { status } = useSession();
   const requestSignIn = useWatchSignIn();
-  const watchSize = requestSignIn ? "w-11 justify-center px-0 @min-[340px]/watch-actions:w-auto @min-[340px]/watch-actions:px-3" : "px-4";
-  const labelClass = requestSignIn ? "sr-only @min-[340px]/watch-actions:not-sr-only" : undefined;
+  const watchSize = requestSignIn ? "w-11 justify-center px-0 @min-[380px]/watch-actions:w-auto @min-[380px]/watch-actions:px-3" : "px-4";
+  const labelClass = requestSignIn ? "sr-only @min-[380px]/watch-actions:not-sr-only" : undefined;
   const [saved, setSaved] = useState<boolean | null>(null); // null = not yet known
   const [busy, setBusy] = useState(false);
 
