@@ -54,9 +54,6 @@ export function FeedFilters({
   const selectClass =
     "focus-ring min-h-11 appearance-none rounded-full border border-border bg-surface-raised py-1.5 pl-3.5 pr-8 text-[13px] font-semibold text-fg disabled:opacity-60 sm:min-h-9";
 
-  // The visible "Category"/"Language" prefixes are sm+ only: on a phone they
-  // widened the scrolling control strip for words the selects already carry as
-  // their accessible names (aria-label "Filter by …").
   return (
     <div
       className="flex flex-nowrap items-center gap-2 sm:flex-wrap"
@@ -64,7 +61,7 @@ export function FeedFilters({
       aria-label="Filter videos"
     >
       <label className="flex shrink-0 items-center gap-2 text-[13px] text-fg-muted">
-        <span className="hidden sm:inline">Category</span>
+        <span>Category</span>
         <span className="relative inline-flex items-center">
           <select
             value={filters.category ?? ""}
@@ -88,7 +85,7 @@ export function FeedFilters({
         </span>
       </label>
       <label className="flex shrink-0 items-center gap-2 text-[13px] text-fg-muted">
-        <span className="hidden sm:inline">Language</span>
+        <span>Language</span>
         <span className="relative inline-flex items-center">
           <select
             value={filters.language ?? ""}

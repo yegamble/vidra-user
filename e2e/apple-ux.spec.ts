@@ -148,13 +148,9 @@ test.describe("Apple HIG polish at phone width", () => {
     const scopeTargets = page.getByRole("group", { name: "Feed scope" }).getByRole("button");
     await expectMinimumTargetSize(scopeTargets, 2);
 
-    const filterGroup = page.getByRole("group", { name: "Filter videos" });
-    const filterTargets = filterGroup.locator("select");
+    const filterTargets = page.getByRole("group", { name: "Filter videos" }).locator("select");
     await expect(page.getByLabel("Filter by category")).toBeEnabled();
     await expect(page.getByLabel("Filter by language")).toBeEnabled();
-    // The visible prefixes are sm+ only; the selects keep their names above.
-    await expect(filterGroup.getByText("Category", { exact: true })).toBeHidden();
-    await expect(filterGroup.getByText("Language", { exact: true })).toBeHidden();
     await expectMinimumTargetSize(filterTargets, 2);
 
     const primary = page.getByRole("navigation", { name: "Primary" });
