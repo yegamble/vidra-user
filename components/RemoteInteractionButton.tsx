@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useSession } from "@/components/auth/AuthProvider";
 import { ExternalLinkIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, getInstanceCached } from "@/lib/api";
 import {
   browserSubscribeUrl,
   interactionTarget,
@@ -27,7 +27,10 @@ const LABEL: Record<InteractionKind, string> = {
 // WebFinger on their server). Renders nothing for signed-in viewers, who use
 // the normal buttons. The target is built from this page's own origin; core
 // refuses any id that is not on this instance, and the returned URL is
-// re-checked to be https before the browser follows it.
+// re-checked to be https before the browser follows it. Also renders nothing
+// once the instance document says federation is off — there is nowhere to
+// interact from. Only an EXPLICIT false hides it: a failed or pending read keeps
+// the button and its reactive 503 message (same rule as ChannelSyncSection).
 export function RemoteInteractionButton({
   kind,
   id,
@@ -45,6 +48,20 @@ export function RemoteInteractionButton({
   const [open, setOpen] = useState(false);
   const [handle, setHandle] = useState("");
   const [manualTarget, setManualTarget] = useState<string | null>(null);
+  const [federationOff, setFederationOff] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    getInstanceCached()
+      .then((instance) => {
+        if (!cancelled && instance.federation_enabled === false) setFederationOff(true);
+      })
+      .catch(() => {
+        // Unknown instance policy → keep the button and the reactive 503.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const { run, busy, error, setError } = useAsyncAction(
     async (parsed: string) => {
       const target = interactionTarget(window.location.origin, kind, id);
@@ -82,7 +99,7 @@ export function RemoteInteractionButton({
     },
   );
 
-  if (status !== "anon") return null;
+  if (status !== "anon" || federationOff) return null;
 
   function submit() {
     if (busy) return;
@@ -96,10 +113,10 @@ export function RemoteInteractionButton({
 
   return (
     <>
-      {/* Icon-only between the phone stack and the md breakpoint: the channel
-          header row stops wrapping at sm, and a long text pill there pushes the
-          action cluster past the content edge. The accessible name is always
-          the full label. */}
+      {/* Icon-only below md. Between sm and md the channel header row stops
+          wrapping and a long text pill pushes the action cluster past the
+          content edge; on a phone the pill was a full-width line of clutter
+          under the channel row. The accessible name is always the full label. */}
       <Button
         variant="tonal"
         size="sm"
@@ -109,7 +126,7 @@ export function RemoteInteractionButton({
         onClick={() => setOpen(true)}
       >
         <ExternalLinkIcon size={16} strokeWidth={2} />
-        <span className="hidden max-sm:inline md:inline">{LABEL[kind]}</span>
+        <span className="hidden md:inline">{LABEL[kind]}</span>
       </Button>
       {open ? (
         <Modal title={LABEL[kind]} onClose={() => setOpen(false)}>

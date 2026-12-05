@@ -17,6 +17,7 @@ vi.mock("@/lib/api", () => ({
   },
   errorMessage: (_e: unknown, fallback: string) => fallback,
   api: { resolveRemoteInteraction: vi.fn() },
+  getInstanceCached: vi.fn(),
 }));
 
 const browserSubscribeUrl = vi.fn();
@@ -25,7 +26,7 @@ vi.mock("@/lib/remote-interaction", async (orig) => ({
   browserSubscribeUrl: (...a: unknown[]) => browserSubscribeUrl(...a),
 }));
 
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, getInstanceCached } from "@/lib/api";
 
 import { RemoteInteractionButton } from "./RemoteInteractionButton";
 
@@ -35,6 +36,9 @@ const apiError = (status: number) => new (ApiError as unknown as new (s: number)
 
 beforeEach(() => {
   sessionStatus = "anon";
+  vi.mocked(getInstanceCached).mockResolvedValue({ federation_enabled: true } as Awaited<
+    ReturnType<typeof getInstanceCached>
+  >);
 });
 afterEach(() => {
   cleanup();
@@ -54,6 +58,29 @@ describe("RemoteInteractionButton", () => {
     sessionStatus = "restoring";
     rerender(<RemoteInteractionButton kind="channel" id="films" />);
     expect(container.textContent).toBe("");
+  });
+
+  it("renders nothing when the instance has federation turned off", async () => {
+    vi.mocked(getInstanceCached).mockResolvedValue({ federation_enabled: false } as Awaited<
+      ReturnType<typeof getInstanceCached>
+    >);
+    const { container } = render(<RemoteInteractionButton kind="video" id="v-1" />);
+    await waitFor(() => expect(container.textContent).toBe(""));
+    expect(screen.queryByRole("button", { name: "Interact from your instance" })).toBeNull();
+  });
+
+  it("keeps the button when the instance read fails (only an explicit false hides it)", async () => {
+    vi.mocked(getInstanceCached).mockRejectedValue(new Error("offline"));
+    render(<RemoteInteractionButton kind="video" id="v-1" />);
+    await waitFor(() => expect(getInstanceCached).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Interact from your instance" })).toBeTruthy();
+  });
+
+  it("is icon-only below md, its full label kept as the accessible name", () => {
+    render(<RemoteInteractionButton kind="video" id="v-1" />);
+    const button = screen.getByRole("button", { name: "Interact from your instance" });
+    const label = button.querySelector("span");
+    expect(label?.className).toBe("hidden md:inline");
   });
 
   it("resolves the handle against this instance's channel id and navigates to the https URL", async () => {
