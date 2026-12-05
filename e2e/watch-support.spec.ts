@@ -155,9 +155,17 @@ test("no Support affordance when the creator exposes no address", async ({ page 
 for (const width of [320, 390]) test(`guest actions fit one row at ${width}px without horizontal scrolling`, async ({ page }) => {
   await page.setViewportSize({ width, height: 740 });
   await mockWatch(page, []);
+  // Real-looking counts at 390: with two zeros the labelled row fit a 390px
+  // phone, so this spec missed the row wrapping More onto a line of its own
+  // once the rating pills carried "3.4K" and "12" (Share/Save now go icon-only
+  // below a 380px row). 320 keeps the zero counts it has always used.
+  const likes = width === 390 ? { like_count: 3400, dislike_count: 12 } : { like_count: 0, dislike_count: 0 };
+  await page.route(/\/api\/v1\/videos\/v1\/rating/, (route) =>
+    route.fulfill({ json: { ...likes, my_rating: null } }),
+  );
   await page.goto("/videos/v1");
   const actions = page.getByRole("group", { name: "Video actions" });
-  await expect(actions.getByRole("button", { name: /^Like\b/ })).toBeVisible();
+  await expect(actions.getByRole("button", { name: /^Like\b/ })).toContainText(width === 390 ? "3.4K" : "0");
   await expect(actions.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   const geometry = await actions.evaluate((element) => ({
     scrolls: element.scrollWidth > element.clientWidth,
