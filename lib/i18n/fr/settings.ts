@@ -143,7 +143,7 @@ export const settings = {
   "settings.deactivate.error": "Une erreur est survenue. Réessayez.",
   "settings.deactivate.wrongPassword": "Mot de passe incorrect.",
   "settings.deactivate.title": "Désactiver le compte",
-  "settings.deactivate.intro": "Cette action désactive votre compte et vous déconnecte partout. Vous ne pourrez plus vous connecter. Confirmez votre mot de passe pour continuer.",
+  "settings.deactivate.intro": "Cette action masque votre compte et vous déconnecte partout. Vous pourrez le réactiver plus tard en vous connectant avec votre mot de passe, mais certains comptes doivent être réactivés par un administrateur. Confirmez votre mot de passe pour continuer.",
   "settings.deactivate.password": "Mot de passe actuel",
   "settings.deactivate.submitting": "Désactivation…",
   "settings.delete.title": "Supprimer définitivement le compte",
