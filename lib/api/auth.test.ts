@@ -57,6 +57,17 @@ describe("authApi + auth-store", () => {
     expect(res.user.username).toBe("ada");
   });
 
+  it("reactivate POSTs the login credentials WITHOUT cookie mode and sends no cookies", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await authApi.reactivate({ identifier: "ada", password: "pw" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/auth/reactivate");
+    expect(init.method).toBe("POST");
+    // The route issues no session, so there is no cookie mode to ask for.
+    expect(init.body).toBe(JSON.stringify({ identifier: "ada", password: "pw" }));
+    expect(init.credentials).toBeUndefined();
+  });
+
   it("login POSTs a username as `identifier`, never as `email`", async () => {
     fetchMock.mockResolvedValue(okJson(session));
     await authApi.login({ identifier: "ada", password: "pw" });

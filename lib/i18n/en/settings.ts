@@ -140,7 +140,7 @@ export const settings = {
   "settings.deactivate.error": "Something went wrong. Please try again.",
   "settings.deactivate.wrongPassword": "Incorrect password.",
   "settings.deactivate.title": "Deactivate account",
-  "settings.deactivate.intro": "This disables your account and signs you out everywhere. You will not be able to sign in again. Confirm your password to continue.",
+  "settings.deactivate.intro": "This hides your account and signs you out everywhere. You can reactivate it later by signing in with your password, though some accounts need an administrator to reactivate them. Confirm your password to continue.",
   "settings.deactivate.password": "Current password",
   "settings.deactivate.submitting": "Deactivating…",
   "settings.delete.title": "Delete account permanently",
