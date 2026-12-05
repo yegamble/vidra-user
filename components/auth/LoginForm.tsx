@@ -270,10 +270,14 @@ export function LoginForm({
   }
 
   // The withdrawn offer hands focus to Sign in: where a failed login leaves the
-  // person who pressed it, and the next useful control either way.
+  // person who pressed it, and the next useful control either way. Only when
+  // focus was actually lost with the button — someone who submitted from a
+  // field, or went back to typing, keeps their place.
   useEffect(() => {
     if (reactivatable || reactivating || !refocusSignInRef.current) return;
     refocusSignInRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
     signInRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
   }, [reactivatable, reactivating]);
 

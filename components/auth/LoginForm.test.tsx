@@ -411,6 +411,21 @@ describe("LoginForm self-reactivation", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign in" }));
   });
 
+  it("leaves focus in the field when reactivation was submitted from it", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    reactivateMock.mockRejectedValue(
+      new ApiError({ status: 401, code: "unauthorized", message: "invalid credentials" }),
+    );
+    const field = await signIn("ada");
+    await reactivateButton();
+    field.focus();
+    fireEvent.submit(field.closest("form")!);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull(),
+    );
+    expect(document.activeElement).toBe(field);
+  });
+
   it("runs reactivation, not another login, when the form is submitted during the offer", async () => {
     loginMock.mockRejectedValueOnce(deactivatedSelf()).mockResolvedValueOnce({ status: "authed" });
     let resolve: () => void = () => {};
