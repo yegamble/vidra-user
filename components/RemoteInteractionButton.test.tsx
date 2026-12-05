@@ -45,8 +45,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function open() {
-  fireEvent.click(screen.getByRole("button", { name: "Follow from another server" }));
+async function open() {
+  fireEvent.click(await screen.findByRole("button", { name: "Follow from another server" }));
   return screen.getByLabelText("Your fediverse handle");
 }
 
@@ -58,6 +58,14 @@ describe("RemoteInteractionButton", () => {
     sessionStatus = "restoring";
     rerender(<RemoteInteractionButton kind="channel" id="films" />);
     expect(container.textContent).toBe("");
+  });
+
+  it("renders nothing while the instance read is pending", async () => {
+    vi.mocked(getInstanceCached).mockReturnValue(new Promise(() => {}));
+    const { container } = render(<RemoteInteractionButton kind="video" id="v-1" />);
+    await waitFor(() => expect(getInstanceCached).toHaveBeenCalled());
+    expect(container.textContent).toBe("");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("renders nothing when the instance has federation turned off", async () => {
@@ -72,13 +80,12 @@ describe("RemoteInteractionButton", () => {
   it("keeps the button when the instance read fails (only an explicit false hides it)", async () => {
     vi.mocked(getInstanceCached).mockRejectedValue(new Error("offline"));
     render(<RemoteInteractionButton kind="video" id="v-1" />);
-    await waitFor(() => expect(getInstanceCached).toHaveBeenCalled());
-    expect(screen.getByRole("button", { name: "Interact from your instance" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Interact from your instance" })).toBeTruthy();
   });
 
-  it("is icon-only below md, its full label kept as the accessible name", () => {
+  it("is icon-only below md, its full label kept as the accessible name", async () => {
     render(<RemoteInteractionButton kind="video" id="v-1" />);
-    const button = screen.getByRole("button", { name: "Interact from your instance" });
+    const button = await screen.findByRole("button", { name: "Interact from your instance" });
     const label = button.querySelector("span");
     expect(label?.className).toBe("hidden md:inline");
   });
@@ -88,7 +95,7 @@ describe("RemoteInteractionButton", () => {
       url: "https://home.example/authorize_interaction?uri=x",
     });
     render(<RemoteInteractionButton kind="channel" id="films" navigate={navigate} />);
-    fireEvent.change(open(), { target: { value: "@bob@home.example" } });
+    fireEvent.change(await open(), { target: { value: "@bob@home.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://home.example/authorize_interaction?uri=x"));
     expect(api.resolveRemoteInteraction).toHaveBeenCalledWith(
@@ -100,7 +107,7 @@ describe("RemoteInteractionButton", () => {
   it("uses the video id and its own wording for a video", async () => {
     vi.mocked(api.resolveRemoteInteraction).mockResolvedValue({ url: "https://home.example/i" });
     render(<RemoteInteractionButton kind="video" id="v-1" navigate={navigate} />);
-    fireEvent.click(screen.getByRole("button", { name: "Interact from your instance" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Interact from your instance" }));
     fireEvent.change(screen.getByLabelText("Your fediverse handle"), { target: { value: "bob@home.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(navigate).toHaveBeenCalled());
@@ -113,7 +120,7 @@ describe("RemoteInteractionButton", () => {
   it("refuses to navigate to a non-https URL", async () => {
     vi.mocked(api.resolveRemoteInteraction).mockResolvedValue({ url: "javascript:alert(1)" });
     render(<RemoteInteractionButton kind="channel" id="films" navigate={navigate} />);
-    fireEvent.change(open(), { target: { value: "bob@home.example" } });
+    fireEvent.change(await open(), { target: { value: "bob@home.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("alert");
     expect(navigate).not.toHaveBeenCalled();
@@ -123,7 +130,7 @@ describe("RemoteInteractionButton", () => {
     vi.mocked(api.resolveRemoteInteraction).mockRejectedValue(apiError(403));
     browserSubscribeUrl.mockResolvedValue("https://home.example/i?uri=x");
     render(<RemoteInteractionButton kind="channel" id="films" navigate={navigate} />);
-    fireEvent.change(open(), { target: { value: "bob@home.example" } });
+    fireEvent.change(await open(), { target: { value: "bob@home.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://home.example/i?uri=x"));
     expect(browserSubscribeUrl).toHaveBeenCalledWith("bob@home.example", `${window.location.origin}/video-channels/films`);
@@ -133,16 +140,16 @@ describe("RemoteInteractionButton", () => {
     vi.mocked(api.resolveRemoteInteraction).mockRejectedValue(apiError(403));
     browserSubscribeUrl.mockResolvedValue(null);
     render(<RemoteInteractionButton kind="channel" id="films" navigate={navigate} />);
-    fireEvent.change(open(), { target: { value: "bob@home.example" } });
+    fireEvent.change(await open(), { target: { value: "bob@home.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     const box = (await screen.findByLabelText("Address to search for on your server")) as HTMLInputElement;
     expect(box.value).toBe(`${window.location.origin}/video-channels/films`);
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("rejects a malformed handle without calling the API", () => {
+  it("rejects a malformed handle without calling the API", async () => {
     render(<RemoteInteractionButton kind="channel" id="films" navigate={navigate} />);
-    fireEvent.change(open(), { target: { value: "not a handle" } });
+    fireEvent.change(await open(), { target: { value: "not a handle" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("alert").textContent).toMatch(/user@server/);
     expect(api.resolveRemoteInteraction).not.toHaveBeenCalled();
@@ -151,7 +158,7 @@ describe("RemoteInteractionButton", () => {
   it("explains a server that does not support it (404) and a refused one (422)", async () => {
     vi.mocked(api.resolveRemoteInteraction).mockRejectedValueOnce(apiError(404));
     render(<RemoteInteractionButton kind="channel" id="films" navigate={navigate} />);
-    fireEvent.change(open(), { target: { value: "bob@home.example" } });
+    fireEvent.change(await open(), { target: { value: "bob@home.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/doesn.t support/);
 

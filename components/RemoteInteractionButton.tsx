@@ -28,9 +28,11 @@ const LABEL: Record<InteractionKind, string> = {
 // the normal buttons. The target is built from this page's own origin; core
 // refuses any id that is not on this instance, and the returned URL is
 // re-checked to be https before the browser follows it. Also renders nothing
-// once the instance document says federation is off — there is nowhere to
-// interact from. Only an EXPLICIT false hides it: a failed or pending read keeps
-// the button and its reactive 503 message (same rule as ChannelSyncSection).
+// while the instance document is being read, and for good once it says
+// federation is off — there is nowhere to interact from. Waiting for the read
+// is what stops the button flashing in and then vanishing on such an instance.
+// A FAILED read shows it (the reactive 503 message still explains a refusal),
+// the same explicit-false rule ChannelSyncSection uses.
 export function RemoteInteractionButton({
   kind,
   id,
@@ -48,15 +50,16 @@ export function RemoteInteractionButton({
   const [open, setOpen] = useState(false);
   const [handle, setHandle] = useState("");
   const [manualTarget, setManualTarget] = useState<string | null>(null);
-  const [federationOff, setFederationOff] = useState(false);
+  const [federation, setFederation] = useState<"pending" | "on" | "off">("pending");
   useEffect(() => {
     let cancelled = false;
     getInstanceCached()
       .then((instance) => {
-        if (!cancelled && instance.federation_enabled === false) setFederationOff(true);
+        if (!cancelled) setFederation(instance.federation_enabled === false ? "off" : "on");
       })
       .catch(() => {
-        // Unknown instance policy → keep the button and the reactive 503.
+        // Unknown instance policy → show the button; the reactive 503 explains.
+        if (!cancelled) setFederation("on");
       });
     return () => {
       cancelled = true;
@@ -99,7 +102,7 @@ export function RemoteInteractionButton({
     },
   );
 
-  if (status !== "anon" || federationOff) return null;
+  if (status !== "anon" || federation !== "on") return null;
 
   function submit() {
     if (busy) return;
