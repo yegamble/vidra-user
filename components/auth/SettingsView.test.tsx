@@ -86,6 +86,18 @@ describe("SettingsView", () => {
     await waitFor(() => expect(getMessagingPrefs).toHaveBeenCalled());
   });
 
+  // Deactivation used to promise "You will not be able to sign in again",
+  // which drove a viewer who regretted it to write in. The owner can now
+  // reactivate at sign-in; the copy must say so, and must not promise it to
+  // the accounts the backend refuses (this view does not know about 2FA).
+  it("tells the truth about deactivation: reversible at sign-in, sometimes via an administrator", () => {
+    render(<SettingsView />);
+    const section = screen.getByRole("heading", { name: "Deactivate account" }).closest("section")!;
+    expect(section.textContent).not.toMatch(/not be able to sign in again/);
+    expect(section.textContent).toMatch(/reactivate it later by signing in with your password/);
+    expect(section.textContent).toMatch(/some accounts need an administrator/);
+  });
+
   it("navigates to the security section without typing a URL", () => {
     render(<SettingsView />);
     const link = screen.getByRole("link", { name: /Manage security settings/ });
