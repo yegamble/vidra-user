@@ -54,6 +54,7 @@ import { useSleepTimer } from "@/components/player/use-sleep-timer";
 import { api, videoThumbnailUrl, type Video } from "@/lib/api";
 import { captionTrackFor, captionTracks } from "@/lib/caption-tracks";
 import { cn } from "@/lib/cn";
+import { currentFullscreenElement, type WebkitFullscreenDocument } from "@/lib/fullscreen-element";
 import { formatDuration } from "@/lib/format";
 import { qualityKey } from "@/lib/quality-id";
 import { primeInstanceDefaults } from "@/lib/instance-defaults";
@@ -112,16 +113,41 @@ const IDLE_HIDE_MS = 3000;
 // positioned at the bottom of the video element with no knowledge of our chrome,
 // which is exactly how caption text ended up behind the transport row.
 //
-// The one exception is picture-in-picture: that window is the browser's, our
-// overlay cannot follow the video into it, so there the browser has to draw the
-// captions and the mode goes back to `showing`.
+// The exceptions are picture-in-picture and the native (iPhone) video
+// fullscreen: both are the OS's surface, our overlay cannot follow the video
+// into them, so there the browser has to draw the captions and the mode goes
+// back to `showing`.
 function captionsOnMode(el: HTMLVideoElement): "hidden" | "showing" {
-  const webkitMode = (el as { webkitPresentationMode?: string }).webkitPresentationMode;
-  const inPip =
-    (typeof document !== "undefined" && document.pictureInPictureElement === el) ||
-    webkitMode === "picture-in-picture";
-  return inPip ? "showing" : "hidden";
+  return inPip(el) || inNativeFullscreen(el) ? "showing" : "hidden";
 }
+
+function inPip(el: HTMLVideoElement): boolean {
+  return (
+    (typeof document !== "undefined" && document.pictureInPictureElement === el) ||
+    (el as WebkitVideo).webkitPresentationMode === "picture-in-picture"
+  );
+}
+
+// Presentation mode first where it exists: it is the one flag both the
+// presentation-mode event and the begin/end pair are reported against, so a
+// handler deriving the mode from it agrees whichever event lands first.
+function inNativeFullscreen(el: HTMLVideoElement): boolean {
+  const v = el as WebkitVideo;
+  if (v.webkitPresentationMode !== undefined) return v.webkitPresentationMode === "fullscreen";
+  return v.webkitDisplayingFullscreen === true;
+}
+
+// WebKit-only members lib.dom does not declare. iPhone WebKit has no element
+// Fullscreen API at all — only the video's own native fullscreen — and older
+// iPad Safari has only the prefixed element API.
+type WebkitVideo = HTMLVideoElement & {
+  webkitPresentationMode?: string;
+  webkitSetPresentationMode?: (mode: string) => void;
+  webkitDisplayingFullscreen?: boolean;
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+};
+type WebkitFullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => void };
 
 export interface CaptionTrack {
   language: string;
@@ -518,12 +544,28 @@ export function VideoPlayer({
     [videoRef],
   );
 
+  // The CONTAINER goes fullscreen wherever the element API exists, so the
+  // custom chrome survives. iPhone WebKit has no such API: calling it threw a
+  // TypeError and the button was a silent no-op. There the only fullscreen is
+  // the native video player (OS controls, not ours). Never throw from here —
+  // the button, the F shortcut and the embed all land on this seam.
   const toggleFullscreen = useCallback(() => {
-    const c = containerRef.current;
+    const c = containerRef.current as WebkitFullscreenElement | null;
     if (!c) return;
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else void c.requestFullscreen().catch(() => {});
-  }, []);
+    const doc = document as WebkitFullscreenDocument;
+    const v = videoRef.current as WebkitVideo | null;
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      else if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
+      else if (v?.webkitDisplayingFullscreen) v.webkitExitFullscreen?.();
+      else if (typeof c.requestFullscreen === "function") void c.requestFullscreen().catch(() => {});
+      else if (typeof c.webkitRequestFullscreen === "function") c.webkitRequestFullscreen();
+      // Throws InvalidStateError while the element has no media player yet.
+      else if (typeof v?.webkitEnterFullscreen === "function") v.webkitEnterFullscreen();
+    } catch {
+      /* The browser owns fullscreen availability. */
+    }
+  }, [videoRef]);
 
   const togglePip = useCallback(() => {
     const el = videoRef.current;
@@ -885,11 +927,48 @@ export function VideoPlayer({
 
   // Reflect fullscreen changes (including exits via Esc / browser UI) on the
   // container so the toggle's aria-pressed / icon stay truthful.
+  // The prefixed event is the only one older iPad Safari fires.
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
+    // The video itself counts too: a document event must not clear the pressed
+    // state that webkitbeginfullscreen set for the native player.
+    const onFsChange = () => {
+      const fs = currentFullscreenElement();
+      const v = videoRef.current;
+      setIsFullscreen(
+        (fs !== null && (fs === containerRef.current || fs === v)) || (v !== null && inNativeFullscreen(v)),
+      );
+    };
     document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
-  }, []);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("webkitfullscreenchange", onFsChange);
+    };
+  }, [videoRef]);
+
+  // iPhone's native video fullscreen fires no fullscreenchange — only these, on
+  // the video — so without them the toggle would never read pressed. Captions
+  // change renderer here as they do for PiP: our layer is not in the OS player,
+  // so a `hidden` track would leave the viewer with no captions at all.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const onBegin = () => {
+      setIsFullscreen(true);
+      applyCaptionsMode("showing");
+    };
+    // Derived, not fixed: leaving fullscreen into PiP must keep the OS drawing.
+    const onEnd = () => {
+      setIsFullscreen(false);
+      applyCaptionsMode(captionsOnMode(el));
+    };
+    el.addEventListener("webkitbeginfullscreen", onBegin);
+    el.addEventListener("webkitendfullscreen", onEnd);
+    return () => {
+      el.removeEventListener("webkitbeginfullscreen", onBegin);
+      el.removeEventListener("webkitendfullscreen", onEnd);
+    };
+  }, [videoRef, playback.src, applyCaptionsMode]);
 
   // Resolve PiP support (client-only) and mirror the element's PiP state from its
   // own enter/leave events — so the button hides where PiP is unavailable (not
@@ -912,17 +991,20 @@ export function VideoPlayer({
       setPipActive(true);
       applyCaptionsMode("showing");
     };
+    // Derived from the element's state, not fixed to `hidden`: going from PiP
+    // to native fullscreen can deliver this AFTER the presentation-mode change,
+    // and a fixed value would then strip the captions inside the OS player.
     const onLeave = () => {
       setPipActive(false);
-      applyCaptionsMode("hidden");
+      applyCaptionsMode(captionsOnMode(el));
     };
     // Safari drives PiP through its own presentation-mode event (the same one
     // that reports its native fullscreen), so the standard enter/leave pair is
-    // not enough there. "fullscreen" and "inline" both mean our layer is back.
+    // not enough there. Only "inline" means our layer is back: "fullscreen" is
+    // the native video player, which our layer cannot reach either.
     const onPresentationChange = () => {
-      const mode = (el as { webkitPresentationMode?: string }).webkitPresentationMode;
-      if (mode === "picture-in-picture") onEnter();
-      else onLeave();
+      setPipActive(inPip(el));
+      applyCaptionsMode(captionsOnMode(el));
     };
     el.addEventListener("enterpictureinpicture", onEnter);
     el.addEventListener("leavepictureinpicture", onLeave);
