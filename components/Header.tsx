@@ -133,7 +133,7 @@ export function Header({ instance = null }: { instance?: InstanceConfigSnapshot 
 
   return (
     <header className="glass-chrome glass-chrome-flush sticky top-0 z-30 pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-16 w-full items-center gap-3 px-6 sm:h-14 sm:gap-5 sm:pl-5 sm:pr-8">
+      <div className="mx-auto flex h-14 w-full items-center gap-3 px-6 sm:gap-5 sm:pl-5 sm:pr-8">
         {/* Group the desktop Menu and brand on the sidebar's icon/text columns;
             contents preserves the existing phone spacing without a Menu. */}
         <div className="contents sm:flex sm:items-center">
@@ -167,7 +167,7 @@ export function Header({ instance = null }: { instance?: InstanceConfigSnapshot 
             {/* The SF wordmark (or operator logo). The tri-protocol ribbon sits
                 directly under it — placement (a) of the three sanctioned ribbon
                 uses; decorative (aria-hidden) so the link name stays the brand. */}
-            <span className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-fg sm:gap-2 sm:text-xl sm:tracking-[-0.045em]">
+            <span className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-fg sm:gap-2 sm:tracking-[-0.045em]">
               {phoneLogo !== null && desktopLogo !== null ? (
                 // ONE <picture>, so the browser fetches only the file it will
                 // show (two always-rendered <img>s fetched both). The media query
@@ -219,7 +219,14 @@ export function Header({ instance = null }: { instance?: InstanceConfigSnapshot 
             items={createItems(liveAvailable, t)}
           />
         </div>
-        <NotificationsBell />
+        {/* Desktop/tablet only: on phones the bottom bar's Inbox tab carries
+            the same unread count (fetchUnreadNotificationCount) and opens
+            /notifications, so a header bell there only repeated it. `contents`
+            keeps the bell's own box the flex item at sm+, so a signed-out
+            header (bell renders null) gains no empty gap. */}
+        <div className="hidden sm:contents">
+          <NotificationsBell />
+        </div>
         <AccountMenu />
       </div>
     </header>

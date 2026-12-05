@@ -130,9 +130,11 @@ test.describe("Apple HIG polish at phone width", () => {
     await page.goto("/");
 
     await expect(page.getByRole("heading", { name: "Recent videos", level: 1 })).toBeVisible();
+    // Phone declutter: the supporting sentence is sm+ only, so the first video
+    // starts higher; the heading carries the hierarchy on its own.
     await expect(
       page.getByText("Fresh releases from creators across your community."),
-    ).toBeVisible();
+    ).toBeHidden();
 
     const headerTargets = page
       .getByRole("banner")
@@ -182,6 +184,17 @@ test.describe("Apple HIG polish at phone width", () => {
 
 test.describe("Apple HIG polish at desktop width", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("keeps the home feed's supporting sentence and filter prefixes", async ({ page }) => {
+    await mockHome(page);
+    await page.goto("/");
+    await expect(
+      page.getByText("Fresh releases from creators across your community."),
+    ).toBeVisible();
+    const filterGroup = page.getByRole("group", { name: "Filter videos" });
+    await expect(filterGroup.getByText("Category", { exact: true })).toBeVisible();
+    await expect(filterGroup.getByText("Language", { exact: true })).toBeVisible();
+  });
 
   test("keeps primary destinations on one responsive page canvas", async ({ page }) => {
     await mockHome(page);
