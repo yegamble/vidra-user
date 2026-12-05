@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { cn } from "@/lib/cn";
+import { MD_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 
 // AmbientGlow renders the Watch page's signature ambient halo: a blurred,
@@ -73,6 +74,12 @@ export function AmbientGlow({ posterUrl, videoRef }: GlowProps) {
   // A LIVE query, not a value read once: switching Reduce Motion on mid-session
   // must stop the sampler, the way the CSS reset stops every transition.
   const reducedMotion = usePrefersReducedMotion();
+  // Below md the layer is `hidden` (see the class below), so sampling there is
+  // a canvas draw and a re-render every SAMPLE_INTERVAL_MS for nothing. The
+  // layer itself still renders on every width, so the server HTML (the poster
+  // wash) is unchanged; only the sampler waits for md. Live, so widening the
+  // window starts it.
+  const wide = useMediaQuery(MD_QUERY);
 
   useEffect(() => {
     setHasVideo(!!videoRef?.current);
@@ -82,7 +89,7 @@ export function AmbientGlow({ posterUrl, videoRef }: GlowProps) {
     const video = videoRef?.current;
     // Reduced motion gets the static poster wash — a slowly shifting colour
     // field is exactly the kind of ambient motion that preference turns off.
-    if (!video || reducedMotion) return;
+    if (!video || reducedMotion || !wide) return;
 
     let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -149,7 +156,7 @@ export function AmbientGlow({ posterUrl, videoRef }: GlowProps) {
     // flip is the only signal this effect gets that there is now an element to
     // attach to. Dropping it leaves the sampler permanently unattached whenever
     // the glow's first render happened before the player's ref was set.
-  }, [videoRef, reducedMotion, hasVideo]);
+  }, [videoRef, reducedMotion, hasVideo, wide]);
 
   // No poster and no video: there is no imagery to bloom from, so paint nothing
   // rather than a grey smudge.
@@ -178,8 +185,8 @@ export function AmbientGlow({ posterUrl, videoRef }: GlowProps) {
         // Below md the stage sits in a 16px page gutter (`.watch-layout`) with
         // no room beside the player to glow into, so the layer would be all
         // cost (a canvas, an interval, a blurred composite) for something
-        // nobody can see. WatchView does not mount it there; this class is the
-        // CSS backstop for the frame before a resize reaches the media query.
+        // nobody can see. The sampler effect above does not start there
+        // (MD_QUERY); this class keeps the layer itself unpainted.
         "hidden md:block",
         // Horizontal edge falloff + the per-theme opacity (app/globals.css).
         "ambient-glow",

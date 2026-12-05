@@ -118,7 +118,7 @@ test("the ambient glow bleeds past the stage on every side without scrolling the
   await expect(glow.locator("canvas")).toHaveCount(2);
 });
 
-test("the glow is not mounted at all below md, where there is no room beside the stage", async ({
+test("the glow is not painted at all below md, where the stage is full-bleed", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -126,11 +126,12 @@ test("the glow is not mounted at all below md, where there is no room beside the
   await page.goto("/videos/v1");
   await expect(page.getByRole("heading", { name: "Ambient Clip" })).toBeVisible();
 
-  // A phone has only the 16px page gutter and no room beside the player, so
-  // the layer would be all cost: a canvas, an interval and a blurred composite
-  // for something nobody can see. Hiding it with CSS still left the sampler
-  // drawing frames and re-rendering, so WatchView does not mount it below md.
+  // There is no gutter to glow into on a phone and no room beside the player,
+  // so the layer would be all cost: a canvas, an interval and a blurred
+  // composite for something nobody can see. It is `hidden md:block`, so the
+  // node stays (one class, no branch) but nothing paints.
   const glow = page.getByTestId("ambient-glow");
-  await expect(glow).toHaveCount(0);
+  await expect(glow).toBeHidden();
+  await expect(glow).toHaveCSS("display", "none");
   await assertNoHorizontalScroll(page);
 });

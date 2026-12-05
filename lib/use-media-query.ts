@@ -69,3 +69,10 @@ export function useMediaQuery(query: string): boolean {
  * from one number.
  */
 export const WATCH_TWO_COLUMN_QUERY = "(min-width: 1280px)";
+
+/**
+ * Tailwind's `md` breakpoint, for JS that must agree with an `md:` class — the
+ * ambient glow is `hidden md:block`, and its frame sampler runs only where this
+ * matches, so a phone never draws frames into a layer nobody can see.
+ */
+export const MD_QUERY = "(min-width: 768px)";
