@@ -163,7 +163,9 @@ export default async function Home({
           <h1 id="home-feed-heading" className="text-title2 text-fg">
             {HEADINGS[active]}
           </h1>
-          <p className="mt-2 text-subhead text-fg-muted">{DESCRIPTIONS[active]}</p>
+          {/* sm+ only: on a phone the sentence pushed the first video ~340px
+              down the screen, and the heading already says what the feed is. */}
+          <p className="mt-2 hidden text-subhead text-fg-muted sm:block">{DESCRIPTIONS[active]}</p>
         </div>
         <FeedSortTabs active={active} filters={filters} urlDefaults={landingDefaults} />
       </section>

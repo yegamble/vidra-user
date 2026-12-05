@@ -130,9 +130,11 @@ test.describe("Apple HIG polish at phone width", () => {
     await page.goto("/");
 
     await expect(page.getByRole("heading", { name: "Recent videos", level: 1 })).toBeVisible();
+    // Phone declutter: the supporting sentence is sm+ only, so the first video
+    // starts higher; the heading carries the hierarchy on its own.
     await expect(
       page.getByText("Fresh releases from creators across your community."),
-    ).toBeVisible();
+    ).toBeHidden();
 
     const headerTargets = page
       .getByRole("banner")
@@ -146,9 +148,13 @@ test.describe("Apple HIG polish at phone width", () => {
     const scopeTargets = page.getByRole("group", { name: "Feed scope" }).getByRole("button");
     await expectMinimumTargetSize(scopeTargets, 2);
 
-    const filterTargets = page.getByRole("group", { name: "Filter videos" }).locator("select");
+    const filterGroup = page.getByRole("group", { name: "Filter videos" });
+    const filterTargets = filterGroup.locator("select");
     await expect(page.getByLabel("Filter by category")).toBeEnabled();
     await expect(page.getByLabel("Filter by language")).toBeEnabled();
+    // The visible prefixes are sm+ only; the selects keep their names above.
+    await expect(filterGroup.getByText("Category", { exact: true })).toBeHidden();
+    await expect(filterGroup.getByText("Language", { exact: true })).toBeHidden();
     await expectMinimumTargetSize(filterTargets, 2);
 
     const primary = page.getByRole("navigation", { name: "Primary" });
@@ -182,6 +188,17 @@ test.describe("Apple HIG polish at phone width", () => {
 
 test.describe("Apple HIG polish at desktop width", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("keeps the home feed's supporting sentence and filter prefixes", async ({ page }) => {
+    await mockHome(page);
+    await page.goto("/");
+    await expect(
+      page.getByText("Fresh releases from creators across your community."),
+    ).toBeVisible();
+    const filterGroup = page.getByRole("group", { name: "Filter videos" });
+    await expect(filterGroup.getByText("Category", { exact: true })).toBeVisible();
+    await expect(filterGroup.getByText("Language", { exact: true })).toBeVisible();
+  });
 
   test("keeps primary destinations on one responsive page canvas", async ({ page }) => {
     await mockHome(page);
