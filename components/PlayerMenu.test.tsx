@@ -79,4 +79,24 @@ describe("PlayerMenu", () => {
     fs.remove();
   });
 
+  it("portals into the PREFIXED fullscreen element (older iPad Safari)", () => {
+    // That engine sets only webkitFullscreenElement; reading the unprefixed
+    // property alone portals to <body>, under the painted fullscreen layer.
+    const fs = document.createElement("div");
+    document.body.appendChild(fs);
+    Object.defineProperty(document, "webkitFullscreenElement", {
+      configurable: true,
+      get: () => fs,
+    });
+
+    try {
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Speed: 1×" }));
+      expect(fs.contains(screen.getByRole("menu", { name: "Playback speed" }))).toBe(true);
+    } finally {
+      Reflect.deleteProperty(document, "webkitFullscreenElement");
+      fs.remove();
+    }
+  });
+
 });
