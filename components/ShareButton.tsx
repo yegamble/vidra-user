@@ -58,10 +58,10 @@ export function ShareButton({
           setOpen(true);
         }}
         title={watch ? "Share" : undefined}
-        className={PILL + (watch ? " w-11 justify-center px-0 @min-[340px]/watch-actions:w-auto @min-[340px]/watch-actions:px-3" : " px-4")}
+        className={PILL + (watch ? " w-11 justify-center px-0 @min-[380px]/watch-actions:w-auto @min-[380px]/watch-actions:px-3" : " px-4")}
       >
         <ShareIcon size={16} strokeWidth={2} />
-        <span className={watch ? "sr-only @min-[340px]/watch-actions:not-sr-only" : undefined}>Share</span>
+        <span className={watch ? "sr-only @min-[380px]/watch-actions:not-sr-only" : undefined}>Share</span>
       </button>
       {open ? (
         <ShareDialog
