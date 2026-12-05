@@ -382,6 +382,52 @@ describe("LoginForm self-reactivation", () => {
     expect(routerPush).not.toHaveBeenCalled();
   });
 
+  it("sends an email-shaped identifier as `email` to reactivate", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf()).mockResolvedValueOnce({ status: "authed" });
+    reactivateMock.mockResolvedValue(undefined);
+    await signIn("ada@example.com");
+    fireEvent.click(await reactivateButton());
+    await waitFor(() =>
+      expect(reactivateMock).toHaveBeenCalledWith({ email: "ada@example.com", password: "supersecret" }),
+    );
+  });
+
+  it.each([
+    [401, "unauthorized"],
+    [403, "forbidden"],
+  ])("keeps focus on the form when a %i withdraws the pressed button", async (status, code) => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf());
+    reactivateMock.mockRejectedValue(new ApiError({ status, code, message: "refused" }));
+    await signIn("ada");
+    const button = await reactivateButton();
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Reactivate your account" })).toBeNull(),
+    );
+    // A failed attempt leaves the person on the Sign in button, as a failed
+    // login does — never on <body>, where a screen reader loses its place.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign in" }));
+  });
+
+  it("runs reactivation, not another login, when the form is submitted during the offer", async () => {
+    loginMock.mockRejectedValueOnce(deactivatedSelf()).mockResolvedValueOnce({ status: "authed" });
+    let resolve: () => void = () => {};
+    reactivateMock.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    const field = await signIn("ada");
+    await reactivateButton();
+    // Enter in a field submits the form; twice, to prove the shared guard.
+    const form = field.closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(reactivateMock).toHaveBeenCalledTimes(1));
+    expect(loginMock).toHaveBeenCalledTimes(1);
+    resolve();
+    await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(2));
+    expect(reactivateMock).toHaveBeenCalledTimes(1);
+  });
+
   it("drops back to the normal sign-in state when a field is edited", async () => {
     loginMock.mockRejectedValueOnce(deactivatedSelf());
     const field = await signIn("ada");

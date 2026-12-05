@@ -122,6 +122,11 @@ export function LoginForm({
   const [reactivating, setReactivating] = useState(false);
   // Synchronous double-submit guard: state updates land after the handler.
   const reactivatingRef = useRef(false);
+  // A 401/403 removes the Reactivate button the person just pressed, which
+  // would drop focus to <body>. Set then, consumed by the effect below once the
+  // button is gone and Sign in is enabled again.
+  const refocusSignInRef = useRef(false);
+  const signInRef = useRef<HTMLFormElement>(null);
   const [oauthLanding] = useState(oauthPending && !oauthError);
   const [landingDismissed, setLandingDismissed] = useState(false);
   const completingOAuth = oauthLanding && !landingDismissed && status === "restoring";
@@ -244,6 +249,7 @@ export function LoginForm({
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         // Neither is fixed by pressing the button again: withdraw it.
         setReactivatable(false);
+        refocusSignInRef.current = true;
       }
       setError(
         errorMessage(err, "Could not reactivate your account. Please try again.", {
@@ -262,6 +268,14 @@ export function LoginForm({
     setReactivating(false);
     await submit(true);
   }
+
+  // The withdrawn offer hands focus to Sign in: where a failed login leaves the
+  // person who pressed it, and the next useful control either way.
+  useEffect(() => {
+    if (reactivatable || reactivating || !refocusSignInRef.current) return;
+    refocusSignInRef.current = false;
+    signInRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+  }, [reactivatable, reactivating]);
 
   // Changing the credentials after the offer appeared withdraws it: the offer
   // was made for exactly the pair that proved the password.
@@ -412,11 +426,16 @@ export function LoginForm({
 
   return (
     <form
+      ref={signInRef}
       method="post"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        // While the offer shows, submitting (Enter in a field) means "yes":
+        // another login would only earn the same 403 and spend the rate
+        // limit it shares with reactivation. Same guard as the button.
+        if (reactivatable) void reactivate();
+        else void submit();
       }}
       className="flex flex-col gap-4"
     >
