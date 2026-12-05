@@ -26,7 +26,7 @@ vi.mock("@/components/auth/AuthProvider", () => ({
   useOptionalSession: () => ({ user: session.role ? { id: "u1", role: session.role } : null }),
 }));
 vi.mock("@/components/auth/AccountMenu", () => ({ AccountMenu: () => null }));
-vi.mock("@/components/NotificationsBell", () => ({ NotificationsBell: () => null }));
+vi.mock("@/components/NotificationsBell", () => ({ NotificationsBell: () => <span data-testid="bell" /> }));
 vi.mock("@/components/SearchAutocomplete", () => ({
   SearchAutocomplete: () => null,
   SearchAutocompleteFallback: () => null,
@@ -267,5 +267,27 @@ describe("Header i18n", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(screen.getByRole("menuitem", { name: "Nouvelle chaîne" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Upload video" })).toBeTruthy();
+  });
+});
+
+// Phone declutter: the phone header was taller (64px) with a bigger wordmark
+// than desktop, and its bell repeated the unread count the bottom bar's Inbox
+// tab already carries (same fetchUnreadNotificationCount, and Inbox opens
+// /notifications). Phones now get the desktop masthead and no header bell.
+describe("Header phone sizing", () => {
+  it("uses the desktop 56px row and text-xl wordmark at every width", () => {
+    render(<Header />);
+    const row = document.querySelector("header > div") as HTMLElement;
+    expect(row.className).toContain("h-14");
+    expect(row.className).not.toMatch(/(^|\s)h-16(\s|$)/);
+    const wordmark = screen.getByRole("link", { name: "Vidra" }).firstElementChild as HTMLElement;
+    expect(wordmark.className).toContain("text-xl");
+    expect(wordmark.className).not.toContain("text-2xl");
+  });
+
+  it("hides the bell below sm without adding a flex item on desktop", () => {
+    render(<Header />);
+    const wrapper = screen.getByTestId("bell").parentElement as HTMLElement;
+    expect(wrapper.className).toBe("hidden sm:contents");
   });
 });
