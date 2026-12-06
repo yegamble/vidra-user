@@ -39,6 +39,8 @@ import {
 import { remotePlaybackSources } from "@/lib/remote-playback";
 import { usePlaybackQoE } from "@/lib/use-playback-qoe";
 import { useIPFSPreference } from "@/lib/use-ipfs-preference";
+import { getInstanceIpfsPlaybackSnapshot, primeInstanceFeatures, useIpfsPlaybackSeed, type IpfsPlaybackSnapshot } from "@/lib/instance-features";
+import { parseIpfsVerified, readIpfsVerifiedChoice, storeIpfsVerifiedChoice } from "@/lib/ipfs-verified";
 import {
   AUTO_QUALITY,
   isAutoQuality,
@@ -141,7 +143,15 @@ function playableRoute(index: number, tuning: EngineTuning): number {
 }
 
 export interface PlaybackDelivery {
-  source: "ipfs" | "hls" | "original" | null;
+  /** "ipfs" is the proxied copy (ipfs_hls_url); "ipfs-verified" the hash-checked one. */
+  source: "ipfs" | "ipfs-verified" | "hls" | "original" | null;
+  /** The proxied copy is served from this page's origin (not another gateway). */
+  servedHere?: boolean;
+  /**
+   * Verified IPFS was chosen for this video: "fetching" until its first fragment
+   * is buffered, "failed" once playback fell back to the regular stream.
+   */
+  verified?: "fetching" | "playing" | "failed";
   available: boolean;
   select: (source: "server" | "ipfs") => void;
 }
@@ -158,6 +168,8 @@ export interface HlsPlayback {
   src: string | undefined;
   /** Selected source before redirects, including HLS managed through MSE. */
   sourceUrl?: string;
+  /** hls.js has buffered a fragment from the current route (the source in use). */
+  fragmentBuffered?: boolean;
   delivery?: PlaybackDelivery;
   /** Preserve media state before an explicit same-video source switch. */
   rememberState?: () => void;
@@ -350,6 +362,7 @@ export function usePlaybackEngine(
   const [activeHeight, setActiveHeight] = useState<number | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const [audio, setAudio] = useState<AudioChoices | null>(null);
+  const [bufferedKey, setBufferedKey] = useState<string | null>(null);
 
   // Engines that dropped out for THIS key. Keyed so navigating to another video
   // (or stream) starts from the full candidate list again.
@@ -596,6 +609,9 @@ export function usePlaybackEngine(
         // FINAL url — after a 307 to a CDN or a presigned object store — is
         // visible at all. The client reports that origin and the SERVER decides
         // what it means; this file never names a delivery source.
+        hls.on(HlsClass.Events.FRAG_BUFFERED, () => {
+          if (!disposed) setBufferedKey(key);
+        });
         hls.on(HlsClass.Events.FRAG_LOADED, (_event, data) => {
           telemetry.observeFetch(finalFetchUrl(data?.networkDetails) ?? data?.frag?.url);
         });
@@ -835,6 +851,7 @@ export function usePlaybackEngine(
     mode,
     src,
     sourceUrl: activeSourceUrl,
+    fragmentBuffered: mode === "hls-js" && bufferedKey === key,
     rememberState,
     failed,
     retry,
@@ -874,6 +891,26 @@ export function usePlaybackEngine(
   };
 }
 
+// The client's own /instance answer first: it is the fresher one, since the root
+// layout never re-renders on a client navigation and its seed keeps the tab's
+// first-load answer. The seed covers a full page load, where the client fetch
+// has not answered yet. Neither = unknown = off.
+function initialLeaning(preferIpfs: boolean, seed: IpfsPlaybackSnapshot | null): boolean {
+  if (!preferIpfs || typeof window === "undefined" || !probeSupport().mseSupported) return false;
+  const instance = getInstanceIpfsPlaybackSnapshot() ?? seed;
+  if (!instance?.referenceEnrolment) return false;
+  return readIpfsVerifiedChoice() ?? instance.verifiedDefault;
+}
+
+function isSameOrigin(url: string): boolean {
+  if (url.startsWith("/") && !url.startsWith("//")) return true;
+  try {
+    return typeof window !== "undefined" && new URL(url).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * useHlsPlayback plays a local VOD video: the HLS ladder the SESSION advertises,
  * the progressive /original file otherwise and as the last resort when the ladder
@@ -905,6 +942,25 @@ export function useHlsPlayback(
   const master = sessionState.session?.authoritative_hls_url || playbackMasterUrl(sessionState, video.hls_url);
   const preference = useIPFSPreference(video.id, preferIpfs, Boolean(video.ipfs?.hls_cid), sessionState);
   const mirror = hlsMasterOverride || preference.url;
+  // VERIFIED IPFS (opt-in, hls.js only): the session's own generation read by
+  // content address from this site's /ipfs/ route through the hash-checking
+  // loader, with authoritative HLS behind it. Watch page only, and never where
+  // the proxied copy or an override already decides the source.
+  const verifiedCopy = preferIpfs && !hlsMasterOverride && !preference.available
+    ? parseIpfsVerified(sessionState.session) : null;
+  // Whether this video starts on verified IPFS, FROZEN at its first client render:
+  // the viewer's stored choice, then the admin default, then off — and only where
+  // it could play at all (MSE, and an instance enrolling videos on its node). An
+  // instance answer still unknown then counts as "off", so nothing that already
+  // started is swapped when it lands. Only the viewer's own switch changes it.
+  // Per video: the watch page is keyed by video id, so a new video remounts this.
+  const seed = useIpfsPlaybackSeed();
+  const [choice, setChoice] = useState(() => ({ id: video.id, leaning: initialLeaning(preferIpfs, seed), manual: null as boolean | null }));
+  if (choice.id !== video.id) setChoice({ id: video.id, leaning: initialLeaning(preferIpfs, seed), manual: null });
+  useEffect(() => primeInstanceFeatures(), []);
+  const { leaning, manual } = choice.id === video.id ? choice : { leaning: false, manual: null };
+  const decision = manual ?? leaning;
+  const sessionSettled = sessionState.status !== "pending";
   // A session-scoped token, and ONLY where the server issued one. A public video
   // gets none, which is what keeps its bytes CDN-eligible; the session's token
   // supersedes the unlock token because the session id is signed into it, which
@@ -917,13 +973,16 @@ export function useHlsPlayback(
   // before hls.js is so much as imported.
   const needsToken = videoNeedsPlaybackToken(video, playbackToken);
   const hasHls = Boolean(master);
+  const verifiedPath = decision && verifiedCopy && hasHls && typeof window !== "undefined"
+    ? verifiedCopy.gatewayPath : null;
+  const routeMirror = mirror || verifiedPath;
   // The `?pt=` token (a query param) is placed before the `#t=` media fragment.
   const fragment = startAt !== null ? `#t=${startAt}` : "";
   const playback = usePlaybackEngine(
     videoRef,
     video.id,
     {
-      hlsJs: hasHls ? mirror || videoHlsMasterUrl(video.id, null, master) : undefined,
+      hlsJs: hasHls ? routeMirror || videoHlsMasterUrl(video.id, null, master) : undefined,
       nativeHls: hasHls
         ? (mirror || videoHlsMasterUrl(video.id, token, master)) + fragment
         : undefined,
@@ -935,9 +994,10 @@ export function useHlsPlayback(
       // No token on the IPFS gateway mirror: a public gateway needs none, and a
       // non-simple Authorization header would trip its CORS preflight. Password
       // videos are never IPFS-mirrored anyway.
-      authToken: mirror ? null : token,
-      bandwidth: mirror ? "seeded" : "measured",
-      hlsFallbacks: mirror && hasHls ? [{
+      authToken: routeMirror ? null : token,
+      bandwidth: routeMirror ? "seeded" : "measured",
+      verified: verifiedPath ? { origin: window.location.origin } : undefined,
+      hlsFallbacks: routeMirror && hasHls ? [{
         hlsJs: videoHlsMasterUrl(video.id, null, master),
         nativeHls: videoHlsMasterUrl(video.id, token, master) + fragment,
         authToken: token,
@@ -958,21 +1018,39 @@ export function useHlsPlayback(
       // URL — the session still decides what plays, it just no longer decides
       // WHEN. When it names the same master, which is the normal case, nothing
       // moves.
-      suspended: suspended || (needsToken && sessionState.status === "pending") || (!hlsMasterOverride && preference.waiting),
+      suspended: suspended || (needsToken && sessionState.status === "pending") || (!hlsMasterOverride && preference.waiting)
+        // A leaning viewer waits for the session (bounded) rather than start and swap.
+        || (manual === null && leaning && !sessionSettled),
       session: sessionState.session,
     },
   );
   const { select: choose, available } = preference;
-  const { retry, rememberState, sourceUrl, mode } = playback;
+  const { retry, rememberState, sourceUrl, mode, fragmentBuffered } = playback;
+  // Offered only while hls.js is the engine: native HLS never sees the option.
+  const verifiedOffered = Boolean(verifiedCopy) && hasHls && mode === "hls-js";
   const select = useCallback((source: "server" | "ipfs") => {
-    if (source === "ipfs" && !available) return;
+    if (source === "ipfs" && !available && !verifiedOffered) return;
     if (source === "ipfs") retry(); else rememberState?.();
-    choose(source);
-  }, [available, retry, rememberState, choose]);
-  const delivery = useMemo<PlaybackDelivery>(() => ({
-    source: mode === "progressive" ? "original" : sourceUrl ? sourceUrl.split("#")[0] === mirror ? "ipfs" : "hls" : null,
-    available: Boolean(available), select,
-  }), [mode, sourceUrl, mirror, available, select]);
+    if (verifiedOffered) {
+      storeIpfsVerifiedChoice(source === "ipfs");
+      setChoice((c) => ({ ...c, id: video.id, manual: source === "ipfs" }));
+    } else {
+      choose(source);
+    }
+  }, [available, verifiedOffered, video.id, retry, rememberState, choose]);
+  const delivery = useMemo<PlaybackDelivery>(() => {
+    const url = sourceUrl?.split("#")[0];
+    const source = mode === "progressive" ? "original" : url
+      ? url === mirror ? "ipfs" : url === verifiedPath ? "ipfs-verified" : "hls" : null;
+    return {
+      source,
+      servedHere: Boolean(mirror) && isSameOrigin(mirror as string),
+      verified: !verifiedPath || !verifiedOffered ? undefined
+        : source === "ipfs-verified" ? fragmentBuffered ? "playing" : "fetching"
+        : source === "hls" ? "failed" : undefined,
+      available: Boolean(available) || verifiedOffered, select,
+    };
+  }, [mode, sourceUrl, mirror, verifiedPath, available, verifiedOffered, fragmentBuffered, select]);
   return { ...playback, delivery };
 }
 

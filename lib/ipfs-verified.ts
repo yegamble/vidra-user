@@ -57,3 +57,24 @@ export function parseIpfsVerified(session: unknown): IpfsVerified | null {
   if (gatewayPath !== `/ipfs/${rootCid}/${path}`) return null;
   return { rootCid, path, gatewayPath };
 }
+
+// The viewer's own choice, remembered in this browser only: "1" on, "0" off,
+// anything else (or no storage at all) means they have not chosen.
+const CHOICE_KEY = "vidra.ipfs-verified";
+
+export function readIpfsVerifiedChoice(): boolean | null {
+  try {
+    const raw = window.localStorage.getItem(CHOICE_KEY);
+    return raw === "1" ? true : raw === "0" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeIpfsVerifiedChoice(on: boolean): void {
+  try {
+    window.localStorage.setItem(CHOICE_KEY, on ? "1" : "0");
+  } catch {
+    // Private mode: the choice still applies to this video.
+  }
+}

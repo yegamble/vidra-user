@@ -79,6 +79,8 @@ test("prefers the session-authorized IPFS source with peer-free status", async (
   await expect(page.getByRole("heading", { name: "Mirrored Clip" })).toBeVisible();
   await expect(page.getByText("Playing from IPFS")).toBeVisible();
   await expect(page.getByRole("button", { name: "Use server" })).toBeVisible();
+  // The gateway is another origin, so nothing claims this site serves the copy.
+  await expect(page.getByText(/served through this site/)).toHaveCount(0);
   // No fabricated peer count anywhere on the surface.
   await expect(page.getByText(/peer/i)).toHaveCount(0);
 });

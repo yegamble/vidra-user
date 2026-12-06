@@ -12,6 +12,8 @@ export const panels = {
   "panels.ipfs.server": "Lecture depuis le serveur (HLS)",
   "panels.ipfs.fetching": "IPFS · récupération…",
   "panels.ipfs.ipfs": "Lecture depuis IPFS",
+  "panels.ipfs.proxiedDetail": "Lecture de la copie IPFS de cette instance, servie par ce site. Si elle est indisponible, la lecture bascule sur le flux habituel.",
+  "panels.ipfs.verifiedDetail": "Lecture via IPFS depuis le propre nœud de ce site. Votre navigateur vérifie chaque fragment par rapport à l’identifiant de contenu de la vidéo.",
   "panels.ipfs.error": "IPFS · indisponible — lecture depuis le serveur",
   "panels.ipfs.original": "Lecture depuis le serveur (original)",
   "panels.ipfs.starting": "Aucune source active",

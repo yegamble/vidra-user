@@ -24,6 +24,7 @@ import { ToastProvider } from "@/components/ui";
 import { AGE_GATE_COOKIE, ageGateMinimum, ageGatePending } from "@/lib/age-gate";
 import { getI18n } from "@/lib/i18n/locale.server";
 import { getInstanceConfig } from "@/lib/instance-config.server";
+import { IpfsPlaybackSeed } from "@/lib/instance-features";
 import { buildRootMetadata } from "@/lib/layout-metadata";
 import { hideSoftwareName } from "@/lib/software-brand";
 import { buildThemeBootstrapScript } from "@/lib/theme-bootstrap";
@@ -125,7 +126,7 @@ export default async function RootLayout({
         <StaffDocumentBoundary isolateScripts={!ageGate && Boolean(instanceCustomScriptHash(instance))}>
           {/* Three providers, one indent: all are context with no markup. */}
           <I18nProvider locale={locale} messages={messages}><SoftwareBrandProvider hidden={hideSoftwareName(instance)}><InstanceAdsProvider ads={ageGate ? null : instance ? instance.ads ?? null : undefined}>
-            <AuthProvider>
+            <IpfsPlaybackSeed value={instance?.ipfs_playback}><AuthProvider>
               <SecureMessagingBootstrap />
               <PlayerSettingsBootstrap />
               <ContentPreferencesBootstrap />
@@ -159,7 +160,7 @@ export default async function RootLayout({
                 </div>
                 <BottomTabBar />
               </ToastProvider>
-            </AuthProvider>
+            </AuthProvider></IpfsPlaybackSeed>
           </InstanceAdsProvider></SoftwareBrandProvider></I18nProvider>
         </StaffDocumentBoundary>
       </body>

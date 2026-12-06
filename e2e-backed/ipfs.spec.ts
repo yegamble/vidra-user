@@ -138,6 +138,8 @@ test(
     await expect(stage.getByText("Playing from IPFS")).toBeVisible();
     await expect(stage.getByRole("button", { name: "Use server" })).toBeVisible();
     await expect(stage.getByText(/peer/i)).toHaveCount(0);
+    // The real gateway is another origin: the bare label, no "served through this site".
+    await expect(stage.getByText(/served through this site/)).toHaveCount(0);
 
     // ...and the player is streaming through MSE, i.e. hls.js is driving playback
     // from the override master rather than the element having been pointed at the
