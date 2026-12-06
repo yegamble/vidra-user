@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   // Playwright webServer keeps using it outside Docker.
   output: "standalone",
   poweredByHeader: false,
+  // The verified-IPFS stack runs only in the browser (lib/ipfs-verified-loader,
+  // imported from an effect). Bundled for the server render, its node variants
+  // reach libp2p's WebRTC transport and the node-datachannel native addon,
+  // which Turbopack cannot place. Left external, the server never loads it.
+  serverExternalPackages: ["@helia/verified-fetch", "@helia/http", "helia", "@multiformats/dns"],
   async redirects() {
     return [
       // Creator stats moved into the Studio Analytics tab; keep old links working.
