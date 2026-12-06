@@ -274,6 +274,8 @@ const PROCESS_ROLE_LABEL: Record<string, string> = {
   all: "API + worker",
   api: "API",
   worker: "Worker",
+  // The verified-IPFS enrolment loop (`vidra ipfs-reference-enroll`), a singleton.
+  "ipfs-reference-enroll": "IPFS reference enroller",
 };
 
 /** How long ago, in the coarse words an operator reads at a glance. */
