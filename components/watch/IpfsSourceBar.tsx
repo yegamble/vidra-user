@@ -5,12 +5,13 @@ import { RotateCwIcon } from "@/components/icons";
 import type { PlainMessageKey } from "@/lib/i18n";
 
 // The engine's selected source, including fallback. No invented peer counts.
-export type IpfsSource = "server" | "fetching" | "ipfs" | "error" | "original" | "starting";
+export type IpfsSource = "server" | "fetching" | "ipfs" | "ipfs-verified" | "error" | "original" | "starting";
 
 const LABEL: Record<IpfsSource, PlainMessageKey> = {
   server: "panels.ipfs.server",
   fetching: "panels.ipfs.fetching",
   ipfs: "panels.ipfs.ipfs",
+  "ipfs-verified": "panels.ipfs.verified",
   error: "panels.ipfs.error",
   original: "panels.ipfs.original",
   starting: "panels.ipfs.starting",
@@ -23,15 +24,16 @@ const DOT: Record<IpfsSource, string> = {
   server: "bg-fg-subtle",
   fetching: "bg-warning",
   ipfs: "bg-success",
+  "ipfs-verified": "bg-success",
   error: "bg-danger",
   original: "bg-fg-subtle",
   starting: "bg-warning",
 };
 
-// The toggle flips between the two sources. When already on (or fetching) IPFS,
+// The toggle flips between IPFS (proxied or verified) and the server. When already on (or fetching) IPFS,
 // it offers to drop back to the server; otherwise it offers IPFS.
 function toggleLabel(state: IpfsSource): PlainMessageKey {
-  return state === "ipfs" || state === "fetching" ? "panels.ipfs.useServer" : "panels.ipfs.useIpfs";
+  return state === "ipfs" || state === "ipfs-verified" || state === "fetching" ? "panels.ipfs.useServer" : "panels.ipfs.useIpfs";
 }
 
 /**
@@ -51,7 +53,7 @@ export function IpfsSourceBar({
   onRefetch: () => void;
 }) {
   const t = useT();
-  const showRefetch = state === "ipfs" || state === "error";
+  const showRefetch = state === "ipfs" || state === "ipfs-verified" || state === "error";
   return (
     <div className="flex items-center gap-2 border-b border-border-subtle py-2.5">
       <span aria-hidden="true" className={`h-[7px] w-[7px] shrink-0 rounded-full ${DOT[state]}`} />

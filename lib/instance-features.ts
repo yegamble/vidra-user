@@ -10,6 +10,9 @@ type InstanceBroadcastSnapshot = { broadcast: InstanceResponse["broadcast"] };
 const EVENT = "vidra:instance-features";
 let current: InstanceFeatures | null = null;
 let currentBroadcast: InstanceBroadcastSnapshot | null = null;
+// The admin's verified-IPFS default; null until the instance fetch lands. A core
+// without the ipfs_playback block answers false: no default, nothing offered.
+let currentIpfsVerifiedDefault: boolean | null = null;
 let primed = false;
 let generation = 0;
 
@@ -36,6 +39,7 @@ export function primeInstanceFeatures(): void {
       if (requestGeneration !== generation) return;
       current = instance.features;
       currentBroadcast = { broadcast: instance.broadcast };
+      currentIpfsVerifiedDefault = instance.ipfs_playback?.verified_default === true;
       window.dispatchEvent(new Event(EVENT));
     })
     .catch(() => {
@@ -56,6 +60,12 @@ export function useInstanceBroadcast(): InstanceBroadcastSnapshot | null {
   return useSyncExternalStore(subscribe, () => currentBroadcast, () => null);
 }
 
+/** Whether the admin made verified IPFS playback the default; null until known. */
+export function useInstanceIpfsVerifiedDefault(): boolean | null {
+  useEffect(() => primeInstanceFeatures(), []);
+  return useSyncExternalStore(subscribe, () => currentIpfsVerifiedDefault, () => null);
+}
+
 /**
  * Drop the old capability snapshot after a successful admin configuration
  * write, fail closed immediately, then fetch the new effective public gates.
@@ -64,6 +74,7 @@ export function refreshInstanceFeatures(): void {
   generation += 1;
   invalidateInstanceCache();
   current = null;
+  currentIpfsVerifiedDefault = null;
   primed = false;
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(EVENT));
@@ -76,6 +87,13 @@ export function setInstanceFeaturesForTests(features: InstanceFeatures | null): 
   current = features;
   currentBroadcast = null;
   primed = features !== null;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
+}
+
+/** Test-only: install the verified-IPFS default (null = not yet known), no fetch. */
+export function setInstanceIpfsVerifiedDefaultForTests(value: boolean | null): void {
+  currentIpfsVerifiedDefault = value;
+  primed = true;
   if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
 }
 

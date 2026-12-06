@@ -173,6 +173,11 @@ export function beaconSourceUrl(raw: string | null | undefined): string | undefi
   let out: string;
   if (/^https?:\/\//i.test(value)) {
     out = cut(value);
+    // This page's own /ipfs/ route (verified IPFS playback, which hls.js knows
+    // only in absolute form) is reported as its path: core files a relative
+    // /ipfs/ path under ipfs-verified whatever public base it was configured with.
+    const own = typeof window === "undefined" ? null : window.location.origin;
+    if (own && out.startsWith(`${own}/ipfs/`)) out = out.slice(own.length);
   } else if (value.startsWith("/") && !value.startsWith("//")) {
     out = cut(value);
   } else {
@@ -197,7 +202,9 @@ const SAME_ORIGIN = "same-origin" as const;
 
 function beaconSourceOrigin(reduced: string | undefined): string | undefined {
   if (!reduced) return undefined;
-  if (reduced.startsWith("/")) return SAME_ORIGIN;
+  // The page's own /ipfs/ route is a delivery source of its own (ipfs-verified),
+  // though it shares the page's origin with the api.
+  if (reduced.startsWith("/")) return reduced.startsWith("/ipfs/") ? `${SAME_ORIGIN}/ipfs` : SAME_ORIGIN;
   const match = /^(https?:\/\/[^/]+)/i.exec(reduced);
   return match ? match[1].toLowerCase() : undefined;
 }

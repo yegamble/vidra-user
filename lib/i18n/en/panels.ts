@@ -10,7 +10,8 @@ export const panels = {
   // IPFS source bar (IpfsSourceBar).
   "panels.ipfs.server": "Playing from server (HLS)",
   "panels.ipfs.fetching": "IPFS · fetching…",
-  "panels.ipfs.ipfs": "Playing from IPFS",
+  "panels.ipfs.ipfs": "Playing this instance's IPFS copy, served through this site. If it's unavailable, playback switches to the regular stream.",
+  "panels.ipfs.verified": "Playing over IPFS from this site's own node. Your browser checks every piece against the video's content ID.",
   "panels.ipfs.error": "IPFS · unavailable — playing from server",
   "panels.ipfs.original": "Playing from server (original)",
   "panels.ipfs.starting": "No active source",

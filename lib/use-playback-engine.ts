@@ -39,6 +39,8 @@ import {
 import { remotePlaybackSources } from "@/lib/remote-playback";
 import { usePlaybackQoE } from "@/lib/use-playback-qoe";
 import { useIPFSPreference } from "@/lib/use-ipfs-preference";
+import { useInstanceIpfsVerifiedDefault } from "@/lib/instance-features";
+import { parseIpfsVerified, readIpfsVerifiedChoice, storeIpfsVerifiedChoice } from "@/lib/ipfs-verified";
 import {
   AUTO_QUALITY,
   isAutoQuality,
@@ -141,7 +143,8 @@ function playableRoute(index: number, tuning: EngineTuning): number {
 }
 
 export interface PlaybackDelivery {
-  source: "ipfs" | "hls" | "original" | null;
+  /** "ipfs" is the proxied copy (ipfs_hls_url); "ipfs-verified" the hash-checked one. */
+  source: "ipfs" | "ipfs-verified" | "hls" | "original" | null;
   available: boolean;
   select: (source: "server" | "ipfs") => void;
 }
@@ -905,6 +908,23 @@ export function useHlsPlayback(
   const master = sessionState.session?.authoritative_hls_url || playbackMasterUrl(sessionState, video.hls_url);
   const preference = useIPFSPreference(video.id, preferIpfs, Boolean(video.ipfs?.hls_cid), sessionState);
   const mirror = hlsMasterOverride || preference.url;
+  // VERIFIED IPFS (opt-in, hls.js only): the session's own generation read by
+  // content address from this site's /ipfs/ route through the hash-checking
+  // loader, with authoritative HLS behind it. Watch page only, and never where
+  // the proxied copy or an override already decides the source.
+  const verifiedCopy = preferIpfs && !hlsMasterOverride && !preference.available
+    ? parseIpfsVerified(sessionState.session) : null;
+  const instanceDefault = useInstanceIpfsVerifiedDefault();
+  // The viewer's stored choice, then the admin default, then off.
+  const leaning = preferIpfs && (readIpfsVerifiedChoice() ?? instanceDefault ?? false);
+  // Decided once per video when the session answers, so a late instance default
+  // never swaps the source under a playing video; the viewer's switch re-decides.
+  const [decided, setDecided] = useState<{ id: string; on: boolean } | null>(null);
+  const decision = decided?.id === video.id ? decided.on : undefined;
+  const sessionSettled = sessionState.status !== "pending";
+  // Adjusted during render (React's pattern for state derived from a change), so
+  // the engine never runs a render on the undecided source.
+  if (decision === undefined && sessionSettled) setDecided({ id: video.id, on: leaning });
   // A session-scoped token, and ONLY where the server issued one. A public video
   // gets none, which is what keeps its bytes CDN-eligible; the session's token
   // supersedes the unlock token because the session id is signed into it, which
@@ -917,13 +937,16 @@ export function useHlsPlayback(
   // before hls.js is so much as imported.
   const needsToken = videoNeedsPlaybackToken(video, playbackToken);
   const hasHls = Boolean(master);
+  const verifiedPath = decision && verifiedCopy && hasHls && typeof window !== "undefined"
+    ? verifiedCopy.gatewayPath : null;
+  const routeMirror = mirror || verifiedPath;
   // The `?pt=` token (a query param) is placed before the `#t=` media fragment.
   const fragment = startAt !== null ? `#t=${startAt}` : "";
   const playback = usePlaybackEngine(
     videoRef,
     video.id,
     {
-      hlsJs: hasHls ? mirror || videoHlsMasterUrl(video.id, null, master) : undefined,
+      hlsJs: hasHls ? routeMirror || videoHlsMasterUrl(video.id, null, master) : undefined,
       nativeHls: hasHls
         ? (mirror || videoHlsMasterUrl(video.id, token, master)) + fragment
         : undefined,
@@ -935,9 +958,10 @@ export function useHlsPlayback(
       // No token on the IPFS gateway mirror: a public gateway needs none, and a
       // non-simple Authorization header would trip its CORS preflight. Password
       // videos are never IPFS-mirrored anyway.
-      authToken: mirror ? null : token,
-      bandwidth: mirror ? "seeded" : "measured",
-      hlsFallbacks: mirror && hasHls ? [{
+      authToken: routeMirror ? null : token,
+      bandwidth: routeMirror ? "seeded" : "measured",
+      verified: verifiedPath ? { origin: window.location.origin } : undefined,
+      hlsFallbacks: routeMirror && hasHls ? [{
         hlsJs: videoHlsMasterUrl(video.id, null, master),
         nativeHls: videoHlsMasterUrl(video.id, token, master) + fragment,
         authToken: token,
@@ -958,21 +982,34 @@ export function useHlsPlayback(
       // URL — the session still decides what plays, it just no longer decides
       // WHEN. When it names the same master, which is the normal case, nothing
       // moves.
-      suspended: suspended || (needsToken && sessionState.status === "pending") || (!hlsMasterOverride && preference.waiting),
+      suspended: suspended || (needsToken && sessionState.status === "pending") || (!hlsMasterOverride && preference.waiting)
+        // An opted-in viewer waits for the session (bounded) rather than start and swap.
+        || (decision === undefined && leaning),
       session: sessionState.session,
     },
   );
   const { select: choose, available } = preference;
   const { retry, rememberState, sourceUrl, mode } = playback;
+  // Offered only while hls.js is the engine: native HLS never sees the option.
+  const verifiedOffered = Boolean(verifiedCopy) && hasHls && mode === "hls-js";
   const select = useCallback((source: "server" | "ipfs") => {
-    if (source === "ipfs" && !available) return;
+    if (source === "ipfs" && !available && !verifiedOffered) return;
     if (source === "ipfs") retry(); else rememberState?.();
-    choose(source);
-  }, [available, retry, rememberState, choose]);
-  const delivery = useMemo<PlaybackDelivery>(() => ({
-    source: mode === "progressive" ? "original" : sourceUrl ? sourceUrl.split("#")[0] === mirror ? "ipfs" : "hls" : null,
-    available: Boolean(available), select,
-  }), [mode, sourceUrl, mirror, available, select]);
+    if (verifiedOffered) {
+      storeIpfsVerifiedChoice(source === "ipfs");
+      setDecided({ id: video.id, on: source === "ipfs" });
+    } else {
+      choose(source);
+    }
+  }, [available, verifiedOffered, video.id, retry, rememberState, choose]);
+  const delivery = useMemo<PlaybackDelivery>(() => {
+    const url = sourceUrl?.split("#")[0];
+    return {
+      source: mode === "progressive" ? "original" : url
+        ? url === mirror ? "ipfs" : url === verifiedPath ? "ipfs-verified" : "hls" : null,
+      available: Boolean(available) || verifiedOffered, select,
+    };
+  }, [mode, sourceUrl, mirror, verifiedPath, available, verifiedOffered, select]);
   return { ...playback, delivery };
 }
 

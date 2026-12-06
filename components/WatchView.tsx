@@ -557,11 +557,11 @@ export function WatchView({
                 above them spans the whole content area, so they take the page's
                 content measure themselves and stay lined up with the title. */}
             <div className={cn("flex flex-col", theater ? WATCH_THEATER_INSET : null)}>
-            {/* IPFS source bar — only when the video is gateway-mirrored. */}
+            {/* IPFS source bar — only when the session offers an IPFS copy. */}
             {delivery?.available ? (
               <IpfsSourceBar
                 state={delivery.source === "hls" ? "server" : delivery.source ?? "starting"}
-                onToggle={() => delivery.select(delivery.source === "ipfs" ? "server" : "ipfs")}
+                onToggle={() => delivery.select(delivery.source === "ipfs" || delivery.source === "ipfs-verified" ? "server" : "ipfs")}
                 onRefetch={() => delivery.select("ipfs")}
               />
             ) : null}
