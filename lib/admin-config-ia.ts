@@ -452,6 +452,15 @@ export const PAGE_SECTIONS: Record<ConfigPageId, SectionDef[]> = {
   // suggesting boot-only node URLs, credentials, or swarm keys are hot-editable.
   ipfs: [],
   advanced: [
+    // Mirrors core's ipfs_reference section. The same four keys have a unit-
+    // aware form on Admin → IPFS (IPFSReferenceSettingsForm); here they stay
+    // visible in their contract units, per the never-hidden invariant.
+    {
+      id: "ipfs-reference",
+      title: "Verified IPFS playback",
+      description:
+        "Raw values: days, bytes per day and bytes per second. Admin → IPFS edits the same settings in days, GiB/day and Mbit/s.",
+    },
     // Config-parity W6: the custom CSS/JS document editors (architecture
     // note 6's security posture — CSS first, JS danger-styled behind a typed
     // confirmation). Client-only panel sections over the W1 document store, not
@@ -1949,6 +1958,37 @@ export const META: Record<string, SettingMeta> = {
     control: "toggle",
     page: "advanced",
     section: "delivery",
+  },
+  // ADVANCED / Verified IPFS playback (core section ipfs_reference). Raw
+  // contract units here; Admin → IPFS edits the same keys in days, GiB/day
+  // and Mbit/s (IPFSReferenceSettingsForm).
+  ipfs_reference_holdback_days: {
+    label: "Hold-back (days)",
+    help: "Days a video must be public with no open report before it is added to this site's IPFS node; 0 to 365. Only affects videos not yet added. Also editable on Admin → IPFS.",
+    control: "number",
+    page: "advanced",
+    section: "ipfs-reference",
+  },
+  ipfs_reference_daily_budget_bytes: {
+    label: "Daily cap (bytes per day)",
+    help: "Bytes the node may read from storage per UTC day to add videos; at least 1073741824 (1 GiB). Viewer playback is not counted. Admin → IPFS edits this in GiB/day.",
+    control: "bytes",
+    page: "advanced",
+    section: "ipfs-reference",
+  },
+  ipfs_reference_gateway_bytes_per_second: {
+    label: "Viewer throughput ceiling (bytes per second)",
+    help: "Total rate for all viewers playing through this site's IPFS gateway, in bytes per second; at least 125000 (1 Mbit/s). Admin → IPFS edits this in Mbit/s.",
+    control: "number",
+    page: "advanced",
+    section: "ipfs-reference",
+  },
+  player_ipfs_verified_default: {
+    label: "Verified IPFS playback by default",
+    help: "Players start in verified mode for videos the node holds, instead of waiting for the viewer to opt in. Takes effect only while the server runs with verified IPFS playback enabled.",
+    control: "toggle",
+    page: "advanced",
+    section: "ipfs-reference",
   },
   // ADVANCED / User data portability (config-parity W8). Server section
   // "user_data" (normalized to "user-data").
