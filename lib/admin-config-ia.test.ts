@@ -188,6 +188,10 @@ const SERVER_REGISTRY: Array<[string, ConfigPageId, string]> = [
   ["delivery_cdn_enabled", "advanced", "delivery"],
   ["delivery_ipfs_enabled", "advanced", "delivery"],
   ["qoe_collection_enabled", "advanced", "delivery"],
+  ["ipfs_reference_holdback_days", "advanced", "ipfs_reference"],
+  ["ipfs_reference_daily_budget_bytes", "advanced", "ipfs_reference"],
+  ["ipfs_reference_gateway_bytes_per_second", "advanced", "ipfs_reference"],
+  ["player_ipfs_verified_default", "advanced", "ipfs_reference"],
   // White-label: the FIRST registry key the server homes in general/branding,
   // the section whose content had until now been the assets panel alone.
   ["branding_hide_software_name", "general", "branding"],
@@ -1186,5 +1190,25 @@ describe("age gate placement", () => {
     expect(META.registration_minimum_age.parent).toBeUndefined();
     expect(META.age_gate_enabled.control).toBe("toggle");
     expect(META.age_gate_enabled.help).toMatch(/not age verification/);
+  });
+});
+
+describe("verified IPFS playback section (Advanced)", () => {
+  it("titles core's ipfs_reference keys and points to the unit-aware form on Admin → IPFS", () => {
+    const keys = ["ipfs_reference_holdback_days", "ipfs_reference_daily_budget_bytes",
+      "ipfs_reference_gateway_bytes_per_second", "player_ipfs_verified_default"];
+    const rows = keys.map((key) => setting(key, { type: "int", page: "advanced", section: "ipfs_reference" }));
+    const section = buildPageModel("advanced", rows).find((s) => s.section.id === "ipfs-reference");
+    expect(section?.section.title).toBe("Verified IPFS playback");
+    expect(section?.section.description).toContain("Admin → IPFS");
+    expect(section?.keys).toEqual(keys);
+  });
+
+  it("labels each key with its contract unit", () => {
+    expect(META.ipfs_reference_daily_budget_bytes.label).toMatch(/bytes per day/);
+    expect(META.ipfs_reference_daily_budget_bytes.control).toBe("bytes");
+    expect(META.ipfs_reference_gateway_bytes_per_second.label).toMatch(/bytes per second/);
+    expect(META.ipfs_reference_holdback_days.label).toMatch(/days/);
+    expect(META.player_ipfs_verified_default.control).toBe("toggle");
   });
 });

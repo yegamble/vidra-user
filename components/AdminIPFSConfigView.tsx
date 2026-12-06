@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { RoleGate } from "@/components/RoleGate";
 import { IPFSPolicyForm } from "@/components/admin/IPFSPolicyForm";
+import { IPFSReferenceSettingsForm } from "@/components/admin/IPFSReferenceSettingsForm";
 import { IPFSRepinCard } from "@/components/admin/IPFSRepinCard";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -30,6 +31,7 @@ export function AdminIPFSConfigView() {
       <div className="flex flex-col gap-8">
         <IPFSPolicyForm onSaved={() => setStatusVersion((n) => n + 1)} />
         <IPFSConfigPanel key={statusVersion} />
+        <IPFSReferenceSettingsForm />
       </div>
     </RoleGate>
   );
