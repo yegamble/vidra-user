@@ -98,7 +98,80 @@ it("shows a status this console does not know, and survives a missing one", asyn
   cleanup();
   vi.mocked(api.getSystemStatus).mockResolvedValue(withLedger({ detail } as unknown as SystemStatusComponent));
   render(<IPFSReferenceLedgerStatus />);
-  expect(await screen.findByText("unknown")).toBeTruthy();
+  // A missing status is not a server word: it reads as the translated "Unknown".
+  expect((await screen.findByText("Unknown", { selector: "h2 ~ *" }))).toBeTruthy();
+  expect(screen.queryByText("unknown")).toBeNull();
+});
+
+it("translates a missing status in the badge under the fr locale", async () => {
+  vi.mocked(api.getSystemStatus).mockResolvedValue(withLedger({ detail } as unknown as SystemStatusComponent));
+  render(<I18nProvider locale="fr" messages={fr}><IPFSReferenceLedgerStatus /></I18nProvider>);
+  expect(await screen.findByText("Inconnu", { selector: "h2 ~ *" })).toBeTruthy();
+});
+
+it.each([
+  ["enroller_stale", /section « Processes » dans Administration → System/],
+  ["enroller_unverified", /section « Processes » dans Administration → System/],
+  [undefined, /Administration → System pour/],
+  ["new_reason", /Administration → System pour/],
+])("names the System page as it appears (unlocalised) in fr for reason %s", async (reason, sentence) => {
+  vi.mocked(api.getSystemStatus).mockResolvedValue(withLedger({ status: "degraded", detail: { ...detail, ...(reason ? { reason } : {}) } }));
+  render(<I18nProvider locale="fr" messages={fr}><IPFSReferenceLedgerStatus /></I18nProvider>);
+  expect(await screen.findByText(sentence)).toBeTruthy();
+  expect(screen.queryByText(/Système|Processus/)).toBeNull();
+});
+
+it("names the System page as it appears in fr when the ledger is unreadable", async () => {
+  vi.mocked(api.getSystemStatus).mockResolvedValue(withLedger({ status: "down" }));
+  render(<I18nProvider locale="fr" messages={fr}><IPFSReferenceLedgerStatus /></I18nProvider>);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Administration → System\.$/);
+});
+
+it("says when it last checked, and a failed refresh keeps that time", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const first = new Date("2026-12-06T09:15:30Z");
+    vi.setSystemTime(first);
+    render(<IPFSReferenceLedgerStatus />);
+    const at = (d: Date) => `Checked at ${new Intl.DateTimeFormat("en", { timeStyle: "medium" }).format(d)}`;
+    expect(await screen.findByText(at(first))).toBeTruthy();
+    vi.setSystemTime(new Date("2026-12-06T09:20:00Z"));
+    vi.mocked(api.getSystemStatus).mockRejectedValueOnce(new Error("boom"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByRole("alert");
+    expect(screen.getByText(at(first))).toBeTruthy();
+    const third = new Date("2026-12-06T10:00:05Z");
+    vi.setSystemTime(third);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(at(third))).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});
+
+it("formats the checked-at time for the fr locale", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const when = new Date("2026-12-06T21:05:09Z");
+    vi.setSystemTime(when);
+    render(<I18nProvider locale="fr" messages={fr}><IPFSReferenceLedgerStatus /></I18nProvider>);
+    expect(await screen.findByText(`Vérifié à ${new Intl.DateTimeFormat("fr", { timeStyle: "medium" }).format(when)}`)).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});
+
+it("shows a visible busy state on Refresh while a request is in flight", async () => {
+  render(<IPFSReferenceLedgerStatus />);
+  const button = await screen.findByRole("button", { name: "Refresh" });
+  expect(button.getAttribute("aria-disabled")).toBeNull();
+  let resolve: (value: SystemStatus) => void = () => {};
+  vi.mocked(api.getSystemStatus).mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+  fireEvent.click(button);
+  expect(button.textContent).toBe("Refreshing…");
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  // A second click while busy does not start another request.
+  fireEvent.click(button);
+  expect(api.getSystemStatus).toHaveBeenCalledTimes(2);
+  await act(async () => { resolve(withLedger({ status: "ok", detail })); });
+  expect(button.textContent).toBe("Refresh");
+  expect(button.getAttribute("aria-disabled")).toBeNull();
 });
 
 it("clamps the meter's value to the cap when today's reads passed it", async () => {
@@ -140,8 +213,12 @@ it("keeps the last status when a refresh fails", async () => {
 it("reloads when the page says a settings save changed what it reports", async () => {
   const { rerender } = render(<IPFSReferenceLedgerStatus refreshKey={0} />);
   await screen.findByText("Healthy");
+  vi.mocked(api.getSystemStatus).mockResolvedValue(withLedger({ status: "ok", detail: { ...detail, pins_pinned: "41", holdback_days: "14" } }));
   rerender(<IPFSReferenceLedgerStatus refreshKey={1} />);
-  await vi.waitFor(() => expect(api.getSystemStatus).toHaveBeenCalledTimes(2));
+  // The new numbers render, not merely a second fetch.
+  await vi.waitFor(() => expect(screen.getByText("Pinned").nextSibling?.textContent).toBe("41"));
+  expect(screen.getByText("14 days")).toBeTruthy();
+  expect(api.getSystemStatus).toHaveBeenCalledTimes(2);
 });
 
 it("uses French units and number formatting under the fr locale", async () => {

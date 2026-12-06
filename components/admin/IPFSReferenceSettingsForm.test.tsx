@@ -179,6 +179,34 @@ it("refreshes the cached instance features and tells the page after a save", asy
   expect(refreshInstanceFeatures).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ["a timeout", new ApiError({ status: 504, code: "timeout", message: "timeout" })],
+  ["a server error", new ApiError({ status: 500, code: "internal", message: "boom" })],
+  ["a network failure", new TypeError("Failed to fetch")],
+])("after %s, still refreshes the cached features and tells the page, since a write may have landed", async (_name, failure) => {
+  vi.mocked(refreshInstanceFeatures).mockClear();
+  vi.mocked(api.updateInstanceSettings).mockRejectedValue(failure);
+  const onSaved = vi.fn();
+  render(<IPFSReferenceSettingsForm onSaved={onSaved} />);
+  fireEvent.change(await screen.findByLabelText("Hold-back (days)"), { target: { value: "30" } });
+  save();
+  expect((await screen.findByRole("alert")).textContent).toBe("Some values may have been saved; showing what is stored.");
+  expect(onSaved).toHaveBeenCalledTimes(1);
+  expect(refreshInstanceFeatures).toHaveBeenCalledTimes(1);
+});
+
+it("does not tell the page about a save the server refused outright", async () => {
+  vi.mocked(refreshInstanceFeatures).mockClear();
+  vi.mocked(api.updateInstanceSettings).mockRejectedValue(new ApiError({ status: 422, code: "validation", message: "bad" }));
+  const onSaved = vi.fn();
+  render(<IPFSReferenceSettingsForm onSaved={onSaved} />);
+  fireEvent.change(await screen.findByLabelText("Hold-back (days)"), { target: { value: "30" } });
+  save();
+  await screen.findByRole("alert");
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(refreshInstanceFeatures).not.toHaveBeenCalled();
+});
+
 it("clears the uncertain-save warning on the next edit", async () => {
   vi.mocked(api.updateInstanceSettings).mockRejectedValue(new ApiError({ status: 504, code: "timeout", message: "timeout" }));
   render(<IPFSReferenceSettingsForm />);

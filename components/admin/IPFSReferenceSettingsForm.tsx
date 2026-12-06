@@ -113,8 +113,12 @@ export function IPFSReferenceSettingsForm({ onSaved }: { onSaved?: () => void } 
         setAlert(first ? t("admin.ipfsReference.refused", { message: first }) : t("admin.ipfsReference.saveError"));
       } else {
         // The outcome is unknown (a timeout may follow a write): show the truth.
+        // A write may have landed, so everything a save invalidates is
+        // invalidated here too: the cached instance features and the page.
         setAlert(t("admin.ipfsReference.uncertain"));
         setReload((n) => n + 1);
+        refreshInstanceFeatures();
+        onSaved?.();
       }
     } finally { setBusy(false); }
   };
