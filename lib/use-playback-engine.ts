@@ -301,8 +301,11 @@ export function usePlaybackEngine(
   const fallback = tuning.hlsFallbacks?.[routeIndex - 1];
   // A string, not the object: a caller re-rendering with an equal new object
   // must not tear the engine down.
-  const verifiedOrigin = (routeIndex ? fallback?.verified : tuning.verified)?.origin;
-  const hlsJs = routeIndex ? fallback?.hlsJs : sources.hlsJs;
+  const flaggedOrigin = (routeIndex ? fallback?.verified : tuning.verified)?.origin;
+  // A verified route needs an authoritative route after it. Without one it is
+  // inert: it offers no HLS at all rather than reading /ipfs/ unverified.
+  const verifiedOrigin = routeIndex < fallbackCount ? flaggedOrigin : undefined;
+  const hlsJs = flaggedOrigin && !verifiedOrigin ? undefined : routeIndex ? fallback?.hlsJs : sources.hlsJs;
   const [resume, setResume] = useState<PlaybackResume | null>(null);
   const resumed = resume?.key === subjectKey ? resume : null;
   const restored = useRef<PlaybackResume | null>(null);
@@ -311,7 +314,7 @@ export function usePlaybackEngine(
   const resumeUrl = (url: string | undefined) => url && resumed && (resumed.time > 0 || url.includes("#t="))
     ? `${url.split("#")[0]}#t=${resumed.time}` : url;
   // The native engine never receives a verified route's URL, whatever was passed.
-  const nativeHls = verifiedOrigin ? undefined : resumeUrl(routeIndex ? fallback?.nativeHls : sources.nativeHls);
+  const nativeHls = flaggedOrigin ? undefined : resumeUrl(routeIndex ? fallback?.nativeHls : sources.nativeHls);
   const progressive = resumeUrl(sources.progressive);
   const {
     startPosition,
@@ -619,16 +622,22 @@ export function usePlaybackEngine(
           setPendingQuality((p) => (p === null || sameQuality(switched, p) ? null : p));
         });
         hls.on(HlsClass.Events.ERROR, (_event, data) => {
-          if (disposed || !data.fatal) return;
+          // On a verified route a failed load is a failed verification (or a
+          // timeout, which is how a tampered block ends). hls.js answers it
+          // NON-fatally, by switching rendition and reading IPFS again; any
+          // such error leaves the route instead, once. Media/parse errors are
+          // about bytes that passed verification and keep the normal ladder.
+          const verifiedLoadFailed = Boolean(loaders) && data.type === HlsClass.ErrorTypes.NETWORK_ERROR;
+          if (verifiedLoadFailed && hlsRef.current !== hls) return;
+          if (disposed || (!data.fatal && !verifiedLoadFailed)) return;
           // Every fatal error is a quality event, including the ones the ladder
           // below recovers from: playback stopped, whether or not it resumed.
           // Non-fatal errors are not reported — hls.js emits them constantly and
           // they say nothing about what the viewer saw.
           telemetry.reportError(hlsErrorClass(data.type, data.details));
           // Fatal before the manifest parsed (e.g. the playlist 404s despite the
-          // detail advertising it) — or recovery exhausted. A verified route has
-          // no ladder: any verification error or timeout falls back at once.
-          if (!parsed || recoveries >= MAX_RECOVERIES || loaders) {
+          // detail advertising it) — or recovery exhausted.
+          if (!parsed || recoveries >= MAX_RECOVERIES || verifiedLoadFailed) {
             giveUpOnHls();
             return;
           }
@@ -655,7 +664,7 @@ export function usePlaybackEngine(
       disposed = true;
       hlsRef.current?.destroy();
       hlsRef.current = null;
-      void stopVerified?.();
+      stopVerified?.().catch(() => {});
     };
   }, [
     mode,

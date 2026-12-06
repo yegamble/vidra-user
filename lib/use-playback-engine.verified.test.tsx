@@ -15,6 +15,7 @@ const hlsMock = vi.hoisted(() => ({
     source: string | null;
     destroyed: boolean;
     startLoads: number;
+    mediaRecoveries: number;
     emit: (event: string, ...args: unknown[]) => void;
   }>,
 }));
@@ -72,7 +73,10 @@ vi.mock("hls.js", () => {
     startLoad() {
       this.startLoads += 1;
     }
-    recoverMediaError() {}
+    mediaRecoveries = 0;
+    recoverMediaError() {
+      this.mediaRecoveries += 1;
+    }
     destroy() {
       this.destroyed = true;
     }
@@ -111,13 +115,16 @@ type Tuning = Parameters<typeof usePlaybackEngine>[3];
 
 function render(sources: Sources, tuning: Tuning) {
   const ref = { current: document.createElement("video") };
-  return renderHook<ReturnType<typeof usePlaybackEngine>, { s: Sources; t: Tuning }>(
+  return { ref, ...renderHook<ReturnType<typeof usePlaybackEngine>, { s: Sources; t: Tuning }>(
     ({ s, t }) => usePlaybackEngine(ref, "video-1", s, t),
     { initialProps: { s: sources, t: tuning } },
-  );
+  ) };
 }
 
 const fatal = (details: string) => ({ fatal: true, type: "networkError", details });
+// What hls.js 1.x emits when a fragment or level load fails with retries off and
+// another rendition exists: a NON-fatal error, answered by a level switch.
+const switched = (details: string) => ({ fatal: false, type: "networkError", details });
 
 beforeEach(() => {
   hlsMock.instances.length = 0;
@@ -162,6 +169,10 @@ describe("an entry without the flag", () => {
     act(() => hlsMock.instances[0].emit("manifestParsed"));
     act(() => hlsMock.instances[0].emit("error", fatal("fragLoadError")));
     expect(hlsMock.instances[0].startLoads).toBe(1);
+    act(() => hlsMock.instances[0].emit("error", switched("fragLoadTimeOut")));
+    await act(async () => {});
+    expect(hlsMock.instances).toHaveLength(1);
+    expect(hlsMock.instances[0].destroyed).toBe(false);
     expect(loaderMock.imported).toBe(0);
     expect(loaderMock.make).not.toHaveBeenCalled();
   });
@@ -243,6 +254,72 @@ describe("a verified entry", () => {
     expect(hlsMock.instances[1].source).toBe(AUTH);
   });
 
+  it.each([
+    ["fragment", ["fragLoadTimeOut", "fragLoadError"]],
+    ["level playlist", ["levelLoadTimeOut", "levelLoadError"]],
+  ])("leaves the route once on a NON-fatal %s failure, keeping the position", async (_kind, details) => {
+    const { sources, tuning } = primaryVerified();
+    const { ref } = render(sources, tuning);
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    act(() => hlsMock.instances[0].emit("manifestParsed"));
+    ref.current.currentTime = 41;
+    // hls.js would penalise this rendition and read another from IPFS; a burst
+    // of such errors before teardown must still fall back only once.
+    act(() => {
+      for (const d of details) hlsMock.instances[0].emit("error", switched(d));
+    });
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
+    await act(async () => {});
+    expect(hlsMock.instances).toHaveLength(2);
+    expect(hlsMock.instances[0].destroyed).toBe(true);
+    expect(hlsMock.instances[1].source).toBe(AUTH);
+    expect(hlsMock.instances[1].config.startPosition).toBe(41);
+    expect(loaderMock.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the media-recovery ladder for errors in bytes that passed verification", async () => {
+    const { sources, tuning } = primaryVerified();
+    render(sources, tuning);
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    act(() => hlsMock.instances[0].emit("manifestParsed"));
+    act(() => hlsMock.instances[0].emit("error", { fatal: false, type: "mediaError", details: "fragParsingError" }));
+    act(() => hlsMock.instances[0].emit("error", { fatal: true, type: "mediaError", details: "bufferAppendError" }));
+    await act(async () => {});
+    expect(hlsMock.instances).toHaveLength(1);
+    expect(hlsMock.instances[0].mediaRecoveries).toBe(1);
+  });
+
+  it("is inert with no route after it: nothing reads /ipfs/, the loader stays unloaded", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
+    const { sources, tuning } = primaryVerified(IPFS);
+    const { result } = render(sources, { ...tuning, hlsFallbacks: undefined });
+    await waitFor(() => expect(result.current.mode).toBe("progressive"));
+    expect(result.current.src).toBe(ORIGINAL);
+    await act(async () => {});
+    expect(hlsMock.instances).toHaveLength(0);
+    expect(loaderMock.make).not.toHaveBeenCalled();
+  });
+
+  it("swallows a failing stop() instead of leaving an unhandled rejection", async () => {
+    const handled = vi.fn();
+    // Rejected only when called, so the rejection is the engine's to handle.
+    loaderMock.stop.mockImplementationOnce(() => {
+      const failed = Promise.reject(new Error("stop failed"));
+      const handle = failed.catch.bind(failed);
+      failed.catch = (onRejected) => {
+        handled();
+        return handle(onRejected);
+      };
+      return failed;
+    });
+    const { sources, tuning } = primaryVerified();
+    const { unmount } = render(sources, tuning);
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    unmount();
+    expect(loaderMock.stop).toHaveBeenCalledTimes(1);
+    expect(handled).toHaveBeenCalledTimes(1);
+  });
+
   it("can be a later fallback entry, reached after the primary fails", async () => {
     render(
       { hlsJs: AUTH, nativeHls: AUTH, progressive: ORIGINAL },
@@ -306,5 +383,24 @@ describe("a verified entry", () => {
     await act(async () => {});
     expect(hlsMock.instances).toHaveLength(1);
     expect(loaderMock.stop).not.toHaveBeenCalled();
+  });
+
+  // Last on purpose: it swaps the loader module for one whose import rejects.
+  it("falls back when the loader chunk itself fails to import", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/ipfs-verified-loader", () => {
+      throw new Error("chunk load failed");
+    });
+    try {
+      const { usePlaybackEngine: fresh } = await import("./use-playback-engine");
+      const { sources, tuning } = primaryVerified();
+      const ref = { current: document.createElement("video") };
+      renderHook(() => fresh(ref, "video-1", sources, tuning));
+      await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+      expect(hlsMock.instances[0].source).toBe(AUTH);
+      expect(hlsMock.instances[0].config.fLoader).toBeUndefined();
+    } finally {
+      vi.doUnmock("@/lib/ipfs-verified-loader");
+    }
   });
 });
