@@ -21,6 +21,7 @@ export const DELIVERY_SOURCE_LABEL: Record<QoEDeliverySource, string> = {
   presigned: "Object store (presigned)",
   cdn: "CDN",
   "ipfs-gateway": "IPFS gateway",
+  "ipfs-verified": "IPFS, verified in the browser",
   "origin-live": "Live origin",
   other: "Somewhere else",
 };
@@ -31,6 +32,8 @@ export const DELIVERY_SOURCE_NOTE: Record<QoEDeliverySource, string> = {
   presigned: "The viewer fetched a signed URL straight from the object store.",
   cdn: "The viewer was served by the configured edge.",
   "ipfs-gateway": "The viewer was served by the configured IPFS gateway.",
+  "ipfs-verified":
+    "The viewer's browser fetched the video by content ID from this site's own node and checked every piece.",
   "origin-live": "The live plane's ephemeral segments.",
   other:
     "An origin this server does not recognise, collapsed into one bucket so an unknown host can never become a dimension of its own.",

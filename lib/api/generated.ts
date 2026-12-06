@@ -12602,7 +12602,7 @@ export interface components {
         /** @description One delivery source, merged across the whole window. */
         QoESourceSummary: {
             /** @enum {string} */
-            delivery_source: "api-proxy" | "presigned" | "cdn" | "ipfs-gateway" | "origin-live" | "other";
+            delivery_source: "api-proxy" | "presigned" | "cdn" | "ipfs-gateway" | "ipfs-verified" | "origin-live" | "other";
             /** Format: int64 */
             event_count: number;
             /** Format: int64 */
@@ -12635,7 +12635,7 @@ export interface components {
             /** Format: date-time */
             hour_bucket: string;
             /** @enum {string} */
-            delivery_source: "api-proxy" | "presigned" | "cdn" | "ipfs-gateway" | "origin-live" | "other";
+            delivery_source: "api-proxy" | "presigned" | "cdn" | "ipfs-gateway" | "ipfs-verified" | "origin-live" | "other";
             /** @enum {string} */
             engine: "hls-js" | "native-hls" | "progressive" | "shaka";
             /** @enum {string} */
