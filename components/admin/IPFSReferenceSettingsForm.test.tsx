@@ -2,7 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError, api, type InstanceSetting, type InstanceSettingsResponse } from "@/lib/api";
+import { refreshInstanceFeatures } from "@/lib/instance-features";
 import { IPFSReferenceSettingsForm } from "./IPFSReferenceSettingsForm";
+vi.mock("@/lib/instance-features", () => ({ refreshInstanceFeatures: vi.fn() }));
 
 // The four keys and bounds are vidra-core internal/instancesettings/service.go:
 // holdback 0..365 days, daily cap >= 1 GiB, viewer ceiling >= 125000 B/s (1 Mbit/s).
@@ -125,12 +127,12 @@ it("never re-sends a stored value whose GiB display is rounded", async () => {
 it.each([[false], [undefined]])("says the server feature is off when reference_enrolment is %s", async (on) => {
   vi.mocked(api.getInstance).mockResolvedValue(instance(on));
   render(<IPFSReferenceSettingsForm />);
-  expect(await screen.findByText(/Verified IPFS playback is off on this server. These values are stored and apply when it is turned on./)).toBeTruthy();
+  expect((await screen.findByText(/Verified IPFS playback is off on this server\./)).textContent).toMatch(/IPFS_VERIFIED_PLAYBACK; it cannot be switched on here\. These values are stored and apply when it is turned on\./);
 });
 
 it("says the server feature is on", async () => {
   render(<IPFSReferenceSettingsForm />);
-  expect(await screen.findByText("Verified IPFS playback is on on this server.")).toBeTruthy();
+  expect(await screen.findByText("Verified IPFS playback is enabled on this server.")).toBeTruthy();
 });
 
 it("re-reads the stored values after a save whose outcome is unknown", async () => {
@@ -159,4 +161,39 @@ it("shows each default in the hint and ties the checkbox to its hint", async () 
   const box = screen.getByRole("checkbox", { name: /Make verified IPFS the default/ });
   const hint = document.getElementById(box.getAttribute("aria-describedby") ?? "");
   expect(hint?.textContent).toMatch(/Default: off\./);
+});
+
+it("says it could not check the server feature when the instance read fails", async () => {
+  vi.mocked(api.getInstance).mockRejectedValue(new Error("boom"));
+  render(<IPFSReferenceSettingsForm />);
+  expect(await screen.findByText("Could not check whether verified IPFS playback is on.")).toBeTruthy();
+});
+
+it("refreshes the cached instance features and tells the page after a save", async () => {
+  vi.mocked(refreshInstanceFeatures).mockClear();
+  const onSaved = vi.fn();
+  render(<IPFSReferenceSettingsForm onSaved={onSaved} />);
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Make verified IPFS the default/ }));
+  save();
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(refreshInstanceFeatures).toHaveBeenCalledTimes(1);
+});
+
+it("clears the uncertain-save warning on the next edit", async () => {
+  vi.mocked(api.updateInstanceSettings).mockRejectedValue(new ApiError({ status: 504, code: "timeout", message: "timeout" }));
+  render(<IPFSReferenceSettingsForm />);
+  fireEvent.change(await screen.findByLabelText("Hold-back (days)"), { target: { value: "30" } });
+  save();
+  await screen.findByRole("alert");
+  await waitFor(() => expect((screen.getByLabelText("Hold-back (days)") as HTMLInputElement).value).toBe("7"));
+  fireEvent.change(screen.getByLabelText("Hold-back (days)"), { target: { value: "9" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the status live region rendered while it is empty", async () => {
+  render(<IPFSReferenceSettingsForm />);
+  await screen.findByLabelText("Hold-back (days)");
+  const region = screen.getByRole("status");
+  expect(region.textContent).toBe("");
+  expect(region.className).not.toMatch(/(^|\s)(hidden|empty:hidden)(\s|$)/);
 });

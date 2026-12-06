@@ -5,6 +5,7 @@ import { useT } from "@/components/I18nProvider";
 import { Button, Card, Checkbox, ErrorState, Input, Spinner } from "@/components/ui";
 import { ApiError, api, fieldErrors, type InstanceSettingsResponse } from "@/lib/api";
 import type { PlainMessageKey } from "@/lib/i18n";
+import { refreshInstanceFeatures } from "@/lib/instance-features";
 
 // The verified IPFS playback knobs (vidra-core internal/instancesettings,
 // section ipfs_reference). Every byte of verified playback still comes from
@@ -38,11 +39,12 @@ function pick(response: InstanceSettingsResponse): Loaded | null {
 // Display value: at most three decimals, so 1.5 GiB reads "1.5", not 1.4999….
 const display = (bytes: number, unit: number) => String(Math.round((bytes / unit) * 1000) / 1000);
 
-export function IPFSReferenceSettingsForm() {
+export function IPFSReferenceSettingsForm({ onSaved }: { onSaved?: () => void } = {}) {
   const t = useT();
   const hintId = useId();
   const [saved, setSaved] = useState<Loaded | null>(null);
-  const [featureOn, setFeatureOn] = useState<boolean | null>(null);
+  // null: not answered yet; "unknown": the instance read failed.
+  const [featureOn, setFeatureOn] = useState<boolean | "unknown" | null>(null);
   const [text, setText] = useState<Record<string, string>>({});
   const [isDefault, setIsDefault] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "absent" | "error">("loading");
@@ -68,11 +70,12 @@ export function IPFSReferenceSettingsForm() {
     // The boot flag lives on the public instance document, not in settings. A
     // core without ipfs_playback has no verified playback: read that as off.
     api.getInstance(controller.signal).then((i) => { if (!controller.signal.aborted) setFeatureOn(i.ipfs_playback?.reference_enrolment === true); })
-      .catch(() => { if (!controller.signal.aborted) setFeatureOn(null); });
+      .catch(() => { if (!controller.signal.aborted) setFeatureOn("unknown"); });
     return () => controller.abort();
   }, [reload]);
 
-  const edited = () => { setNotice(""); };
+  // An edit supersedes the last outcome, including an uncertain-save warning.
+  const edited = () => { setNotice(""); setAlert(null); };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,6 +101,10 @@ export function IPFSReferenceSettingsForm() {
     try {
       adopt(await api.updateInstanceSettings(patch));
       setNotice(t("admin.ipfsReference.saved"));
+      // The instance document carries player_ipfs_verified_default as
+      // ipfs_playback.verified_default; drop the cached copy.
+      refreshInstanceFeatures();
+      onSaved?.();
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
         const fields = fieldErrors(err) ?? {};
@@ -127,7 +134,9 @@ export function IPFSReferenceSettingsForm() {
           <p className="mt-1 text-sm text-fg-muted">{t("admin.ipfsReference.intro")}</p>
           <p className="mt-1 text-sm text-fg-muted">{t("admin.ipfsReference.separate")}</p>
           {featureOn !== null && state === "ready" ? (
-            <p className="mt-2 text-sm font-medium text-fg">{t(featureOn ? "admin.ipfsReference.featureOn" : "admin.ipfsReference.featureOff")}</p>
+            <p className="mt-2 text-sm font-medium text-fg">
+              {t(featureOn === "unknown" ? "admin.ipfsReference.featureUnknown" : featureOn ? "admin.ipfsReference.featureOn" : "admin.ipfsReference.featureOff")}
+            </p>
           ) : null}
         </div>
         {state === "absent" ? <p className="text-sm text-fg-muted">{t("admin.ipfsReference.absent")}</p> : <>
@@ -149,7 +158,7 @@ export function IPFSReferenceSettingsForm() {
           <div><Button type="submit" disabled={busy}>{busy ? t("admin.ipfsReference.saving") : t("admin.ipfsReference.save")}</Button></div>
         </>}
         {/* Mounted from the first render so screen readers announce each change. */}
-        <p role="status" className="text-sm text-fg-muted empty:hidden">{notice}</p>
+        <p role="status" className="min-h-5 text-sm text-fg-muted">{notice}</p>
       </form>
     </Card>
   );
