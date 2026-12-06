@@ -7413,6 +7413,18 @@ export interface components {
                 /** @description Instance-level search-history gate (search-service W4). */
                 search_history_enabled?: boolean;
             };
+            /** @description Verified IPFS playback settings the player and Studio read. Always present on a core that has it; a core released before it omits the whole object, and a client must then treat all three fields as false/false and offer no IPFS option. Carries exactly these three fields: no counts, content IDs or node details. Whether a given video can play this way is answered per video by the playback session's ipfs_verified block, not here. Every byte of verified playback is served by this instance's own node reading this instance's own storage, so none of these fields means peer-to-peer delivery or reduced bandwidth. */
+            ipfs_playback: {
+                /** @description True when the admin setting player_ipfs_verified_default is on AND the server runs with IPFS_VERIFIED_PLAYBACK on; false whenever IPFS_VERIFIED_PLAYBACK is off, whatever the setting. True means an hls.js player starts with verified IPFS playback selected for a session that carries ipfs_verified, instead of waiting for the viewer to opt in. A session without ipfs_verified plays the regular stream either way. */
+                verified_default: boolean;
+                /** @description True when the server runs with IPFS_VERIFIED_PLAYBACK on, the flag the ipfs-reference deployment profile sets. It means public, published videos are added to this instance's own IPFS node once they have waited holdback_days with no open report; Studio shows creators that disclosure off it. It reports the configuration, not the enroller's health: it does not say that any particular video has been added yet. */
+                reference_enrolment: boolean;
+                /**
+                 * Format: int64
+                 * @description The admin setting ipfs_reference_holdback_days (default 7): the number of days a video must have been public and published, with no open report, before it is added to the reference node. 0 adds it on the next pass. Reported whatever the value of reference_enrolment.
+                 */
+                holdback_days: number;
+            };
         };
         /** @description One instance branding asset reference: its public serving URL ("" when unset) and whether the client should fall back to built-in imagery. */
         InstanceAssetRef: {
