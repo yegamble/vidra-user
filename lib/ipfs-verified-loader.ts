@@ -1,21 +1,13 @@
 // hls.js loaders that read playlists and segments by content address from the
 // site's OWN /ipfs/ gateway through @helia/verified-fetch, which hash-checks
-// every block before handing bytes over. Dark code: nothing passes these to
-// hls.js yet; the engine seam that does (behind the viewer's opt-in) is a
-// later change.
-//
-// What the engine relies on:
-// - the library is reached only by the dynamic import below, on the first
-//   load, so it never enters the initial bundle;
-// - it is configured with the page's own origin as the only gateway, no
-//   delegated routers and a DNS resolver that refuses, so it cannot contact a
-//   third party (no default trustless gateway, no delegated router, no DoH);
-// - any refusal, verification failure, non-OK result or timeout reaches
-//   onError/onTimeout — never onSuccess — so hls.js can fall back to ordinary
-//   HLS. A short range is an error too: bytes we cannot account for are not
-//   accepted;
-// - no internal retries: a verified read that failed once should fall back
-//   fast, not spend the retry budget of the authoritative route.
+// every block. Dark: nothing hands these to hls.js yet. The engine relies on:
+// - the library arrives only by the dynamic import below, on the first load;
+// - its only gateway is the page's own origin, with no delegated routers and a
+//   DNS resolver that refuses, so it cannot contact a third party (no default
+//   trustless gateway, no delegated router, no DNS-over-HTTPS);
+// - every refusal, verification failure, non-OK result, short range or timeout
+//   reaches onError/onTimeout, never onSuccess, so hls.js can fall back to
+//   authoritative HLS. No internal retries: fall back fast instead.
 import type { VerifiedFetch } from "@helia/verified-fetch";
 import type {
   FragmentLoaderContext,
@@ -27,13 +19,12 @@ import type {
   PlaylistLoaderContext,
 } from "hls.js";
 
-// CIDv1, base32 — the only form the reference node emits.
+// CIDv1 base32, the only form the reference node emits.
 const IPFS_PATH = /^\/ipfs\/(b[a-z2-7]{58})(\/[^?#]*)?$/;
 
 let library: { origin: string; vf: Promise<VerifiedFetch> } | null = null;
 
-// One verified-fetch per page. A failed start is forgotten so a later load can
-// try again.
+// One instance per page; a failed start is forgotten so a later load retries.
 function verifiedFetchFor(origin: string): Promise<VerifiedFetch> {
   if (library?.origin !== origin) {
     const vf = import("@helia/verified-fetch").then(({ createVerifiedFetch }) =>
@@ -45,8 +36,8 @@ function verifiedFetchFor(origin: string): Promise<VerifiedFetch> {
             throw new Error(`DNS lookups are disabled (${domain})`);
           },
         ],
-        // The origin is the page's own; a plain-http or private-address dev
-        // origin must not be filtered out, leaving no gateway at all.
+        // The page's own origin: a plain-http or private-address dev origin must
+        // not be filtered out, which would leave no gateway at all.
         allowInsecure: origin.startsWith("http:"),
         allowLocal: true,
       }),
@@ -72,8 +63,9 @@ function toIpfsUrl(url: string, origin: string): string | null {
   return m ? `ipfs://${m[1]}${m[2] ?? ""}` : null;
 }
 
-function newStats(): LoaderStats {
-  return {
+class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
+  context: T | null = null;
+  stats: LoaderStats = {
     aborted: false,
     loaded: 0,
     retry: 0,
@@ -84,13 +76,8 @@ function newStats(): LoaderStats {
     parsing: { start: 0, end: 0 },
     buffering: { start: 0, first: 0, end: 0 },
   };
-}
-
-class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
-  context: T | null = null;
-  stats: LoaderStats = newStats();
   private callbacks: LoaderCallbacks<T> | null = null;
-  private controller: AbortController | null = null;
+  private controller = new AbortController();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private done = false;
 
@@ -100,15 +87,14 @@ class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
     if (this.stats.loading.start) throw new Error("Loader can only be used once.");
     this.context = context;
     this.callbacks = callbacks;
-    this.stats.loading.start = performance.now();
-    const controller = (this.controller = new AbortController());
-    const { maxTimeToFirstByteMs, maxLoadTimeMs } = config.loadPolicy;
-    this.arm(Number.isFinite(maxTimeToFirstByteMs) && maxTimeToFirstByteMs > 0 ? maxTimeToFirstByteMs : maxLoadTimeMs);
+    const s = this.stats;
+    s.loading.start = performance.now();
+    const { maxTimeToFirstByteMs: ttfb, maxLoadTimeMs } = config.loadPolicy;
+    this.arm(Number.isFinite(ttfb) && ttfb > 0 ? ttfb : maxLoadTimeMs);
 
     const target = toIpfsUrl(context.url, this.origin);
     if (!target) {
-      // Deferred like a network error: hls.js does not expect a callback from
-      // inside load().
+      // Deferred, like a network error: hls.js expects no callback inside load().
       queueMicrotask(() => this.fail(0, `not a same-origin /ipfs/ URL: ${context.url}`));
       return;
     }
@@ -117,13 +103,11 @@ class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
     if (rangeEnd) headers.set("Range", `bytes=${rangeStart}-${rangeEnd - 1}`);
 
     verifiedFetchFor(this.origin)
-      .then((vf) => vf(target, { headers, signal: controller.signal }))
+      .then((vf) => vf(target, { headers, signal: this.controller.signal }))
       .then(async (res) => {
         if (this.done) return;
         // The response head is the first byte: from here the whole-load budget
-        // applies, less what the first byte already spent (as hls.js's own
-        // loaders do).
-        const s = this.stats;
+        // applies, less what the first byte spent (as hls.js's own loaders do).
         s.loading.first = Math.max(performance.now(), s.loading.start);
         this.arm(maxLoadTimeMs - (s.loading.first - s.loading.start));
         if (!res.ok) return this.fail(res.status, res.statusText || `HTTP ${res.status}`);
@@ -138,13 +122,11 @@ class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
   }
 
   abort(): void {
-    if (this.done) return;
-    this.stop();
-    this.callbacks?.onAbort?.(this.stats, this.context as T, null);
+    if (this.settle(true)) this.callbacks?.onAbort?.(this.stats, this.context as T, null);
   }
 
   destroy(): void {
-    if (!this.done) this.stop();
+    this.settle(true);
     this.callbacks = null;
     this.context = null;
   }
@@ -152,27 +134,23 @@ class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
   private arm(ms: number): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      if (this.done) return;
-      this.stop();
-      this.callbacks?.onTimeout(this.stats, this.context as T, null);
+      if (this.settle(true)) this.callbacks?.onTimeout(this.stats, this.context as T, null);
     }, Math.max(0, ms));
   }
 
-  // Settles the load with no further callback and cancels the fetch.
-  private stop(): void {
-    this.finish();
-    this.stats.aborted = true;
-    this.controller?.abort();
-  }
-
-  private finish(): void {
+  // Ends the load exactly once, cancelling the fetch unless it completed;
+  // false if it had already ended.
+  private settle(aborted: boolean, completed = false): boolean {
+    if (this.done) return false;
     this.done = true;
     clearTimeout(this.timer);
+    this.stats.aborted = aborted;
+    if (!completed) this.controller.abort();
+    return true;
   }
 
   private succeed(data: ArrayBuffer, code: number): void {
-    if (this.done) return;
-    this.finish();
+    if (!this.settle(false, true)) return;
     const ctx = this.context as T;
     const s = this.stats;
     s.loading.end = Math.max(performance.now(), s.loading.first);
@@ -183,10 +161,7 @@ class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
   }
 
   private fail(code: number, text: string): void {
-    if (this.done) return;
-    this.finish();
-    this.controller?.abort();
-    this.callbacks?.onError({ code, text }, this.context as T, null, this.stats);
+    if (this.settle(false)) this.callbacks?.onError({ code, text }, this.context as T, null, this.stats);
   }
 }
 
