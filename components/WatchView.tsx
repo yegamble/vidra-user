@@ -29,7 +29,7 @@ import type { PlaybackDelivery } from "@/lib/use-playback-engine";
 import { useAmbientMode } from "@/lib/player-ambient";
 import { usePlaybackBeacon } from "@/lib/use-playback-beacon";
 import { AmbientGlow } from "@/components/watch/AmbientGlow";
-import { IpfsSourceBar } from "@/components/watch/IpfsSourceBar";
+import { IpfsSourceBar, ipfsBarState } from "@/components/watch/IpfsSourceBar";
 import { PasswordUnlockPanel } from "@/components/watch/PasswordUnlockPanel";
 import { TranscodingNote } from "@/components/watch/TranscodingNote";
 import { PlaylistPanel } from "@/components/watch/PlaylistPanel";
@@ -557,11 +557,11 @@ export function WatchView({
                 above them spans the whole content area, so they take the page's
                 content measure themselves and stay lined up with the title. */}
             <div className={cn("flex flex-col", theater ? WATCH_THEATER_INSET : null)}>
-            {/* IPFS source bar — only when the video is gateway-mirrored. */}
+            {/* IPFS source bar — only when the session offers an IPFS copy. */}
             {delivery?.available ? (
               <IpfsSourceBar
-                state={delivery.source === "hls" ? "server" : delivery.source ?? "starting"}
-                onToggle={() => delivery.select(delivery.source === "ipfs" ? "server" : "ipfs")}
+                {...ipfsBarState(delivery)}
+                onToggle={() => delivery.select(delivery.source === "ipfs" || delivery.source === "ipfs-verified" ? "server" : "ipfs")}
                 onRefetch={() => delivery.select("ipfs")}
               />
             ) : null}

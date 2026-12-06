@@ -10,6 +10,7 @@ import {
   RENDITION_UNSUPPORTED,
   beaconSourceUrl,
   buildQoEEvent,
+  deliveryOriginChanged,
   finalFetchUrl,
   flushPlaybackEvents,
   hlsErrorClass,
@@ -145,6 +146,31 @@ describe("beaconSourceUrl", () => {
     expect(beaconSourceUrl(null)).toBeUndefined();
     expect(beaconSourceUrl("ftp://example.com/x")).toBeUndefined();
     expect(beaconSourceUrl(`https://example.com/${"a".repeat(2100)}`)).toBeUndefined();
+  });
+
+  // Verified IPFS playback reads this page's own /ipfs/ route; the server files a
+  // relative /ipfs/ path under ipfs-verified whatever its public base is.
+  it("reports a same-origin /ipfs/ fetch as its /ipfs/ path, and never an ipfs:// URL", () => {
+    const cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
+    expect(beaconSourceUrl(`${window.location.origin}/ipfs/${cid}/720p/seg-1.m4s?x=1`)).toBe(
+      `/ipfs/${cid}/720p/seg-1.m4s`,
+    );
+    expect(beaconSourceUrl(`ipfs://${cid}/720p/seg-1.m4s`)).toBeUndefined();
+    // Another origin's /ipfs/ (a public gateway) keeps its host: that is ipfs-gateway.
+    expect(beaconSourceUrl(`https://gateway.example/ipfs/${cid}/master.m3u8`)).toBe(
+      `https://gateway.example/ipfs/${cid}/master.m3u8`,
+    );
+  });
+});
+
+describe("deliveryOriginChanged", () => {
+  it("treats the page's own /ipfs/ route as a delivery origin of its own", () => {
+    // Both are same-origin paths, but they are different delivery sources: the
+    // first verified start must be measured afresh or it is never reported.
+    expect(deliveryOriginChanged("/api/v1/videos/v1/hls/master.m3u8", "/ipfs/bafy/master.m3u8")).toBe(true);
+    expect(deliveryOriginChanged("/ipfs/bafy/master.m3u8", "/api/v1/videos/v1/hls/master.m3u8")).toBe(true);
+    expect(deliveryOriginChanged("/ipfs/bafy/master.m3u8", "/ipfs/bafy/720p/seg-1.m4s")).toBe(false);
+    expect(deliveryOriginChanged("/api/v1/a.m3u8", "/api/v1/b.m3u8")).toBe(false);
   });
 });
 

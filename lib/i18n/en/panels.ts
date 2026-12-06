@@ -11,6 +11,10 @@ export const panels = {
   "panels.ipfs.server": "Playing from server (HLS)",
   "panels.ipfs.fetching": "IPFS · fetching…",
   "panels.ipfs.ipfs": "Playing from IPFS",
+  // Secondary lines under "Playing from IPFS": the proxied copy only when this
+  // site serves it (a gateway on another origin keeps the bare label).
+  "panels.ipfs.proxiedDetail": "Playing this instance's IPFS copy, served through this site. If it's unavailable, playback switches to the regular stream.",
+  "panels.ipfs.verifiedDetail": "Playing over IPFS from this site's own node. Your browser checks every piece against the video's content ID.",
   "panels.ipfs.error": "IPFS · unavailable — playing from server",
   "panels.ipfs.original": "Playing from server (original)",
   "panels.ipfs.starting": "No active source",
