@@ -1,10 +1,13 @@
 // hls.js loaders that read playlists and segments by content address from the
 // site's OWN /ipfs/ gateway through @helia/verified-fetch, which hash-checks
 // every block. Dark: nothing hands these to hls.js yet. The engine relies on:
-// - the library arrives only by the dynamic import below, on the first load;
-// - its only gateway is the page's own origin, with no delegated routers and a
-//   DNS resolver that refuses, so it cannot contact a third party (no default
-//   trustless gateway, no delegated router, no DNS-over-HTTPS);
+// - the libraries arrive only by the dynamic imports below, on the first load;
+// - the node is an HTTP-only Helia built here, so no libp2p node, bitswap,
+//   peer dialling or listening exists at all. Its only gateway is the page's
+//   own origin, with no delegated routers and a DNS resolver that refuses, so
+//   it cannot contact a third party. This holds by construction, not because
+//   the library's defaults happen to merge that way (createVerifiedFetch
+//   without a Helia starts libp2p + bitswap with whatever options it is given);
 // - every refusal, verification failure, non-OK result, short range or timeout
 //   reaches onError/onTimeout, never onSuccess, so hls.js can fall back to
 //   authoritative HLS. No internal retries: fall back fast instead.
@@ -24,30 +27,51 @@ const IPFS_PATH = /^\/ipfs\/(b[a-z2-7]{58})(\/[^?#]*)?$/;
 
 let library: { origin: string; vf: Promise<VerifiedFetch> } | null = null;
 
-// One instance per page; a failed start is forgotten so a later load retries.
+async function startNode(origin: string): Promise<VerifiedFetch> {
+  const [{ createHeliaLight }, { withHTTP }, { dns }, { createVerifiedFetchWithHelia }] = await Promise.all([
+    import("helia/light"),
+    import("@helia/http"),
+    import("@multiformats/dns"),
+    import("@helia/verified-fetch"),
+  ]);
+  const refuse = async (domain: string): Promise<never> => {
+    throw new Error(`DNS lookups are disabled (${domain})`);
+  };
+  const helia = withHTTP(createHeliaLight({ dns: dns({ resolvers: { ".": refuse } }) }), {
+    delegatedRouters: [],
+    recursiveGateways: [origin],
+    // The page's own origin: a plain-http or private-address dev origin must
+    // not be filtered out, which would leave no gateway at all.
+    allowInsecure: origin.startsWith("http:"),
+    allowLocal: true,
+  });
+  // helia 7.2.0 hangs in findProviders when no non-fallback router exists: its
+  // idle signal fires only as a router finishes, so with none it never reaches
+  // the fallback router that yields our gateway. This router finds nothing and
+  // finishes at once. Remove it only with a test against the real library.
+  helia.addRouter({ name: "no-delegated-routing", async *findProviders() {} });
+  await helia.start();
+  return createVerifiedFetchWithHelia(helia);
+}
+
+// One node per page; a failed start is forgotten so a later load retries.
 function verifiedFetchFor(origin: string): Promise<VerifiedFetch> {
   if (library?.origin !== origin) {
-    const vf = import("@helia/verified-fetch").then(({ createVerifiedFetch }) =>
-      createVerifiedFetch({
-        gateways: [origin],
-        routers: [],
-        dnsResolvers: [
-          async (domain: string) => {
-            throw new Error(`DNS lookups are disabled (${domain})`);
-          },
-        ],
-        // The page's own origin: a plain-http or private-address dev origin must
-        // not be filtered out, which would leave no gateway at all.
-        allowInsecure: origin.startsWith("http:"),
-        allowLocal: true,
-      }),
-    );
+    const vf = startNode(origin);
     vf.catch(() => {
       if (library?.vf === vf) library = null;
     });
     library = { origin, vf };
   }
   return library.vf;
+}
+
+// Shuts the node down; the next load starts a fresh one.
+async function stopNode(): Promise<void> {
+  const current = library;
+  library = null;
+  const vf = await current?.vf.catch(() => null);
+  await vf?.stop();
 }
 
 // https://<origin>/ipfs/<cid>/<path> → ipfs://<cid>/<path>, or null.
@@ -167,7 +191,9 @@ class VerifiedLoader<T extends LoaderContext> implements Loader<T> {
 
 /**
  * Loader classes for `new Hls({ fLoader, pLoader })`. `origin` is the page's
- * own origin (`window.location.origin`) and must be a bare origin.
+ * own origin (`window.location.origin`) and must be a bare origin. `stop()`
+ * shuts the shared node down (call it when verified playback ends); loads in
+ * flight then fail and fall back.
  */
 export function makeVerifiedLoaders({ origin }: { origin: string }) {
   if (new URL(origin).origin !== origin) throw new Error(`not a bare origin: ${origin}`);
@@ -181,5 +207,5 @@ export function makeVerifiedLoaders({ origin }: { origin: string }) {
       super(origin);
     }
   }
-  return { fLoader: FragmentLoader, pLoader: PlaylistLoader };
+  return { fLoader: FragmentLoader, pLoader: PlaylistLoader, stop: stopNode };
 }
