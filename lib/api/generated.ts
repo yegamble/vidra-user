@@ -8040,6 +8040,26 @@ export interface components {
             expires_in?: number;
             /** @description How this video's media is protected and where a license comes from (interfaces.md section 10). ABSENT for clear media — which is every video on every install, because the packaging step that would encrypt media has not landed — so a player that does not know this field behaves exactly as before. Never present on a live session: live media is not packaged and has nothing to protect. */
             drm?: components["schemas"]["PlaybackSessionDRM"];
+            /** @description A verified copy of exactly the generation this session serves, pinned on this site's own IPFS node. Present only when the instance runs verified IPFS playback and its ledger holds a pinned root for this generation that is still anonymously playable; never on a DRM, password, private, unlisted or live session, and never for an imported (PeerTube) tree, because eligibility matches only native generation keys (streaming-playlists/<video>/r<N>/master.m3u8, N > 0). For the hls.js engine only, and only when the viewer opted in (or the admin made it the default): fetch gateway_path with a client that hash-checks every block against root_cid. Any verification error, timeout or stall falls back to authoritative_hls_url. Native HLS players must ignore it. Independent of ipfs_hls_url, whose meaning is unchanged. */
+            ipfs_verified?: components["schemas"]["PlaybackSessionIPFSVerified"];
+        };
+        /** @description Where a verified IPFS copy of the session's generation lives. Read the bytes only through a client that checks each block against root_cid; the gateway path alone proves nothing. */
+        PlaybackSessionIPFSVerified: {
+            /**
+             * @description CIDv1 (base32, dag-pb) of the generation's wrapped playback directory.
+             * @example bafybeifwdekoqkyq7ckex26dbtejaxmbvzfwbfdkuokbmahbvnhupx7zjy
+             */
+            root_cid: string;
+            /**
+             * @description Path of the HLS master playlist inside root_cid.
+             * @example master.m3u8
+             */
+            path: string;
+            /**
+             * @description Origin-relative path of the master playlist on this site's same-origin gateway, `/ipfs/<root_cid>/<path>`. Carries no credential.
+             * @example /ipfs/bafybeifwdekoqkyq7ckex26dbtejaxmbvzfwbfdkuokbmahbvnhupx7zjy/master.m3u8
+             */
+            gateway_path: string;
         };
         /** @description The content-protection block of a playback session. ONE object rather than separate protection and license fields, because a player consumes them together: a key id with nowhere to redeem it, or a license URL for unencrypted media, is not a state a client can act on. */
         PlaybackSessionDRM: {
