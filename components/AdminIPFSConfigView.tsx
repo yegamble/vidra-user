@@ -6,6 +6,7 @@ import { RoleGate } from "@/components/RoleGate";
 import { IPFSPolicyForm } from "@/components/admin/IPFSPolicyForm";
 import { IPFSReferenceSettingsForm } from "@/components/admin/IPFSReferenceSettingsForm";
 import { IPFSRepinCard } from "@/components/admin/IPFSRepinCard";
+import { IPFSReferenceLedgerStatus } from "@/components/admin/IPFSReferenceLedgerStatus";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -26,12 +27,15 @@ type ReconcileScope = "all" | "public" | "private";
 
 export function AdminIPFSConfigView() {
   const [statusVersion, setStatusVersion] = useState(0);
+  // A settings save changes the cap and hold-back the ledger card reports.
+  const [ledgerVersion, setLedgerVersion] = useState(0);
   return (
     <RoleGate minRole="admin" action="configure IPFS mirroring">
       <div className="flex flex-col gap-8">
         <IPFSPolicyForm onSaved={() => setStatusVersion((n) => n + 1)} />
         <IPFSConfigPanel key={statusVersion} />
-        <IPFSReferenceSettingsForm />
+        <IPFSReferenceLedgerStatus refreshKey={ledgerVersion} />
+        <IPFSReferenceSettingsForm onSaved={() => setLedgerVersion((n) => n + 1)} />
       </div>
     </RoleGate>
   );
