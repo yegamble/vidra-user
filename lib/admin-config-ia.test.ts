@@ -188,6 +188,10 @@ const SERVER_REGISTRY: Array<[string, ConfigPageId, string]> = [
   ["delivery_cdn_enabled", "advanced", "delivery"],
   ["delivery_ipfs_enabled", "advanced", "delivery"],
   ["qoe_collection_enabled", "advanced", "delivery"],
+  ["ipfs_reference_holdback_days", "advanced", "ipfs_reference"],
+  ["ipfs_reference_daily_budget_bytes", "advanced", "ipfs_reference"],
+  ["ipfs_reference_gateway_bytes_per_second", "advanced", "ipfs_reference"],
+  ["player_ipfs_verified_default", "advanced", "ipfs_reference"],
   // White-label: the FIRST registry key the server homes in general/branding,
   // the section whose content had until now been the assets panel alone.
   ["branding_hide_software_name", "general", "branding"],
@@ -1198,5 +1202,13 @@ describe("verified IPFS playback section (Advanced)", () => {
     expect(section?.section.title).toBe("Verified IPFS playback");
     expect(section?.section.description).toContain("Admin → IPFS");
     expect(section?.keys).toEqual(keys);
+  });
+
+  it("labels each key with its contract unit", () => {
+    expect(META.ipfs_reference_daily_budget_bytes.label).toMatch(/bytes per day/);
+    expect(META.ipfs_reference_daily_budget_bytes.control).toBe("bytes");
+    expect(META.ipfs_reference_gateway_bytes_per_second.label).toMatch(/bytes per second/);
+    expect(META.ipfs_reference_holdback_days.label).toMatch(/days/);
+    expect(META.player_ipfs_verified_default.control).toBe("toggle");
   });
 });

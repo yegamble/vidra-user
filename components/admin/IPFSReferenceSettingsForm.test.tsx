@@ -23,7 +23,11 @@ const doc = (over: Record<string, number | boolean> = {}): InstanceSettingsRespo
 beforeEach(() => {
   vi.spyOn(api, "getInstanceSettings").mockResolvedValue(doc());
   vi.spyOn(api, "updateInstanceSettings").mockImplementation(async (patch) => doc(patch as Record<string, number | boolean>));
+  vi.spyOn(api, "getInstance").mockResolvedValue(instance(true));
 });
+const instance = (on: boolean | undefined) =>
+  (on === undefined ? {} : { ipfs_playback: { reference_enrolment: on, verified_default: false, holdback_days: 7 } }) as Awaited<ReturnType<typeof api.getInstance>>;
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Save verified playback settings" }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 it("shows each stored value in readable units", async () => {
@@ -47,7 +51,7 @@ it("round-trips every setting, sending only changed keys in the contract's units
     ipfs_reference_gateway_bytes_per_second: 5_000_000,
     player_ipfs_verified_default: true,
   }));
-  expect((await screen.findByRole("status")).textContent).toBe("Verified playback settings saved.");
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Verified playback settings saved."));
   // The server's answer is adopted: the draft now reads back what was stored.
   expect((screen.getByLabelText("Daily cap (GiB/day)") as HTMLInputElement).value).toBe("1.5");
   expect((screen.getByLabelText("Viewer throughput ceiling (Mbit/s)") as HTMLInputElement).value).toBe("40");
@@ -98,4 +102,61 @@ it("offers a retry when the settings cannot be loaded", async () => {
   render(<IPFSReferenceSettingsForm />);
   fireEvent.click(await screen.findByRole("button", { name: /Retry|Try again/ }));
   expect(await screen.findByLabelText("Hold-back (days)")).toBeTruthy();
+});
+
+it("displays what the server stored, not what was typed", async () => {
+  // The server normalises 1.5 GiB to 3 GiB: the form must show the answer.
+  vi.mocked(api.updateInstanceSettings).mockResolvedValue(doc({ ipfs_reference_daily_budget_bytes: 3 * 1024 ** 3 }));
+  render(<IPFSReferenceSettingsForm />);
+  fireEvent.change(await screen.findByLabelText("Daily cap (GiB/day)"), { target: { value: "1.5" } });
+  save();
+  await waitFor(() => expect((screen.getByLabelText("Daily cap (GiB/day)") as HTMLInputElement).value).toBe("3"));
+});
+
+it("never re-sends a stored value whose GiB display is rounded", async () => {
+  vi.mocked(api.getInstanceSettings).mockResolvedValue(doc({ ipfs_reference_daily_budget_bytes: 1_500_000_000 }));
+  render(<IPFSReferenceSettingsForm />);
+  fireEvent.change(await screen.findByLabelText("Hold-back (days)"), { target: { value: "3" } });
+  save();
+  await waitFor(() => expect(api.updateInstanceSettings).toHaveBeenCalled());
+  expect(vi.mocked(api.updateInstanceSettings).mock.calls[0][0]).toEqual({ ipfs_reference_holdback_days: 3 });
+});
+
+it.each([[false], [undefined]])("says the server feature is off when reference_enrolment is %s", async (on) => {
+  vi.mocked(api.getInstance).mockResolvedValue(instance(on));
+  render(<IPFSReferenceSettingsForm />);
+  expect(await screen.findByText(/Verified IPFS playback is off on this server. These values are stored and apply when it is turned on./)).toBeTruthy();
+});
+
+it("says the server feature is on", async () => {
+  render(<IPFSReferenceSettingsForm />);
+  expect(await screen.findByText("Verified IPFS playback is on on this server.")).toBeTruthy();
+});
+
+it("re-reads the stored values after a save whose outcome is unknown", async () => {
+  vi.mocked(api.updateInstanceSettings).mockRejectedValue(new ApiError({ status: 504, code: "timeout", message: "timeout" }));
+  render(<IPFSReferenceSettingsForm />);
+  fireEvent.change(await screen.findByLabelText("Hold-back (days)"), { target: { value: "30" } });
+  save();
+  expect((await screen.findByRole("alert")).textContent).toBe("Some values may have been saved; showing what is stored.");
+  await waitFor(() => expect((screen.getByLabelText("Hold-back (days)") as HTMLInputElement).value).toBe("7"));
+  expect(api.getInstanceSettings).toHaveBeenCalledTimes(2);
+});
+
+it("says there is nothing to save, and clears a notice once the admin edits again", async () => {
+  render(<IPFSReferenceSettingsForm />);
+  await screen.findByLabelText("Hold-back (days)");
+  save();
+  expect(api.updateInstanceSettings).not.toHaveBeenCalled();
+  expect(screen.getByRole("status").textContent).toBe("Nothing to save.");
+  fireEvent.change(screen.getByLabelText("Hold-back (days)"), { target: { value: "8" } });
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
+it("shows each default in the hint and ties the checkbox to its hint", async () => {
+  render(<IPFSReferenceSettingsForm />);
+  expect((await screen.findByText(/Default: 25\./)).textContent).toMatch(/Viewer playback through this site is not counted/);
+  const box = screen.getByRole("checkbox", { name: /Make verified IPFS the default/ });
+  const hint = document.getElementById(box.getAttribute("aria-describedby") ?? "");
+  expect(hint?.textContent).toMatch(/Default: off\./);
 });

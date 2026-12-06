@@ -30,8 +30,8 @@ export function AdminIPFSConfigView() {
     <RoleGate minRole="admin" action="configure IPFS mirroring">
       <div className="flex flex-col gap-8">
         <IPFSPolicyForm onSaved={() => setStatusVersion((n) => n + 1)} />
-        <IPFSReferenceSettingsForm />
         <IPFSConfigPanel key={statusVersion} />
+        <IPFSReferenceSettingsForm />
       </div>
     </RoleGate>
   );
