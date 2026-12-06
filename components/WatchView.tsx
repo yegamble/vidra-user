@@ -560,7 +560,9 @@ export function WatchView({
             {/* IPFS source bar — only when the session offers an IPFS copy. */}
             {delivery?.available ? (
               <IpfsSourceBar
-                state={delivery.source === "hls" ? "server" : delivery.source ?? "starting"}
+                state={delivery.verified === "failed" ? "error" : delivery.verified === "fetching" ? "fetching"
+                  : delivery.source === "hls" ? "server" : delivery.source ?? "starting"}
+                servedHere={delivery.servedHere}
                 onToggle={() => delivery.select(delivery.source === "ipfs" || delivery.source === "ipfs-verified" ? "server" : "ipfs")}
                 onRefetch={() => delivery.select("ipfs")}
               />

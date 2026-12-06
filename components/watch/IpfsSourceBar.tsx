@@ -11,7 +11,7 @@ const LABEL: Record<IpfsSource, PlainMessageKey> = {
   server: "panels.ipfs.server",
   fetching: "panels.ipfs.fetching",
   ipfs: "panels.ipfs.ipfs",
-  "ipfs-verified": "panels.ipfs.verified",
+  "ipfs-verified": "panels.ipfs.ipfs",
   error: "panels.ipfs.error",
   original: "panels.ipfs.original",
   starting: "panels.ipfs.starting",
@@ -30,8 +30,8 @@ const DOT: Record<IpfsSource, string> = {
   starting: "bg-warning",
 };
 
-// The toggle flips between IPFS (proxied or verified) and the server. When already on (or fetching) IPFS,
-// it offers to drop back to the server; otherwise it offers IPFS.
+// The toggle flips between IPFS (proxied or verified) and the server. When
+// already on (or fetching) IPFS, it offers to drop back to the server; otherwise it offers IPFS.
 function toggleLabel(state: IpfsSource): PlainMessageKey {
   return state === "ipfs" || state === "ipfs-verified" || state === "fetching" ? "panels.ipfs.useServer" : "panels.ipfs.useIpfs";
 }
@@ -45,19 +45,29 @@ function toggleLabel(state: IpfsSource): PlainMessageKey {
  */
 export function IpfsSourceBar({
   state,
+  servedHere = false,
   onToggle,
   onRefetch,
 }: {
   state: IpfsSource;
+  /** The proxied copy comes from this site's origin, not another gateway's. */
+  servedHere?: boolean;
   onToggle: () => void;
   onRefetch: () => void;
 }) {
   const t = useT();
   const showRefetch = state === "ipfs" || state === "ipfs-verified" || state === "error";
+  // A short status on the first line; what it means, when there is something
+  // true to say, as secondary text under it (it wraps there, not beside the pill).
+  const detail: PlainMessageKey | null = state === "ipfs-verified" ? "panels.ipfs.verifiedDetail"
+    : state === "ipfs" && servedHere ? "panels.ipfs.proxiedDetail" : null;
   return (
-    <div className="flex items-center gap-2 border-b border-border-subtle py-2.5">
-      <span aria-hidden="true" className={`h-[7px] w-[7px] shrink-0 rounded-full ${DOT[state]}`} />
-      <span className="text-[12.5px] text-fg-muted">{t(LABEL[state])}</span>
+    <div className="flex items-start gap-2 border-b border-border-subtle py-2.5">
+      <span aria-hidden="true" className={`mt-[11px] h-[7px] w-[7px] shrink-0 rounded-full ${DOT[state]}`} />
+      <div className="flex min-w-0 flex-col gap-0.5 pt-[6px]">
+        <span className="text-[12.5px] text-fg-muted">{t(LABEL[state])}</span>
+        {detail ? <span className="text-xs text-fg-subtle">{t(detail)}</span> : null}
+      </div>
       {showRefetch ? (
         <button
           type="button"

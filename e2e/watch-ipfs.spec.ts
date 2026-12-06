@@ -77,8 +77,10 @@ test("prefers the session-authorized IPFS source with peer-free status", async (
   await page.goto("/videos/v1");
 
   await expect(page.getByRole("heading", { name: "Mirrored Clip" })).toBeVisible();
-  await expect(page.getByText("Playing this instance's IPFS copy, served through this site. If it's unavailable, playback switches to the regular stream.")).toBeVisible();
+  await expect(page.getByText("Playing from IPFS")).toBeVisible();
   await expect(page.getByRole("button", { name: "Use server" })).toBeVisible();
+  // The gateway is another origin, so nothing claims this site serves the copy.
+  await expect(page.getByText(/served through this site/)).toHaveCount(0);
   // No fabricated peer count anywhere on the surface.
   await expect(page.getByText(/peer/i)).toHaveCount(0);
 });
@@ -98,7 +100,7 @@ test("offers the mirror on a REAL core payload: CIDs present, no ipfs_pinned fla
   await page.goto("/videos/v1");
 
   await expect(page.getByRole("heading", { name: "Mirrored Clip" })).toBeVisible();
-  await expect(page.getByText("Playing this instance's IPFS copy, served through this site. If it's unavailable, playback switches to the regular stream.")).toBeVisible();
+  await expect(page.getByText("Playing from IPFS")).toBeVisible();
   await expect(page.getByRole("button", { name: "Use server" })).toBeVisible();
 });
 
@@ -112,7 +114,7 @@ test("source controls switch actual engines using the exact imported master name
   const mirror = await request;
   expect(mirror.headers().authorization).toBeUndefined();
   expect(mirror.url()).not.toContain("pt=");
-  await expect(page.getByText("Playing this instance's IPFS copy, served through this site. If it's unavailable, playback switches to the regular stream.")).toBeVisible();
+  await expect(page.getByText("Playing from IPFS")).toBeVisible();
   await expect(page.getByRole("button", { name: "Use server" })).toBeVisible();
   await expect(page.getByText(/peer/i)).toHaveCount(0);
 });

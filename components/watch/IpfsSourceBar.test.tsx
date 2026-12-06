@@ -23,10 +23,11 @@ describe("IpfsSourceBar", () => {
     expect(screen.queryByRole("button", { name: "Re-fetch from IPFS" })).toBeNull();
   });
 
-  it("describes the proxied copy exactly, with a re-fetch control", () => {
+  it("keeps the bare label for a gateway on another origin, with a re-fetch control", () => {
     const onRefetch = vi.fn();
     render(<IpfsSourceBar state="ipfs" onToggle={() => {}} onRefetch={onRefetch} />);
-    expect(screen.getByText(PROXIED)).toBeTruthy();
+    expect(screen.getByText("Playing from IPFS")).toBeTruthy();
+    expect(screen.queryByText(PROXIED)).toBeNull();
     expect(screen.getByRole("button", { name: "Use server" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Re-fetch from IPFS" }));
     expect(onRefetch).toHaveBeenCalledTimes(1);
@@ -45,8 +46,16 @@ describe("IpfsSourceBar", () => {
     expect(screen.queryByText(/peer/i)).toBeNull();
   });
 
+  it("explains the proxied copy under the status only when this site serves it", () => {
+    render(<IpfsSourceBar state="ipfs" servedHere onToggle={() => {}} onRefetch={() => {}} />);
+    expect(screen.getByText("Playing from IPFS")).toBeTruthy();
+    expect(screen.getByText(PROXIED)).toBeTruthy();
+    expect(screen.queryByText(VERIFIED)).toBeNull();
+  });
+
   it("describes the verified path exactly, and offers the server and a re-fetch", () => {
     render(<IpfsSourceBar state="ipfs-verified" onToggle={() => {}} onRefetch={() => {}} />);
+    expect(screen.getByText("Playing from IPFS")).toBeTruthy();
     expect(screen.getByText(VERIFIED)).toBeTruthy();
     expect(screen.queryByText(PROXIED)).toBeNull();
     expect(screen.getByRole("button", { name: "Use server" })).toBeTruthy();
@@ -54,19 +63,22 @@ describe("IpfsSourceBar", () => {
   });
 
   it("carries the same two sentences, translated, in the fr catalogue", () => {
-    expect(en["panels.ipfs.ipfs"]).toBe(PROXIED);
-    expect(en["panels.ipfs.verified"]).toBe(VERIFIED);
-    expect(fr["panels.ipfs.ipfs"]).toBe(
+    expect(en["panels.ipfs.proxiedDetail"]).toBe(PROXIED);
+    expect(en["panels.ipfs.verifiedDetail"]).toBe(VERIFIED);
+    expect(fr["panels.ipfs.proxiedDetail"]).toBe(
       "Lecture de la copie IPFS de cette instance, servie par ce site. Si elle est indisponible, la lecture bascule sur le flux habituel.",
     );
-    expect(fr["panels.ipfs.verified"]).toBe(
+    expect(fr["panels.ipfs.verifiedDetail"]).toBe(
       "Lecture via IPFS depuis le propre nœud de ce site. Votre navigateur vérifie chaque fragment par rapport à l’identifiant de contenu de la vidéo.",
     );
   });
 
   it("claims no decentralised, peer-to-peer or network delivery, savings or survival", () => {
-    const copy = Object.entries(en).filter(([k]) => k.startsWith("panels.ipfs.")).map(([, v]) => v).join(" ");
-    expect(copy).not.toMatch(/decentrali|peer|p2p|from the network|bandwidth|sav(e|ing)|offline|even if|down\b/i);
+    const copy = (catalogue: Record<string, string>) =>
+      Object.entries(catalogue).filter(([k]) => k.startsWith("panels.ipfs.")).map(([, v]) => v).join(" ");
+    expect(copy(en)).not.toMatch(/decentrali|peer|p2p|from the network|bandwidth|sav(e|ing)|offline|even if|down\b/i);
+    // fr: décentralisé, pair-à-pair, du réseau, bande passante, économie, hors ligne, même si, en panne.
+    expect(copy(fr)).not.toMatch(/d[ée]centralis|pair|p2p|du r[ée]seau|bande passante|[ée]conomi|hors ligne|m[êe]me si|en panne/i);
   });
 
   it("fires onToggle from the source pill", () => {

@@ -10,9 +10,10 @@ type InstanceBroadcastSnapshot = { broadcast: InstanceResponse["broadcast"] };
 const EVENT = "vidra:instance-features";
 let current: InstanceFeatures | null = null;
 let currentBroadcast: InstanceBroadcastSnapshot | null = null;
-// The admin's verified-IPFS default; null until the instance fetch lands. A core
-// without the ipfs_playback block answers false: no default, nothing offered.
-let currentIpfsVerifiedDefault: boolean | null = null;
+// The verified-IPFS block; null until the instance fetch lands. A core without
+// the ipfs_playback block answers false/false: no default, no enrolment.
+export type IpfsPlaybackSnapshot = { verifiedDefault: boolean; referenceEnrolment: boolean };
+let currentIpfsPlayback: IpfsPlaybackSnapshot | null = null;
 let primed = false;
 let generation = 0;
 
@@ -39,7 +40,10 @@ export function primeInstanceFeatures(): void {
       if (requestGeneration !== generation) return;
       current = instance.features;
       currentBroadcast = { broadcast: instance.broadcast };
-      currentIpfsVerifiedDefault = instance.ipfs_playback?.verified_default === true;
+      currentIpfsPlayback = {
+        verifiedDefault: instance.ipfs_playback?.verified_default === true,
+        referenceEnrolment: instance.ipfs_playback?.reference_enrolment === true,
+      };
       window.dispatchEvent(new Event(EVENT));
     })
     .catch(() => {
@@ -60,10 +64,12 @@ export function useInstanceBroadcast(): InstanceBroadcastSnapshot | null {
   return useSyncExternalStore(subscribe, () => currentBroadcast, () => null);
 }
 
-/** Whether the admin made verified IPFS playback the default; null until known. */
-export function useInstanceIpfsVerifiedDefault(): boolean | null {
-  useEffect(() => primeInstanceFeatures(), []);
-  return useSyncExternalStore(subscribe, () => currentIpfsVerifiedDefault, () => null);
+/**
+ * The verified-IPFS block as known right now (null = not yet fetched). Read, not
+ * subscribed: the player decides once per video and must not move on a late answer.
+ */
+export function getInstanceIpfsPlaybackSnapshot(): IpfsPlaybackSnapshot | null {
+  return currentIpfsPlayback;
 }
 
 /**
@@ -74,7 +80,7 @@ export function refreshInstanceFeatures(): void {
   generation += 1;
   invalidateInstanceCache();
   current = null;
-  currentIpfsVerifiedDefault = null;
+  currentIpfsPlayback = null;
   primed = false;
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(EVENT));
@@ -90,9 +96,9 @@ export function setInstanceFeaturesForTests(features: InstanceFeatures | null): 
   if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
 }
 
-/** Test-only: install the verified-IPFS default (null = not yet known), no fetch. */
-export function setInstanceIpfsVerifiedDefaultForTests(value: boolean | null): void {
-  currentIpfsVerifiedDefault = value;
+/** Test-only: install the verified-IPFS block (null = not yet known), no fetch. */
+export function setInstanceIpfsPlaybackForTests(value: IpfsPlaybackSnapshot | null): void {
+  currentIpfsPlayback = value;
   primed = true;
   if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
 }

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api";
 import type { PlaybackSession, QoEEventInput } from "@/lib/api/types";
-import { setInstanceIpfsVerifiedDefaultForTests } from "@/lib/instance-features";
+import { setInstanceIpfsPlaybackForTests } from "@/lib/instance-features";
 import { flushPlaybackEvents, resetPlaybackQoEForTest } from "@/lib/playback-qoe";
 
 import { useHlsPlayback } from "./use-playback-engine";
@@ -81,11 +81,16 @@ const KEY = "vidra.ipfs-verified";
 
 let session: Partial<PlaybackSession>;
 let beaconed: QoEEventInput[] = [];
+// Set to hold the session open; resolve it with release().
+let held: { release: () => void } | null = null;
+
+const ENROLLED = { verifiedDefault: false, referenceEnrolment: true };
 
 beforeEach(() => {
   hlsMock.instances.length = 0;
   localStorage.clear();
-  setInstanceIpfsVerifiedDefaultForTests(null);
+  setInstanceIpfsPlaybackForTests(ENROLLED);
+  held = null;
   loaderMock.stop.mockClear();
   loaderMock.make.mockReset();
   loaderMock.make.mockImplementation(() => ({ fLoader: FragmentLoader, pLoader: PlaylistLoader, stop: loaderMock.stop }));
@@ -97,8 +102,13 @@ beforeEach(() => {
     authoritative_hls_url: "/current.m3u8",
     ipfs_verified: VERIFIED,
   };
-  vi.spyOn(api, "createVideoPlaybackSession").mockImplementation((id: string) =>
-    Promise.resolve({ video_id: id, ...session } as PlaybackSession));
+  vi.spyOn(api, "createVideoPlaybackSession").mockImplementation((id: string) => {
+    const answer = () => ({ video_id: id, ...session } as PlaybackSession);
+    if (!held) return Promise.resolve(answer());
+    return new Promise((resolve) => {
+      held!.release = () => resolve(answer());
+    });
+  });
   beaconed = [];
   resetPlaybackQoEForTest();
   vi.spyOn(api, "postQoEEvents").mockImplementation((events) => {
@@ -115,11 +125,20 @@ afterEach(() => {
 });
 
 // `preferIpfs` is true on the watch page, the only surface with the control.
-function play(ref = { current: document.createElement("video") }) {
-  return { ref, ...renderHook(() => useHlsPlayback(ref, VIDEO, null, null, null, true)) };
+// The ref is created once per render tree: a new ref per render loops the engine.
+function play(video: Parameters<typeof useHlsPlayback>[1] = VIDEO) {
+  const ref = { current: document.createElement("video") };
+  return { ref, ...renderHook(() => useHlsPlayback(ref, video, null, null, null, true)) };
 }
 
+const holdSession = () => {
+  held = { release: () => {} };
+};
+const releaseSession = async () => {
+  await act(async () => held?.release());
+};
 const authoritative = () => expect(hlsMock.instances.at(-1)?.source).toMatch(/\/current\.m3u8$/);
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
 async function settled(result: { current: ReturnType<typeof useHlsPlayback> }) {
   await waitFor(() => expect(result.current.delivery?.available).toBe(true));
@@ -132,23 +151,25 @@ describe("choosing verified IPFS playback", () => {
     await settled(result);
     authoritative();
     expect(result.current.delivery?.source).toBe("hls");
+    expect(result.current.delivery?.verified).toBeUndefined();
     expect(loaderMock.make).not.toHaveBeenCalled();
   });
 
-  it("is on when the instance makes it the default", async () => {
-    setInstanceIpfsVerifiedDefaultForTests(true);
+  it("is on when the instance makes it the default, with no token on the verified route", async () => {
+    setInstanceIpfsPlaybackForTests({ verifiedDefault: true, referenceEnrolment: true });
+    session.playback_token = "pt-session";
     const { result } = play();
     await settled(result);
     expect(hlsMock.instances).toHaveLength(1);
     expect(hlsMock.instances[0].source).toBe(GATEWAY);
     expect(hlsMock.instances[0].config.fLoader).toBe(FragmentLoader);
-    expect(hlsMock.instances[0].config.authToken ?? null).toBeNull();
+    expect(hlsMock.instances[0].config.xhrSetup).toBeUndefined();
     expect(loaderMock.make).toHaveBeenCalledWith({ origin: window.location.origin });
     expect(result.current.delivery?.source).toBe("ipfs-verified");
   });
 
   it("follows the viewer's stored choice over the instance default, both ways", async () => {
-    setInstanceIpfsVerifiedDefaultForTests(true);
+    setInstanceIpfsPlaybackForTests({ verifiedDefault: true, referenceEnrolment: true });
     localStorage.setItem(KEY, "0");
     const off = play();
     await settled(off.result);
@@ -156,14 +177,14 @@ describe("choosing verified IPFS playback", () => {
     cleanup();
 
     hlsMock.instances.length = 0;
-    setInstanceIpfsVerifiedDefaultForTests(false);
+    setInstanceIpfsPlaybackForTests(ENROLLED);
     localStorage.setItem(KEY, "1");
     const on = play();
     await settled(on.result);
     expect(hlsMock.instances[0].source).toBe(GATEWAY);
   });
 
-  it("stores the viewer's choice when they switch, and switches the source", async () => {
+  it("stores the viewer's choice when they switch, and stops the node on the way back", async () => {
     const { result } = play();
     await settled(result);
     act(() => result.current.delivery?.select("ipfs"));
@@ -174,6 +195,16 @@ describe("choosing verified IPFS playback", () => {
     await waitFor(authoritative);
     expect(localStorage.getItem(KEY)).toBe("0");
     expect(result.current.delivery?.source).toBe("hls");
+    expect(loaderMock.stop).toHaveBeenCalled();
+  });
+
+  it("stops the node when the player unmounts", async () => {
+    localStorage.setItem(KEY, "1");
+    const { result, unmount } = play();
+    await settled(result);
+    await waitFor(() => expect(loaderMock.make).toHaveBeenCalled());
+    unmount();
+    expect(loaderMock.stop).toHaveBeenCalled();
   });
 
   it("never reaches the native engine: no option and the authoritative URL only", async () => {
@@ -190,7 +221,7 @@ describe("choosing verified IPFS playback", () => {
 
   it("plays exactly as before against a core that sends no verified copy", async () => {
     delete session.ipfs_verified;
-    setInstanceIpfsVerifiedDefaultForTests(true);
+    setInstanceIpfsPlaybackForTests({ verifiedDefault: false, referenceEnrolment: false });
     localStorage.setItem(KEY, "1");
     const { result } = play();
     await waitFor(() => expect(hlsMock.instances.length).toBeGreaterThan(0));
@@ -204,26 +235,97 @@ describe("choosing verified IPFS playback", () => {
     const mirror = "https://gateway.example/ipfs/root/master.m3u8";
     session.ipfs_hls_url = mirror;
     localStorage.setItem(KEY, "1");
-    const { result } = renderHook(() =>
-      useHlsPlayback({ current: document.createElement("video") }, { ...VIDEO, ipfs: { hls_cid: "root" } }, null, null, null, true));
+    const { result } = play({ ...VIDEO, ipfs: { hls_cid: "root" } });
     await waitFor(() => expect(hlsMock.instances.at(-1)?.source).toBe(mirror));
     expect(result.current.delivery?.source).toBe("ipfs");
+    expect(result.current.delivery?.servedHere).toBe(false);
     expect(loaderMock.make).not.toHaveBeenCalled();
+  });
+
+  it("marks a proxied copy on this site's own origin as served here", async () => {
+    session.ipfs_hls_url = `${window.location.origin}/ipfs/root/master.m3u8`;
+    const { result } = play({ ...VIDEO, ipfs: { hls_cid: "root" } });
+    await waitFor(() => expect(result.current.delivery?.source).toBe("ipfs"));
+    expect(result.current.delivery?.servedHere).toBe(true);
+  });
+});
+
+describe("waiting for the session", () => {
+  it("constructs no hls.js instance before the session answers when leaning", async () => {
+    localStorage.setItem(KEY, "1");
+    holdSession();
+    play();
+    await tick();
+    expect(hlsMock.instances).toHaveLength(0);
+    await releaseSession();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    expect(hlsMock.instances[0].source).toBe(GATEWAY);
+  });
+
+  it("does not wait without MSE", async () => {
+    Reflect.deleteProperty(window, "MediaSource");
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
+    localStorage.setItem(KEY, "1");
+    holdSession();
+    const { result } = play();
+    await waitFor(() => expect(result.current.mode).toBe("native-hls"));
+  });
+
+  it.each([
+    ["off", { verifiedDefault: true, referenceEnrolment: false }],
+    ["unknown", null],
+  ])("does not wait when enrolment is %s", async (_label, instance) => {
+    setInstanceIpfsPlaybackForTests(instance);
+    localStorage.setItem(KEY, "1");
+    holdSession();
+    play();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    expect(hlsMock.instances[0].source).not.toContain("/ipfs/");
+  });
+
+  it("never swaps a running engine when the instance answer lands late", async () => {
+    setInstanceIpfsPlaybackForTests(null);
+    // The session re-states the detail's master, so its landing alone moves nothing.
+    delete session.authoritative_hls_url;
+    holdSession();
+    const { result } = play();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    const running = hlsMock.instances[0];
+    act(() => setInstanceIpfsPlaybackForTests({ verifiedDefault: true, referenceEnrolment: true }));
+    await releaseSession();
+    await tick();
+    expect(hlsMock.instances).toHaveLength(1);
+    expect(running.destroyed).toBe(false);
+    expect(running.source).not.toContain("/ipfs/");
+    expect(result.current.delivery?.source).toBe("hls");
   });
 });
 
 describe("falling back from verified IPFS playback", () => {
   beforeEach(() => localStorage.setItem(KEY, "1"));
 
-  it("falls back to the authoritative stream on a loader error and stops the node", async () => {
+  it("reads as fetching until the first verified fragment is buffered", async () => {
+    const { result } = play();
+    await settled(result);
+    expect(result.current.delivery?.verified).toBe("fetching");
+    act(() => hlsMock.instances[0].emit("fragBuffered"));
+    await waitFor(() => expect(result.current.delivery?.verified).toBe("playing"));
+  });
+
+  it("falls back to the authoritative stream on a loader error, once, and says so", async () => {
+    session.playback_token = "pt-session";
     const { result } = play();
     await settled(result);
     act(() => hlsMock.instances[0].emit("error", { fatal: true, type: "networkError", details: "manifestLoadError" }));
     await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
     authoritative();
     expect(hlsMock.instances[1].config.fLoader).toBeUndefined();
+    expect(hlsMock.instances[1].config.xhrSetup).toBeTypeOf("function");
     expect(result.current.delivery?.source).toBe("hls");
+    expect(result.current.delivery?.verified).toBe("failed");
     expect(loaderMock.stop).toHaveBeenCalled();
+    await tick();
+    expect(hlsMock.instances).toHaveLength(2);
   });
 
   it("falls back on a timeout, which is how a tampered piece ends", async () => {
@@ -234,7 +336,9 @@ describe("falling back from verified IPFS playback", () => {
     act(() => hlsMock.instances[0].emit("error", { fatal: false, type: "networkError", details: "fragLoadTimeOut" }));
     await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
     authoritative();
-    expect(result.current.delivery?.source).toBe("hls");
+    expect(result.current.delivery?.verified).toBe("failed");
+    await tick();
+    expect(hlsMock.instances).toHaveLength(2);
   });
 });
 
