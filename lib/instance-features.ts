@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 import { getInstanceCached, invalidateInstanceCache, type InstanceResponse } from "@/lib/api";
 
@@ -62,6 +62,31 @@ export function useInstanceFeatures(): InstanceFeatures | null {
 export function useInstanceBroadcast(): InstanceBroadcastSnapshot | null {
   useEffect(() => primeInstanceFeatures(), []);
   return useSyncExternalStore(subscribe, () => currentBroadcast, () => null);
+}
+
+// The root layout's SERVER snapshot of the same block, so a full page load knows
+// the answer at the player's first client render — identically on the server and
+// in hydration, because it arrives as a prop, not from a client fetch.
+const IpfsPlaybackSeedContext = createContext<IpfsPlaybackSnapshot | null>(null);
+
+/** Seeds the verified-IPFS block from the server snapshot (null = unknown). */
+export function IpfsPlaybackSeed({ value, children }: {
+  value: InstanceResponse["ipfs_playback"] | null | undefined;
+  children: ReactNode;
+}) {
+  const verifiedDefault = value?.verified_default === true;
+  const referenceEnrolment = value?.reference_enrolment === true;
+  const known = Boolean(value);
+  const seed = useMemo(
+    () => (known ? { verifiedDefault, referenceEnrolment } : null),
+    [known, verifiedDefault, referenceEnrolment],
+  );
+  return createElement(IpfsPlaybackSeedContext.Provider, { value: seed }, children);
+}
+
+/** The server-seeded block, or null when the layout had none. */
+export function useIpfsPlaybackSeed(): IpfsPlaybackSnapshot | null {
+  return useContext(IpfsPlaybackSeedContext);
 }
 
 /**

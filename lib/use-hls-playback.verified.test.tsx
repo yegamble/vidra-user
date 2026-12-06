@@ -4,11 +4,12 @@
 // IPFS node runs here. What is proven is which source the engine is handed,
 // when, and what the watch page and the QoE beacon are told about it.
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api";
 import type { PlaybackSession, QoEEventInput } from "@/lib/api/types";
-import { setInstanceIpfsPlaybackForTests } from "@/lib/instance-features";
+import { IpfsPlaybackSeed, setInstanceIpfsPlaybackForTests } from "@/lib/instance-features";
 import { flushPlaybackEvents, resetPlaybackQoEForTest } from "@/lib/playback-qoe";
 
 import { useHlsPlayback } from "./use-playback-engine";
@@ -126,9 +127,9 @@ afterEach(() => {
 
 // `preferIpfs` is true on the watch page, the only surface with the control.
 // The ref is created once per render tree: a new ref per render loops the engine.
-function play(video: Parameters<typeof useHlsPlayback>[1] = VIDEO) {
+function play(video: Parameters<typeof useHlsPlayback>[1] = VIDEO, wrapper?: (p: { children: ReactNode }) => ReactNode) {
   const ref = { current: document.createElement("video") };
-  return { ref, ...renderHook(() => useHlsPlayback(ref, video, null, null, null, true)) };
+  return { ref, ...renderHook(() => useHlsPlayback(ref, video, null, null, null, true), { wrapper }) };
 }
 
 const holdSession = () => {
@@ -298,6 +299,41 @@ describe("waiting for the session", () => {
     expect(running.destroyed).toBe(false);
     expect(running.source).not.toContain("/ipfs/");
     expect(result.current.delivery?.source).toBe("hls");
+  });
+});
+
+// A full page load: the client fetch has not answered at the player's first
+// render, so only the root layout's server snapshot (the seed) can say anything.
+describe("a full page load", () => {
+  const seeded = (verified_default: boolean, reference_enrolment: boolean | null) => {
+    const value = reference_enrolment === null ? null : { verified_default, reference_enrolment, holdback_days: 7 };
+    return function Seeded({ children }: { children: ReactNode }) {
+      return <IpfsPlaybackSeed value={value}>{children}</IpfsPlaybackSeed>;
+    };
+  };
+
+  beforeEach(() => setInstanceIpfsPlaybackForTests(null));
+
+  it.each([
+    ["enrolment on and the stored choice on", false, "1"],
+    ["the admin default on and no stored choice", true, null],
+  ])("waits for the session and starts verified with %s", async (_label, verifiedDefault, stored) => {
+    if (stored) localStorage.setItem(KEY, stored);
+    holdSession();
+    play(VIDEO, seeded(verifiedDefault, true));
+    await tick();
+    expect(hlsMock.instances).toHaveLength(0);
+    await releaseSession();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    expect(hlsMock.instances[0].source).toBe(GATEWAY);
+  });
+
+  it("does not wait, or start verified, with no server snapshot", async () => {
+    localStorage.setItem(KEY, "1");
+    holdSession();
+    play(VIDEO, seeded(true, null));
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    expect(hlsMock.instances[0].source).not.toContain("/ipfs/");
   });
 });
 

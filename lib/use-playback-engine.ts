@@ -39,7 +39,7 @@ import {
 import { remotePlaybackSources } from "@/lib/remote-playback";
 import { usePlaybackQoE } from "@/lib/use-playback-qoe";
 import { useIPFSPreference } from "@/lib/use-ipfs-preference";
-import { getInstanceIpfsPlaybackSnapshot, primeInstanceFeatures } from "@/lib/instance-features";
+import { getInstanceIpfsPlaybackSnapshot, primeInstanceFeatures, useIpfsPlaybackSeed, type IpfsPlaybackSnapshot } from "@/lib/instance-features";
 import { parseIpfsVerified, readIpfsVerifiedChoice, storeIpfsVerifiedChoice } from "@/lib/ipfs-verified";
 import {
   AUTO_QUALITY,
@@ -891,9 +891,11 @@ export function usePlaybackEngine(
   };
 }
 
-function initialLeaning(preferIpfs: boolean): boolean {
+// The layout's server snapshot first (known on a full page load), then the
+// client's own fetch (known after a navigation); neither = unknown = off.
+function initialLeaning(preferIpfs: boolean, seed: IpfsPlaybackSnapshot | null): boolean {
   if (!preferIpfs || typeof window === "undefined" || !probeSupport().mseSupported) return false;
-  const instance = getInstanceIpfsPlaybackSnapshot();
+  const instance = seed ?? getInstanceIpfsPlaybackSnapshot();
   if (!instance?.referenceEnrolment) return false;
   return readIpfsVerifiedChoice() ?? instance.verifiedDefault;
 }
@@ -950,8 +952,9 @@ export function useHlsPlayback(
   // instance answer still unknown then counts as "off", so nothing that already
   // started is swapped when it lands. Only the viewer's own switch changes it.
   // Per video: the watch page is keyed by video id, so a new video remounts this.
-  const [choice, setChoice] = useState(() => ({ id: video.id, leaning: initialLeaning(preferIpfs), manual: null as boolean | null }));
-  if (choice.id !== video.id) setChoice({ id: video.id, leaning: initialLeaning(preferIpfs), manual: null });
+  const seed = useIpfsPlaybackSeed();
+  const [choice, setChoice] = useState(() => ({ id: video.id, leaning: initialLeaning(preferIpfs, seed), manual: null as boolean | null }));
+  if (choice.id !== video.id) setChoice({ id: video.id, leaning: initialLeaning(preferIpfs, seed), manual: null });
   useEffect(() => primeInstanceFeatures(), []);
   const { leaning, manual } = choice.id === video.id ? choice : { leaning: false, manual: null };
   const decision = manual ?? leaning;
