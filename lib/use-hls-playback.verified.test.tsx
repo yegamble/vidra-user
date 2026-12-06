@@ -328,6 +328,16 @@ describe("a full page load", () => {
     expect(hlsMock.instances[0].source).toBe(GATEWAY);
   });
 
+  it("prefers the client's own /instance answer when it disagrees with the seed", async () => {
+    // The layout never re-renders on a client navigation, so its seed can be stale:
+    // here the admin has since turned the default off.
+    setInstanceIpfsPlaybackForTests({ verifiedDefault: false, referenceEnrolment: true });
+    holdSession();
+    play(VIDEO, seeded(true, true));
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    expect(hlsMock.instances[0].source).not.toContain("/ipfs/");
+  });
+
   it("does not wait, or start verified, with no server snapshot", async () => {
     localStorage.setItem(KEY, "1");
     holdSession();

@@ -29,7 +29,7 @@ import type { PlaybackDelivery } from "@/lib/use-playback-engine";
 import { useAmbientMode } from "@/lib/player-ambient";
 import { usePlaybackBeacon } from "@/lib/use-playback-beacon";
 import { AmbientGlow } from "@/components/watch/AmbientGlow";
-import { IpfsSourceBar } from "@/components/watch/IpfsSourceBar";
+import { IpfsSourceBar, ipfsBarState } from "@/components/watch/IpfsSourceBar";
 import { PasswordUnlockPanel } from "@/components/watch/PasswordUnlockPanel";
 import { TranscodingNote } from "@/components/watch/TranscodingNote";
 import { PlaylistPanel } from "@/components/watch/PlaylistPanel";
@@ -560,9 +560,7 @@ export function WatchView({
             {/* IPFS source bar — only when the session offers an IPFS copy. */}
             {delivery?.available ? (
               <IpfsSourceBar
-                state={delivery.verified === "failed" ? "error" : delivery.verified === "fetching" ? "fetching"
-                  : delivery.source === "hls" ? "server" : delivery.source ?? "starting"}
-                servedHere={delivery.servedHere}
+                {...ipfsBarState(delivery)}
                 onToggle={() => delivery.select(delivery.source === "ipfs" || delivery.source === "ipfs-verified" ? "server" : "ipfs")}
                 onRefetch={() => delivery.select("ipfs")}
               />

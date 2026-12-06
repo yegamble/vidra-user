@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { panels as en } from "@/lib/i18n/en/panels";
 import { panels as fr } from "@/lib/i18n/fr/panels";
 
-import { IpfsSourceBar } from "./IpfsSourceBar";
+import type { PlaybackDelivery } from "@/lib/use-playback-engine";
+
+import { IpfsSourceBar, ipfsBarState } from "./IpfsSourceBar";
 
 const PROXIED =
   "Playing this instance's IPFS copy, served through this site. If it's unavailable, playback switches to the regular stream.";
@@ -94,5 +96,24 @@ describe("IpfsSourceBar", () => {
     expect(screen.queryByText(/pinned/)).toBeNull();
     rerender(<IpfsSourceBar state="starting" onToggle={() => {}} onRefetch={() => {}} />);
     expect(screen.getByText("No active source")).toBeTruthy();
+  });
+});
+
+describe("ipfsBarState", () => {
+  const delivery = (over: Partial<PlaybackDelivery>): PlaybackDelivery =>
+    ({ source: "hls", available: true, select: () => {}, ...over });
+
+  it("maps the delivery the engine reports onto the bar", () => {
+    expect(ipfsBarState(delivery({ source: "ipfs-verified", verified: "fetching" }))).toEqual({ state: "fetching", servedHere: undefined });
+    expect(ipfsBarState(delivery({ source: "hls", verified: "failed" })).state).toBe("error");
+    expect(ipfsBarState(delivery({ source: "ipfs-verified", verified: "playing" })).state).toBe("ipfs-verified");
+    expect(ipfsBarState(delivery({ source: "hls" })).state).toBe("server");
+    expect(ipfsBarState(delivery({ source: "original" })).state).toBe("original");
+    expect(ipfsBarState(delivery({ source: null })).state).toBe("starting");
+  });
+
+  it("passes servedHere through", () => {
+    expect(ipfsBarState(delivery({ source: "ipfs", servedHere: true }))).toEqual({ state: "ipfs", servedHere: true });
+    expect(ipfsBarState(delivery({ source: "ipfs", servedHere: false })).servedHere).toBe(false);
   });
 });

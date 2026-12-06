@@ -65,8 +65,10 @@ export function useInstanceBroadcast(): InstanceBroadcastSnapshot | null {
 }
 
 // The root layout's SERVER snapshot of the same block, so a full page load knows
-// the answer at the player's first client render — identically on the server and
-// in hydration, because it arrives as a prop, not from a client fetch.
+// the answer at the player's first client render. The seed VALUE is identical on
+// the server and in hydration (it arrives as a prop); the player's decision is
+// not, since it also reads browser-only inputs. The layout does not re-render on
+// client navigation, so the client's own snapshot outranks this one.
 const IpfsPlaybackSeedContext = createContext<IpfsPlaybackSnapshot | null>(null);
 
 /** Seeds the verified-IPFS block from the server snapshot (null = unknown). */

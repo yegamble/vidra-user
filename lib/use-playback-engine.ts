@@ -891,11 +891,13 @@ export function usePlaybackEngine(
   };
 }
 
-// The layout's server snapshot first (known on a full page load), then the
-// client's own fetch (known after a navigation); neither = unknown = off.
+// The client's own /instance answer first: it is the fresher one, since the root
+// layout never re-renders on a client navigation and its seed keeps the tab's
+// first-load answer. The seed covers a full page load, where the client fetch
+// has not answered yet. Neither = unknown = off.
 function initialLeaning(preferIpfs: boolean, seed: IpfsPlaybackSnapshot | null): boolean {
   if (!preferIpfs || typeof window === "undefined" || !probeSupport().mseSupported) return false;
-  const instance = seed ?? getInstanceIpfsPlaybackSnapshot();
+  const instance = getInstanceIpfsPlaybackSnapshot() ?? seed;
   if (!instance?.referenceEnrolment) return false;
   return readIpfsVerifiedChoice() ?? instance.verifiedDefault;
 }

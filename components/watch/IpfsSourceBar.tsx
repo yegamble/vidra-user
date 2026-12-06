@@ -3,6 +3,7 @@
 import { useT } from "@/components/I18nProvider";
 import { RotateCwIcon } from "@/components/icons";
 import type { PlainMessageKey } from "@/lib/i18n";
+import type { PlaybackDelivery } from "@/lib/use-playback-engine";
 
 // The engine's selected source, including fallback. No invented peer counts.
 export type IpfsSource = "server" | "fetching" | "ipfs" | "ipfs-verified" | "error" | "original" | "starting";
@@ -16,6 +17,15 @@ const LABEL: Record<IpfsSource, PlainMessageKey> = {
   original: "panels.ipfs.original",
   starting: "panels.ipfs.starting",
 };
+
+/** The bar's state for what the engine reports: verified progress first, then the source. */
+export function ipfsBarState(delivery: PlaybackDelivery): { state: IpfsSource; servedHere?: boolean } {
+  const state: IpfsSource = delivery.verified === "failed" ? "error"
+    : delivery.verified === "fetching" ? "fetching"
+    : delivery.source === "hls" ? "server"
+    : delivery.source ?? "starting";
+  return { state, servedHere: delivery.servedHere };
+}
 
 // Dot colour by state — decorative (the label carries the meaning as text, so
 // this is never colour-only). fg-subtle for the neutral server default; the
@@ -73,7 +83,7 @@ export function IpfsSourceBar({
           type="button"
           aria-label={t("panels.ipfs.refetch")}
           onClick={onRefetch}
-          className="focus-ring ml-auto flex shrink-0 rounded p-1 text-fg-muted transition-colors hover:text-fg"
+          className="focus-ring ml-auto mt-[3px] flex shrink-0 rounded p-1 text-fg-muted transition-colors hover:text-fg"
         >
           <RotateCwIcon size={14} strokeWidth={2} />
         </button>
