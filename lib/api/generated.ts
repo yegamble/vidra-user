@@ -11139,7 +11139,7 @@ export interface components {
                  */
                 process_id: string;
                 /** @enum {string} */
-                role: "all" | "api" | "worker";
+                role: "all" | "api" | "worker" | "ipfs-reference-enroll";
                 hostname: string;
                 /** Format: int32 */
                 pid: number;
