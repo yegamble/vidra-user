@@ -452,6 +452,15 @@ export const PAGE_SECTIONS: Record<ConfigPageId, SectionDef[]> = {
   // suggesting boot-only node URLs, credentials, or swarm keys are hot-editable.
   ipfs: [],
   advanced: [
+    // Mirrors core's ipfs_reference section. The same four keys have a unit-
+    // aware form on Admin → IPFS (IPFSReferenceSettingsForm); here they stay
+    // visible in their contract units, per the never-hidden invariant.
+    {
+      id: "ipfs-reference",
+      title: "Verified IPFS playback",
+      description:
+        "Raw values: days, bytes per day and bytes per second. Admin → IPFS edits the same settings in days, GiB/day and Mbit/s.",
+    },
     // Config-parity W6: the custom CSS/JS document editors (architecture
     // note 6's security posture — CSS first, JS danger-styled behind a typed
     // confirmation). Client-only panel sections over the W1 document store, not

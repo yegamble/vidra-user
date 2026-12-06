@@ -1188,3 +1188,15 @@ describe("age gate placement", () => {
     expect(META.age_gate_enabled.help).toMatch(/not age verification/);
   });
 });
+
+describe("verified IPFS playback section (Advanced)", () => {
+  it("titles core's ipfs_reference keys and points to the unit-aware form on Admin → IPFS", () => {
+    const keys = ["ipfs_reference_holdback_days", "ipfs_reference_daily_budget_bytes",
+      "ipfs_reference_gateway_bytes_per_second", "player_ipfs_verified_default"];
+    const rows = keys.map((key) => setting(key, { type: "int", page: "advanced", section: "ipfs_reference" }));
+    const section = buildPageModel("advanced", rows).find((s) => s.section.id === "ipfs-reference");
+    expect(section?.section.title).toBe("Verified IPFS playback");
+    expect(section?.section.description).toContain("Admin → IPFS");
+    expect(section?.keys).toEqual(keys);
+  });
+});
