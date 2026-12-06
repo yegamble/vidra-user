@@ -425,6 +425,16 @@ describe("StatusPanel processes", () => {
     ).toBeTruthy();
   });
 
+  it("names the verified-IPFS enroller role instead of printing the wire value", async () => {
+    mocks.getSystemStatus.mockResolvedValue(
+      systemStatus(undefined, { processes: [proc({ role: "ipfs-reference-enroll", self: false })] }),
+    );
+    render(<StatusPanel />);
+    const section = await screen.findByLabelText("Processes");
+    expect(within(section).getByText("IPFS reference enroller")).toBeTruthy();
+    expect(within(section).queryByText("ipfs-reference-enroll")).toBeNull();
+  });
+
   it("renders a role or state the client has not learned rather than dropping it", async () => {
     mocks.getSystemStatus.mockResolvedValue(
       systemStatus(undefined, {
