@@ -44,25 +44,33 @@ export function IPFSReferenceLedgerStatus({ refreshKey = 0 }: { refreshKey?: num
   const requestKey = `${refreshKey}:${attempt}`;
   const [settled, setSettled] = useState<string | null>(null);
   const busy = settled !== requestKey;
+  // When the numbers on screen were read. Only a successful load moves it, so
+  // a failed refresh keeps saying how old the status it still shows is.
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     api.getSystemStatus(controller.signal)
-      .then((next) => { if (!controller.signal.aborted) { setData(next); setFailed(false); setSettled(requestKey); } })
+      .then((next) => { if (!controller.signal.aborted) { setData(next); setFailed(false); setCheckedAt(new Date()); setSettled(requestKey); } })
       .catch(() => { if (!controller.signal.aborted) { setFailed(true); setSettled(requestKey); } });
     return () => controller.abort();
   }, [requestKey]);
   const refresh = () => setAttempt((n) => n + 1);
+  // Not `disabled` while busy: disabling the focused button would drop focus.
+  const refreshClick = () => { if (!busy) refresh(); };
 
   if (!data) {
     if (failed) return <ErrorState message={t("admin.ipfsLedger.loadError")} onRetry={refresh} />;
     return <Spinner label={t("admin.ipfsLedger.loading")} />;
   }
   const component = data.components?.ipfs_reference_ledger;
-  const status = String(component?.status ?? "unknown");
+  const status = component?.status == null ? "" : String(component.status);
   const verdict = VERDICT[status];
   const ledger = readLedger(component?.detail);
   const number = new Intl.NumberFormat(locale);
   const unknown = t("admin.ipfsLedger.unknown");
+  // A missing status is ours to name; an unrecognised one is the server's
+  // code, shown readably because no translation can be better than the word.
+  const badge = verdict ? t(verdict.label) : status ? status.replace(/_/g, " ") : unknown;
   const bytes = (value: number) => { const b = binaryBytes(value, locale); return t("admin.ipfsLedger.bytesValue", { value: b.value, unit: t(UNIT[b.unit]) }); };
   const show = (value: number | null) => (value === null ? unknown : bytes(value));
   const reason = component?.detail?.reason;
@@ -86,11 +94,18 @@ export function IPFSReferenceLedgerStatus({ refreshKey = 0 }: { refreshKey?: num
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="ipfs-ledger-heading" className="text-[15px] font-bold tracking-tight text-fg">{t("admin.ipfsLedger.title")}</h2>
-              {component ? <Badge variant={verdict?.variant ?? "neutral"}>{verdict ? t(verdict.label) : status.replace(/_/g, " ")}</Badge> : null}
+              {component ? <Badge variant={verdict?.variant ?? "neutral"}>{badge}</Badge> : null}
             </div>
             <p className="mt-1 text-sm text-fg-muted">{t(component ? "admin.ipfsLedger.intro" : "admin.ipfsLedger.off")}</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={refresh}>{t("admin.ipfsLedger.refresh")}</Button>
+          <div className="flex flex-wrap items-center gap-3">
+            {checkedAt ? <p className="text-xs tabular-nums text-fg-muted">
+              {t("admin.ipfsLedger.checkedAt", { time: new Intl.DateTimeFormat(locale, { timeStyle: "medium" }).format(checkedAt) })}
+            </p> : null}
+            <Button variant="secondary" size="sm" onClick={refreshClick} aria-disabled={busy || undefined} className={busy ? "opacity-60" : undefined}>
+              {t(busy ? "admin.ipfsLedger.refreshing" : "admin.ipfsLedger.refresh")}
+            </Button>
+          </div>
         </div>
         {failed ? <p role="alert" className="text-sm text-danger">{t("admin.ipfsLedger.refreshError")}</p> : null}
         {status === "down" ? <p role="alert" className="text-sm text-danger">{t("admin.ipfsLedger.down")}</p> : null}

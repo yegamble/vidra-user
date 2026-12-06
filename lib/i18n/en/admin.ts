@@ -569,6 +569,8 @@ export const admin = {
   "admin.ipfsLedger.loading": "Loading verified IPFS ledger status",
   "admin.ipfsLedger.loadError": "Could not load the verified IPFS ledger status.",
   "admin.ipfsLedger.refresh": "Refresh",
+  "admin.ipfsLedger.refreshing": "Refreshing…",
+  "admin.ipfsLedger.checkedAt": "Checked at {time}",
   "admin.ipfsLedger.verdict.ok": "Healthy",
   "admin.ipfsLedger.verdict.degraded": "Degraded",
   "admin.ipfsLedger.verdict.down": "Unreadable",
