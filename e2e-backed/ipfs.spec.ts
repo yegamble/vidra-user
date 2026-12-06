@@ -135,7 +135,7 @@ test(
     await probed;
 
     // The bar settles on the pinned source (peer-free copy) and offers the way back.
-    await expect(stage.getByText("Playing from IPFS")).toBeVisible();
+    await expect(stage.getByText("Playing this instance's IPFS copy, served through this site. If it's unavailable, playback switches to the regular stream.")).toBeVisible();
     await expect(stage.getByRole("button", { name: "Use server" })).toBeVisible();
     await expect(stage.getByText(/peer/i)).toHaveCount(0);
 
