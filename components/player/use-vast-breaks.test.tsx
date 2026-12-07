@@ -9,14 +9,14 @@ vi.mock("@/lib/vast-client", () => ({ loadVast: vi.fn() }));
 vi.mock("@/lib/vast-cooldown", () => ({ canPlayVast: vi.fn(() => true) }));
 afterEach(() => vi.restoreAllMocks());
 
-function setup(offsetPercent = 0, stopAt: number | null = null) {
+function setup(offsetPercent = 0, stopAt: number | null = null, post: string | null = "https://ads.test/post") {
   const el = document.createElement("video");
   Object.defineProperty(el, "paused", { configurable: true, value: false });
   Object.defineProperty(el, "duration", { configurable: true, value: 120 });
   vi.spyOn(el, "pause").mockImplementation(() => {});
   vi.spyOn(el, "play").mockResolvedValue();
   const ref = { current: el };
-  const hook = renderHook(() => useVastBreaks(ref, "v1", "https://ads.test/mid", 30, "https://ads.test/post", 0, 0, offsetPercent, stopAt));
+  const hook = renderHook(() => useVastBreaks(ref, "v1", "https://ads.test/mid", 30, post, 0, 0, offsetPercent, stopAt));
   return { el, ...hook };
 }
 
@@ -224,4 +224,43 @@ it("places no repeat inside the last 60 seconds", async () => {
   expect(loadVast).toHaveBeenCalledTimes(1);
   await playTo(3040);
   expect(loadVast).toHaveBeenCalledTimes(1);
+});
+
+// play() on an ended element restarts it from 0, so a seek to the end that crosses a mid-roll must not resume.
+it.each([["https://ads.test/post", 2], [null, 1]])(
+  "ends instead of restarting when a seek to the end crosses a mid-roll (post-roll %s)", async (post, requests) => {
+    vi.mocked(loadVast).mockResolvedValue({ mediaUrl: "https://ads.test/ad.mp4" } as never);
+    const { el, result } = setup(0, null, post);
+    const ended = vi.fn();
+    el.addEventListener("ended", ended);
+    act(() => { el.currentTime = 120; el.dispatchEvent(new Event("timeupdate")); });
+    await waitFor(() => expect(result.current.ad).not.toBeNull());
+    act(() => el.dispatchEvent(new Event("ended")));
+    expect(ended).not.toHaveBeenCalled();
+    act(() => result.current.finish());
+    expect(loadVast).toHaveBeenCalledTimes(requests);
+    if (post) {
+      await waitFor(() => expect(result.current.ad).not.toBeNull());
+      expect(ended).not.toHaveBeenCalled();
+      act(() => result.current.finish());
+    }
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(el.currentTime).toBe(120);
+    expect(el.play).not.toHaveBeenCalled();
+  });
+
+it("still resumes a looping element held at its end, and a mid-roll short of the end", async () => {
+  vi.mocked(loadVast).mockResolvedValue({ mediaUrl: "https://ads.test/ad.mp4" } as never);
+  for (const [time, loop] of [[120, true], [119, false]] as const) {
+    const { el, result, unmount } = setup(0, null, null);
+    el.loop = loop;
+    const ended = vi.fn();
+    el.addEventListener("ended", ended);
+    act(() => { el.currentTime = time; el.dispatchEvent(new Event("timeupdate")); });
+    await waitFor(() => expect(result.current.ad).not.toBeNull());
+    act(() => result.current.finish());
+    expect(el.play).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+    unmount();
+  }
 });

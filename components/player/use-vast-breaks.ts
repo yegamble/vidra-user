@@ -27,6 +27,7 @@ export function useVastBreaks(
     let active = false;
     let placement: "mid" | "post" = "mid";
     let heldAt = 0;
+    let endSent = false;
     let lastSlot = -1;
     let postPlayed = false;
     let resume = true;
@@ -46,7 +47,9 @@ export function useVastBreaks(
       }
       else {
         el.currentTime = heldAt;
-        if (resume) void el.play()?.catch(() => {});
+        // play() on ended content restarts it from 0: a break reached by seeking to the end hands on the end instead.
+        if (!el.loop && heldAt >= el.duration) { endSent = true; el.dispatchEvent(new Event("ended")); }
+        else if (resume) void el.play()?.catch(() => {});
       }
     };
     finishRef.current = finish;
@@ -64,7 +67,7 @@ export function useVastBreaks(
       });
     };
     const hold = (event: Event) => {
-      if (!active) return;
+      if (!active) { if (event.type === "play") endSent = false; return; }
       event.stopImmediatePropagation();
       if (event.type === "play") el.pause();
       if (event.type === "seeking" && el.currentTime !== heldAt) el.currentTime = heldAt;
@@ -83,6 +86,8 @@ export function useVastBreaks(
     };
     const end = (event: Event) => {
       if (active) { hold(event); return; }
+      // The browser's own ended for an end already handed on above must not end the content twice.
+      if (endSent && event.isTrusted) { event.stopImmediatePropagation(); return; }
       const { postrollUrl, cooldown } = config.current;
       if (!postrollUrl || postPlayed) return;
       postPlayed = true;
