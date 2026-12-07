@@ -472,7 +472,10 @@ export function VideoPlayer({
 
   const { seekBy, feedback: seekFeedback, resetFeedback, surfaceHandlers } = usePlayerSeeking({
     videoRef, controlsVisible, onTogglePlay: togglePlay, onShowControls: bump, onSeek: setCurrentTime,
+    fallbackDuration: video.duration_seconds ?? undefined,
   });
+  // The catalogue's duration keeps the bar seekable while the element has none: before load, and under a pre-roll.
+  const shownDuration = duration || video.duration_seconds || 0;
 
   const toggleMute = useCallback(() => {
     const el = videoRef.current;
@@ -494,7 +497,8 @@ export function VideoPlayer({
       resetFeedback();
       const el = videoRef.current;
       if (!el) return;
-      if (typeof el.fastSeek === "function") el.fastSeek(time);
+      // Before any media is loaded only a currentTime write is kept, as the position playback starts from.
+      if (el.readyState > 0 && typeof el.fastSeek === "function") el.fastSeek(time);
       else el.currentTime = time;
       setCurrentTime(time); // optimistic — timeupdate confirms
     },
@@ -1294,7 +1298,7 @@ export function VideoPlayer({
           <PlayerTooltipLayer tip={tip} anchorRef={tipAnchorRef} />
           <SeekBar
             currentTime={currentTime}
-            duration={duration}
+            duration={shownDuration}
             buffered={buffered}
             onSeek={seekTo}
             onSkip={seekBy}
@@ -1324,7 +1328,7 @@ export function VideoPlayer({
               {formatDuration(currentTime)}
               <span className="hidden @min-[420px]/stage:inline">
                 <span className="px-0.5 text-white/70">/</span>
-                {formatDuration(duration)}
+                {formatDuration(shownDuration)}
               </span>
             </span>
 

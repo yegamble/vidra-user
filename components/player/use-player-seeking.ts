@@ -8,6 +8,8 @@ type Options = {
   onTogglePlay: () => void;
   onShowControls: () => void;
   onSeek?: (time: number) => void;
+  /** Bounds a seek while the element has no duration of its own. */
+  fallbackDuration?: number;
 };
 type Direction = 1 | -1;
 type Feedback = { direction: Direction; seconds: number };
@@ -24,7 +26,7 @@ function zone(x: number, video: HTMLVideoElement): Direction | 0 | null {
   return fraction < 0.35 ? -1 : fraction > 0.65 ? 1 : 0;
 }
 
-export function usePlayerSeeking({ videoRef, controlsVisible, onTogglePlay, onShowControls, onSeek }: Options) {
+export function usePlayerSeeking({ videoRef, controlsVisible, onTogglePlay, onShowControls, onSeek, fallbackDuration = NaN }: Options) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const burst = useRef<(Feedback & { at: number }) | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -79,7 +81,7 @@ export function usePlayerSeeking({ videoRef, controlsVisible, onTogglePlay, onSh
   const seekBy = useCallback((seconds: number) => {
     const video = videoRef.current;
     if (!video || !Number.isFinite(seconds) || seconds === 0 || !Number.isFinite(video.currentTime)) return;
-    const target = clampSeekTarget(video.currentTime, seconds, video.duration);
+    const target = clampSeekTarget(video.currentTime, seconds, video.duration > 0 ? video.duration : fallbackDuration);
     const moved = target - video.currentTime;
     if (moved === 0) return;
     video.currentTime = target;
@@ -92,7 +94,7 @@ export function usePlayerSeeking({ videoRef, controlsVisible, onTogglePlay, onSh
     setFeedback(next);
     clearTimeout(timer.current);
     timer.current = setTimeout(resetFeedback, BURST_MS);
-  }, [videoRef, onSeek, resetFeedback]);
+  }, [videoRef, onSeek, resetFeedback, fallbackDuration]);
 
   const isSurface = (event: { target: EventTarget; currentTarget: EventTarget }) =>
     event.target === videoRef.current && event.currentTarget === videoRef.current && !videoRef.current?.controls;
