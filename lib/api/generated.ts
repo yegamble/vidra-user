@@ -11683,7 +11683,7 @@ export interface components {
             overridden: boolean;
             /** @description For type=enum only: the allowed values, in display order. Absent for other types. */
             options?: string[];
-            /** @description Present only when the server applies a different value than `value` because of a deployment constraint no setting can lift. Today only upload_max_size_bytes carries it: with fail-closed malware scanning the resumable upload route caps a file at the scanner's whole-file limit (2147483645 bytes), or at 21474836480 bytes when the local upload processor is installed, even when the setting is 0 (no cap) or larger. Direct (non-resumable) uploads stay at the scanner limit in both cases. Absent when the setting is enforced as written. */
+            /** @description Present only when the server applies a different value than `value` because of a deployment constraint no setting can lift. Today only upload_max_size_bytes carries it: with fail-closed malware scanning the resumable upload route caps a file at the scanner's whole-file limit (2147483645 bytes), or at 21474836480 bytes when the local upload processor is installed, even when the setting is 0 (no cap) or larger. It describes the resumable upload route only: direct uploads, file replacement and imports stay at the scanner limit in both cases, including when this object is absent. Absent when the resumable route enforces the setting as written. */
             enforced?: {
                 /**
                  * Format: int64
