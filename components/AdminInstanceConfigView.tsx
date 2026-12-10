@@ -643,6 +643,25 @@ function sectionPanel(page: ConfigPageId, sectionId: string): ReactNode | null {
   return null;
 }
 
+/**
+ * Why the server's enforced value differs from the saved setting, in operator
+ * terms. Keyed by the API's stable reason; an unknown reason still names the
+ * limit, so a newer server never leaves the row silent.
+ */
+function enforcedNote(
+  enforced: NonNullable<AdminInstanceSetting["enforced"]>,
+): string {
+  const limit = `Enforced limit: ${formatBytes(enforced.value)}.`;
+  switch (enforced.reason) {
+    case "malware_scan_file_limit":
+      return `${limit} Malware scanning cannot check a larger file, so the server refuses one whatever is set here. Installing the upload processor on the host raises this to 20 GB.`;
+    case "processed_upload_input_limit":
+      return `${limit} This is the largest file the upload processor accepts, whatever is set here.`;
+    default:
+      return `${limit} The server applies this instead of the value set here.`;
+  }
+}
+
 function SettingRow({
   settingKey,
   setting,
@@ -752,6 +771,15 @@ function SettingRow({
           {warnNote !== null && !unsupported ? (
             <span role="note" className="block text-xs text-warning">
               {warnNote}
+            </span>
+          ) : null}
+          {/* The server is enforcing a different value than the one saved here
+              (a deployment constraint no setting lifts). Say so beside the
+              field: otherwise "Unlimited" reads as applied while uploads over
+              the real limit are still refused. */}
+          {setting?.enforced ? (
+            <span role="note" className="block text-xs text-warning">
+              {enforcedNote(setting.enforced)}
             </span>
           ) : null}
           {/* Badge treatment: ONLY an overridden key gets a badge (+ its config

@@ -160,6 +160,36 @@ describe("AdminInstanceConfigView limits (VOD page)", () => {
     });
   });
 
+  it("names the limit the server enforces when it overrides the configured upload cap", async () => {
+    // 0 reads as "Unlimited", but a fail-closed scanning instance still
+    // refuses anything over the scanner's whole-file limit. Without this note
+    // an admin who lifted the cap sees a setting that looks applied and
+    // uploads that still fail.
+    mocks.getInstanceSettings.mockResolvedValue({
+      settings: doc.settings.map((s) =>
+        s.key === "upload_max_size_bytes"
+          ? {
+              ...s,
+              value: 0,
+              overridden: true,
+              enforced: { value: 2147483645, reason: "malware_scan_file_limit" },
+            }
+          : s,
+      ),
+    });
+    render(<ConfigForm page="vod" />);
+
+    const note = await screen.findByText(/Enforced limit: 2\.0 GB/);
+    expect(note.textContent).toContain("Malware scanning");
+    expect(note.getAttribute("role")).toBe("note");
+  });
+
+  it("shows no enforced-limit note when the configured cap is the one in force", async () => {
+    render(<ConfigForm page="vod" />);
+    await screen.findByLabelText("Maximum upload size");
+    expect(screen.queryByText(/Enforced limit/)).toBeNull();
+  });
+
   it("clamps a negative number entry to 0", async () => {
     render(<ConfigForm page="vod" />);
     const sessions = await screen.findByLabelText(
