@@ -182,6 +182,35 @@ describe("AdminInstanceConfigView limits (VOD page)", () => {
     const note = await screen.findByText(/Enforced limit: 2\.0 GB/);
     expect(note.textContent).toContain("Malware scanning");
     expect(note.getAttribute("role")).toBe("note");
+
+    // A draft under the limit is enforced as written: the note must not stay
+    // on screen contradicting the field.
+    fireEvent.change(screen.getByLabelText("Maximum upload size"), {
+      target: { value: "1073741824" },
+    });
+    expect(screen.queryByText(/Enforced limit/)).toBeNull();
+  });
+
+  it("explains the processor limit and falls back for a reason it does not know", async () => {
+    const withEnforced = (enforced: { value: number; reason: string }) => ({
+      settings: doc.settings.map((s) =>
+        s.key === "upload_max_size_bytes" ? { ...s, value: 0, enforced } : s,
+      ),
+    });
+    mocks.getInstanceSettings.mockResolvedValue(
+      withEnforced({ value: 21474836480, reason: "processed_upload_input_limit" }),
+    );
+    const first = render(<ConfigForm page="vod" />);
+    const processor = await screen.findByText(/Enforced limit: 20\.0 GB/);
+    expect(processor.textContent).toContain("upload processor accepts");
+    first.unmount();
+
+    mocks.getInstanceSettings.mockResolvedValue(
+      withEnforced({ value: 1048576, reason: "a_reason_from_a_newer_server" }),
+    );
+    render(<ConfigForm page="vod" />);
+    const unknown = await screen.findByText(/Enforced limit: 1\.0 MB/);
+    expect(unknown.textContent).toContain("instead of the value set here");
   });
 
   it("shows no enforced-limit note when the configured cap is the one in force", async () => {
