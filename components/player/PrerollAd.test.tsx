@@ -25,7 +25,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.useRealTimers(); });
 it("uses a separate inline ad video and focuses its first control", () => {
   const { video } = setup();
-  expect(video.autoplay).toBe(true); expect(video.playsInline).toBe(true);
+  expect(video.autoplay).toBe(false); expect(video.playsInline).toBe(true);
+  expect(video.play).toHaveBeenCalledOnce();
   expect(video.controls).toBe(false); expect(video.getAttribute("crossorigin")).toBe("anonymous");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Play advertisement" }));
 });
@@ -82,11 +83,82 @@ it("keeps an unskippable ad unskippable and tracks only explicit advertiser clic
 });
 it("leaves a Play control after autoplay refusal without retrying muted or timing out", async () => {
   vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException("User gesture required", "NotAllowedError"));
-  const { video, onDone } = setup({}, { showControls: false }); await act(async () => { await Promise.resolve(); });
+  const onMetric = vi.fn();
+  const { video, onDone } = setup({}, { showControls: false, onMetric }); await act(async () => { await Promise.resolve(); });
+  expect(onMetric).toHaveBeenCalledWith("play_blocked");
   expect(screen.getByRole("button", { name: "Play advertisement" })).toBeTruthy();
   fireEvent.loadStart(video);
   act(() => vi.advanceTimersByTime(12001)); expect(onDone).not.toHaveBeenCalled();
   expect(video.muted).toBe(false); expect(video.play).toHaveBeenCalledOnce();
+});
+it("requires foreground playback before counting an impression and pauses on hide", () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  const { video, onStart, onDone } = setup({}, { showControls: false });
+  expect(video.play).not.toHaveBeenCalled();
+  fireEvent.playing(video);
+  act(() => vi.advanceTimersByTime(12001));
+  expect(trackVast).not.toHaveBeenCalled(); expect(onDone).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  fireEvent.click(screen.getByRole("button", { name: "Play advertisement" }));
+  fireEvent.playing(video);
+  expect(onStart).toHaveBeenCalledOnce();
+  vi.mocked(video.pause).mockClear();
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(video.pause).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Play advertisement" })).toBeTruthy();
+});
+it("uses one alternate source before playing, then never retries or double counts", () => {
+  const onMetric = vi.fn();
+  const { video, container, onDone } = setup({ mediaFallbackUrl: "/other.mp4" }, { onMetric });
+  fireEvent.error(video);
+  expect(onDone).not.toHaveBeenCalled();
+  expect(trackVast).not.toHaveBeenCalled();
+  const alternate = container.querySelector("video")!;
+  expect(alternate.getAttribute("src")).toBe("/other.mp4");
+  fireEvent.playing(alternate); fireEvent.playing(alternate);
+  const fail = vi.mocked(trackVast).mock.calls[0][2];
+  fail?.(); fail?.();
+  alternate.currentTime = 10;
+  fireEvent.timeUpdate(alternate); fireEvent.timeUpdate(alternate);
+  fireEvent.click(screen.getByRole("button", { name: "Skip ad" }));
+  expect(onMetric.mock.calls.flat()).toEqual(["media_fallback", "ad_playing", "impression_attempt", "impression_error", "ten_seconds", "skip"]);
+  expect(onDone).toHaveBeenCalledOnce();
+});
+it("never replaces a started ad, even if its impression URL is missing", () => {
+  const onMetric = vi.fn();
+  const { video, onDone } = setup({ mediaFallbackUrl: "/other.mp4", impressions: [] }, { onMetric });
+  fireEvent.playing(video); fireEvent.error(video);
+  expect(onMetric.mock.calls.flat()).toEqual(["ad_playing", "impression_missing", "media_error"]);
+  expect(onDone).toHaveBeenCalledOnce();
+});
+it("fails open after both sources fail, including rejected media play", async () => {
+  vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException("Unsupported", "NotSupportedError"));
+  const { container, onDone } = setup({ mediaFallbackUrl: "/other.mp4" });
+  await act(async () => {});
+  expect(onDone).not.toHaveBeenCalled();
+  fireEvent.error(container.querySelector("video")!);
+  expect(onDone).toHaveBeenCalledOnce();
+  expect(trackVast).toHaveBeenCalledExactlyOnceWith(["error"], 405);
+});
+it("ignores a late rejection from the replaced source and counts completion once", async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(HTMLMediaElement.prototype.play).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+  const onMetric = vi.fn();
+  const { video, container, onDone } = setup({ mediaFallbackUrl: "/other.mp4" }, { onMetric });
+  fireEvent.error(video);
+  const alternate = container.querySelector("video")!;
+  fireEvent.playing(alternate);
+  await act(async () => { reject(new Error("stale")); });
+  expect(onDone).not.toHaveBeenCalled();
+  fireEvent.ended(alternate); fireEvent.ended(alternate);
+  expect(onMetric.mock.calls.flat()).toEqual(["media_fallback", "ad_playing", "impression_attempt", "complete"]);
+});
+it("never lets unavailable diagnostics interrupt tracking or handoff", () => {
+  const { video, onDone } = setup({}, { onMetric() { throw new Error("unavailable"); } });
+  fireEvent.playing(video); fireEvent.ended(video);
+  expect(trackVast).toHaveBeenCalledWith(["start"]);
+  expect(onDone).toHaveBeenCalledOnce();
 });
 it.each(["error", "initial loading", "waiting"])("fails open once on %s without recording completion", kind => {
   const { video, onDone } = setup();
