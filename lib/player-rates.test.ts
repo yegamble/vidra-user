@@ -91,9 +91,9 @@ describe("session persistence", () => {
   });
 
   it("falls back to the default for a corrupt or off-ladder stored value", () => {
-    window.sessionStorage.setItem("vidra.player.speed", "banana");
+    window.sessionStorage.setItem("app.player.speed", "banana");
     expect(readStoredRate()).toBe(DEFAULT_PLAYBACK_RATE);
-    window.sessionStorage.setItem("vidra.player.speed", "1.1");
+    window.sessionStorage.setItem("app.player.speed", "1.1");
     expect(readStoredRate()).toBe(DEFAULT_PLAYBACK_RATE);
   });
 

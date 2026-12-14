@@ -33,10 +33,10 @@ describe("sidebar collapse preference", () => {
 
   it("persists to localStorage under the historical key and reads it back", () => {
     setCollapsed(true);
-    expect(window.localStorage.getItem("vidra.sidebar-collapsed")).toBe("1");
+    expect(window.localStorage.getItem("app.sidebar-collapsed")).toBe("1");
     expect(readCollapsed()).toBe(true);
     setCollapsed(false);
-    expect(window.localStorage.getItem("vidra.sidebar-collapsed")).toBe("0");
+    expect(window.localStorage.getItem("app.sidebar-collapsed")).toBe("0");
     expect(readCollapsed()).toBe(false);
   });
 
@@ -84,7 +84,7 @@ describe("immersive + drawer flags", () => {
     setDrawerOpen(true);
     expect(readImmersive()).toBe(true);
     expect(readDrawerOpen()).toBe(true);
-    expect(window.localStorage.getItem("vidra.sidebar-immersive")).toBeNull();
+    expect(window.localStorage.getItem("app.sidebar-immersive")).toBeNull();
     expect(window.localStorage.length).toBe(0);
   });
 

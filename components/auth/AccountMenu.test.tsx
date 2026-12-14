@@ -69,7 +69,7 @@ describe("AccountMenu", () => {
     expect(screen.getByText("Display language")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch", { name: "Restricted Mode" }));
-    expect(localStorage.getItem("vidra.restricted-mode")).toBe("true");
+    expect(localStorage.getItem("app.restricted-mode")).toBe("true");
   });
 
   // Below `sm` the Sidebar (the only chrome carrying ADMIN_LINK) is hidden and

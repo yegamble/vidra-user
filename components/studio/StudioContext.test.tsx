@@ -17,7 +17,7 @@ import { StudioProvider, useStudio } from "./StudioContext";
 const getMyChannels = vi.mocked(api.getMyChannels);
 
 // Mirrors StudioContext's own STORAGE_KEY.
-const STORAGE_KEY = "vidra.studio.channel";
+const STORAGE_KEY = "app.studio.channel";
 
 function channel(handle: string, overrides: Partial<Channel> = {}): Channel {
   return {

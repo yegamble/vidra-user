@@ -4,6 +4,7 @@
 // counted, so a missing field reads as neither "done" nor a nag we cannot back.
 
 import type { InstanceResponse, InstanceSettingsResponse } from "@/lib/api";
+import { storageKey } from "@/lib/storage-keys";
 
 export type SetupItem = {
   title: string;
@@ -14,7 +15,7 @@ export type SetupItem = {
   done: boolean | null;
 };
 
-export const SETUP_DISMISS_KEY = "vidra.admin-setup-dismissed";
+export const SETUP_DISMISS_KEY = storageKey("admin-setup-dismissed");
 const GENERAL = "/admin/config/general";
 
 export function buildSetupItems(

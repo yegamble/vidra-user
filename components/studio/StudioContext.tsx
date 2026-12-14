@@ -14,12 +14,13 @@ import {
 import { api } from "@/lib/api";
 import type { Channel } from "@/lib/api";
 import { collectPages } from "@/lib/collect-pages";
+import { storageKey } from "@/lib/storage-keys";
 
 // The persisted "which channel is the studio scoped to" selection. The studio is
 // scoped to ONE current channel (YouTube model); this survives reloads and tab
 // changes, validated against the live channel list on load (a deleted channel
 // falls back to channels[0]).
-const STORAGE_KEY = "vidra.studio.channel";
+const STORAGE_KEY = storageKey("studio.channel");
 
 type StudioLoad = "loading" | "error" | "ready";
 

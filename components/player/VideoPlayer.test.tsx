@@ -103,7 +103,7 @@ afterEach(() => {
 
 describe("VideoPlayer shell", () => {
   it("opens at the volume this device last chose, and remembers a change", async () => {
-    localStorage.setItem("vidra.player.volume", "0.3");
+    localStorage.setItem("app.player.volume", "0.3");
     const { container } = render(<Harness />);
     const video = container.querySelector("video") as HTMLVideoElement;
     await waitFor(() => expect(video.volume).toBeCloseTo(0.3, 3));
@@ -112,12 +112,12 @@ describe("VideoPlayer shell", () => {
       video.volume = 0.6;
       video.dispatchEvent(new Event("volumechange"));
     });
-    expect(localStorage.getItem("vidra.player.volume")).toBe("0.6");
+    expect(localStorage.getItem("app.player.volume")).toBe("0.6");
   });
 
   it("an embed reads the stored volume but never writes it (a framing page must not change the main site's preference)", async () => {
     localStorage.clear(); // earlier tests leave the muted key behind
-    localStorage.setItem("vidra.player.volume", "0.3");
+    localStorage.setItem("app.player.volume", "0.3");
     const { container } = render(<Harness variant="embed" />);
     const video = container.querySelector("video") as HTMLVideoElement;
     await waitFor(() => expect(video.volume).toBeCloseTo(0.3, 3));
@@ -126,8 +126,8 @@ describe("VideoPlayer shell", () => {
       video.volume = 0;
       video.dispatchEvent(new Event("volumechange"));
     });
-    expect(localStorage.getItem("vidra.player.volume")).toBe("0.3");
-    expect(localStorage.getItem("vidra.player.muted")).toBeNull();
+    expect(localStorage.getItem("app.player.volume")).toBe("0.3");
+    expect(localStorage.getItem("app.player.muted")).toBeNull();
   });
 
   // A32/A33 carry-in: with the object store down every source 503s, the last
@@ -335,11 +335,11 @@ describe("VideoPlayer shell", () => {
     expect(video.playbackRate).toBe(4);
     expect(video.defaultPlaybackRate).toBe(4);
     // The choice is remembered for the session.
-    expect(window.sessionStorage.getItem("vidra.player.speed")).toBe("4");
+    expect(window.sessionStorage.getItem("app.player.speed")).toBe("4");
   });
 
   it("restores the session's remembered speed on mount", () => {
-    window.sessionStorage.setItem("vidra.player.speed", "2");
+    window.sessionStorage.setItem("app.player.speed", "2");
     const { container } = render(<Harness />);
     const video = container.querySelector("video") as HTMLVideoElement;
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -371,7 +371,7 @@ describe("VideoPlayer shell", () => {
     const theater = screen.getByRole("button", { name: "Theater mode" });
     expect(theater.getAttribute("aria-pressed")).toBe("false");
     act(() => void fireEvent.click(theater));
-    expect(window.sessionStorage.getItem("vidra.theater")).toBe("1");
+    expect(window.sessionStorage.getItem("app.theater")).toBe("1");
     expect(screen.getByRole("button", { name: "Theater mode" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
@@ -423,7 +423,7 @@ describe("VideoPlayer shell", () => {
     ).toBe("false");
     // A document keydown (not from a form field) flips theater via the shared store.
     act(() => void fireEvent.keyDown(document.body, { key: "t" }));
-    expect(window.sessionStorage.getItem("vidra.theater")).toBe("1");
+    expect(window.sessionStorage.getItem("app.theater")).toBe("1");
     expect(
       screen.getByRole("button", { name: "Theater mode" }).getAttribute("aria-pressed"),
     ).toBe("true");
@@ -436,7 +436,7 @@ describe("VideoPlayer shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("menuitem", { name: "Playback speed 1.25×" })).toBeTruthy();
     expect(video.playbackRate).toBe(1.25);
-    expect(window.sessionStorage.getItem("vidra.player.speed")).toBe("1.25");
+    expect(window.sessionStorage.getItem("app.player.speed")).toBe("1.25");
   });
 
   it("wires the number keys to a decile seek (5 → 50% of the duration)", () => {
@@ -518,7 +518,7 @@ describe("VideoPlayer shell", () => {
     fireEvent.click(on);
     const off = screen.getByRole("switch", { name: "Autoplay next" });
     expect(off.getAttribute("aria-checked")).toBe("false");
-    expect(window.sessionStorage.getItem("vidra.autoplay-next")).toBe("0");
+    expect(window.sessionStorage.getItem("app.autoplay-next")).toBe("0");
   });
 
   it("mirrors the autoplay change to the account when a signed-in user's settings are loaded", () => {

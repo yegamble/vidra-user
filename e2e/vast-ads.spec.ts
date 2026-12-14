@@ -36,8 +36,8 @@ async function fixture(page: Page, origin: string, enabled: boolean, cooldown = 
   const requests = { tags: [] as string[], beacons: [] as string[], privateHeaders: [] as string[], content: 0, telemetry: 0 };
   await page.context().addCookies([{ name: "vast_private", value: "not-for-ads", url: origin }]);
   await page.addInitScript(() => {
-    localStorage.setItem("vidra.position.v1", "60");
-    sessionStorage.setItem("vidra.autoplay-next", "0");
+    localStorage.setItem("app.position.v1", "60");
+    sessionStorage.setItem("app.autoplay-next", "0");
   });
   await page.route("**/__vast/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -124,7 +124,7 @@ test("an ad that actually plays starts cooldown for every break and the next vid
   await page.getByTestId("player-controls").getByRole("button", { name: "Play", exact: true }).click();
   await expect.poll(() => requests.beacons.includes("pre/start")).toBe(true);
   await region.locator("video").evaluate((el: HTMLVideoElement) => el.pause());
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("vidra.vast.last-played"))).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("app.vast.last-played"))).not.toBeNull();
   await region.locator("video").evaluate(el => el.dispatchEvent(new Event("ended")));
   await expect.poll(() => content.evaluate((el: HTMLVideoElement) => !el.paused)).toBe(true);
   await content.evaluate((el: HTMLVideoElement) => { el.currentTime = 1; el.dispatchEvent(new Event("timeupdate")); });
@@ -191,7 +191,7 @@ for (const variant of ["watch", "embed"] as const) {
       .toEqual({ paused: true, at: 0 });
     expect(requests.content).toBe(0);
     expect(requests.telemetry).toBe(0);
-    if (variant === "watch") expect(await page.evaluate(() => localStorage.getItem("vidra.position.v1"))).toBe("60");
+    if (variant === "watch") expect(await page.evaluate(() => localStorage.getItem("app.position.v1"))).toBe("60");
     await region.locator("video").evaluate((el: HTMLVideoElement) => {
       el.currentTime = el.duration * 0.8;
       el.dispatchEvent(new Event("timeupdate"));
@@ -202,13 +202,13 @@ for (const variant of ["watch", "embed"] as const) {
     await expect.poll(() => requests.beacons.includes("pre/complete")).toBe(true);
     await expect.poll(() => content.evaluate((el: HTMLVideoElement) => !el.paused)).toBe(true);
     if (variant === "watch") await page.evaluate(() => {
-      sessionStorage.setItem("vidra.autoplay-next", "1");
+      sessionStorage.setItem("app.autoplay-next", "1");
       window.dispatchEvent(new Event("vidra:autoplay-next"));
     }); // enable the postroll countdown only after the initial intentional play
 
     // Trigger the placement using the same content event the real timeline emits.
     await content.evaluate((el: HTMLVideoElement) => {
-      localStorage.setItem("vidra.position.v1", "66");
+      localStorage.setItem("app.position.v1", "66");
       el.currentTime = 1;
       el.dispatchEvent(new Event("timeupdate"));
     });
@@ -221,7 +221,7 @@ for (const variant of ["watch", "embed"] as const) {
     });
     await expect.poll(() => content.evaluate((el: HTMLVideoElement) => el.paused)).toBe(true);
     expect(await content.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeCloseTo(heldAt, 2);
-    if (variant === "watch") expect(await page.evaluate(() => localStorage.getItem("vidra.position.v1"))).toBe("66");
+    if (variant === "watch") expect(await page.evaluate(() => localStorage.getItem("app.position.v1"))).toBe("66");
     await expect(content).toHaveAttribute("data-vast-identity", "content");
     await region.locator("video").evaluate((el: HTMLVideoElement) => { el.currentTime = 1.1; el.dispatchEvent(new Event("timeupdate")); });
     await region.getByRole("button", { name: "Skip ad", exact: true }).click();

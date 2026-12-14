@@ -292,7 +292,7 @@ describe("hls.js playback tuning", () => {
     expect(hls.autoLevelCapping).toBe(2);
 
     act(() => hls.emit("fragBuffered"));
-    expect(localStorage.getItem("vidra:hls-bandwidth-estimate:v1")).toContain("7500000");
+    expect(localStorage.getItem("app.hls-bandwidth-estimate:v1")).toContain("7500000");
   });
 
   it("keeps the quality menu inside the codec family hls.js is playing", async () => {
@@ -361,7 +361,7 @@ describe("hls.js playback tuning", () => {
 
   it("does not reuse or persist the server estimate for an IPFS mirror", async () => {
     localStorage.setItem(
-      "vidra:hls-bandwidth-estimate:v1",
+      "app.hls-bandwidth-estimate:v1",
       JSON.stringify({ bitsPerSecond: 12_000_000, measuredAt: Date.now() }),
     );
     const videoRef = { current: document.createElement("video") };
@@ -379,7 +379,7 @@ describe("hls.js playback tuning", () => {
     expect(hls.config.abrEwmaDefaultEstimate).toBe(2_000_000);
     hls.bandwidthEstimate = 3_000_000;
     act(() => hls.emit("fragBuffered"));
-    expect(localStorage.getItem("vidra:hls-bandwidth-estimate:v1")).toContain("12000000");
+    expect(localStorage.getItem("app.hls-bandwidth-estimate:v1")).toContain("12000000");
   });
 
   it("uses the shorter live buffer and switches quality without a hard flush", async () => {
@@ -625,7 +625,7 @@ describe("live playback", () => {
 
   it("does not read or write the VOD path's remembered throughput", async () => {
     localStorage.setItem(
-      "vidra:hls-bandwidth-estimate:v1",
+      "app.hls-bandwidth-estimate:v1",
       JSON.stringify({ bitsPerSecond: 12_000_000, measuredAt: Date.now() }),
     );
     const videoRef = { current: document.createElement("video") };
@@ -637,7 +637,7 @@ describe("live playback", () => {
     expect(hls.config.abrEwmaDefaultEstimate).toBeUndefined();
     hls.bandwidthEstimate = 3_000_000;
     act(() => hls.emit("fragBuffered"));
-    expect(localStorage.getItem("vidra:hls-bandwidth-estimate:v1")).toContain("12000000");
+    expect(localStorage.getItem("app.hls-bandwidth-estimate:v1")).toContain("12000000");
   });
 });
 

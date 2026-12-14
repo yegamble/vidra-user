@@ -751,8 +751,11 @@ export const META: Record<string, SettingMeta> = {
   //     frontend inlines the instance document into every server-rendered
   //     page, so leaving them set published what the pages hid. Admin pages
   //     keep it, so an operator can still tell what they are running;
-  //   - it is a white label, not anonymity: cookie, header and browser-storage
-  //     names still spell the software, and the help must say so;
+  //   - it is a white label, not anonymity: cookie and header names still
+  //     spell the software, and so do the served scripts (browser-storage keys
+  //     no longer do — lib/storage-keys.ts — but the migration off the old
+  //     ones and the in-page event names still carry it), and the help must
+  //     say so;
   //   - the change is not instant — the public instance document is cached for
   //     about a minute, and THIS browser holds its own copy until reloaded;
   //   - it fails toward SHOWING the name. A frontend that cannot read /instance
@@ -760,7 +763,7 @@ export const META: Record<string, SettingMeta> = {
   //     on an unreachable backend would be the worse failure.
   branding_hide_software_name: {
     label: "Hide software name",
-    help: "White-label this instance: removes “Vidra” and “Powered by Vidra” from public and signed-in pages, downloads, the PWA name and the About page. Product icons and decorative ribbons are replaced by custom or neutral branding. The public documents that describe the build (/version, the instance document and NodeInfo) stop naming the software and its version too; admin pages still show what you are running. Cookie, header and browser-storage names are unchanged, so the software is still recognisable to someone who reads the page source or its network traffic. Visitors see the change within about a minute; reload this browser to see it here. If the frontend cannot reach the API it falls back to showing the software name.",
+    help: "White-label this instance: removes “Vidra” and “Powered by Vidra” from public and signed-in pages, downloads, the PWA name and the About page. Product icons and decorative ribbons are replaced by custom or neutral branding. The public documents that describe the build (/version, the instance document and NodeInfo) stop naming the software and its version too; admin pages still show what you are running. Cookie and header names still carry the software’s name, and so do the scripts the pages load, so the software is still recognisable to someone who reads the network traffic or those scripts. Visitors see the change within about a minute; reload this browser to see it here. If the frontend cannot reach the API it falls back to showing the software name.",
     control: "toggle",
     page: "general",
     section: "branding",

@@ -12,7 +12,7 @@ import {
   useVideoQueue,
 } from "@/lib/video-queue";
 
-const STORAGE_KEY = "vidra.playback-queue.v1";
+const STORAGE_KEY = "app.playback-queue.v1";
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

@@ -504,7 +504,7 @@ Hard rules the loop must never regress (each is test-gated):
   tokens flip themselves via `light-dark()` + `color-scheme`. Documented
   exceptions: media overlays (`bg-black/60 text-white` on thumbnails/video)
   and QR tiles (dark modules on white).
-- **Light/dark/system theme**: preference in `localStorage["vidra.theme"]`
+- **Light/dark/system theme**: preference in `localStorage[storageKey("theme")]` (`lib/storage-keys.ts`)
   applied pre-paint (`lib/theme.ts` + inline script in `app/layout.tsx`),
   `ThemeToggle` on /settings. Both themes must look correct for every change.
 - **WCAG 2.2 AA**: text tokens are AA-verified per surface — `fg-muted` is the

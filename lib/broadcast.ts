@@ -14,7 +14,9 @@
 //     script hides it before first paint for visitors who already dismissed
 //     this exact message — no flash in either direction.
 
-export const BROADCAST_DISMISS_STORAGE_KEY = "vidra.broadcast.dismissed";
+import { storageKey } from "@/lib/storage-keys";
+
+export const BROADCAST_DISMISS_STORAGE_KEY = storageKey("broadcast.dismissed");
 
 /**
  * Fired on window after a same-tab dismissal is stored ("storage" events only

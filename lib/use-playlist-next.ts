@@ -5,6 +5,7 @@ import { api, type PlaylistDetail, type Video } from "@/lib/api";
 import { pickNextPosition, playlistWatchHref, readPlaylistMode } from "@/lib/playlist-queue";
 import { useAppendingList } from "@/lib/use-appending-list";
 import { useSettledSession } from "@/lib/use-settled-session";
+import { storageKey } from "@/lib/storage-keys";
 
 // Playlist watch mode. The URL is the state: ?playlist=<id>&index=<1-based>
 // with optional loop=1 / shuffle=1 (the toggles rewrite the URL in place, so a
@@ -36,7 +37,7 @@ function setFlag(name: "loop" | "shuffle", on: boolean) {
 }
 
 // Shuffle history is session state: positions already played in this playlist.
-const playedKey = (id: string) => `vidra:playlist-played:${id}`;
+const playedKey = (id: string) => storageKey(`playlist-played:${id}`);
 function readPlayed(id: string): number[] {
   try {
     const v: unknown = JSON.parse(window.sessionStorage.getItem(playedKey(id)) ?? "[]");
