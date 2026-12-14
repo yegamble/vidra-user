@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseVast } from "../vast";
 
 const base = "https://ads.example/tags/main.xml";
@@ -12,6 +12,22 @@ function inline(creative: string, metadata = "") {
 }
 
 describe("parseVast", () => {
+  it("prefers decodable files, keeping just one distinct passive alternate from the same creative", () => {
+    const files = '<MediaFile type="video/webm">/first.webm</MediaFile>' + media + media
+      + '<MediaFile type="video/mp4" apiFramework="VPAID">/active.mp4</MediaFile>'
+      + '<MediaFile type="video/mp4">/backup.mp4</MediaFile>';
+    const probe = vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation(type =>
+      type === "video/mp4" ? "probably" : "");
+    try {
+      expect(parseVast(inline(linear(undefined, "", files)), base)).toMatchObject({
+        mediaUrl: "https://ads.example/media/ad.mp4", mediaFallbackUrl: "https://ads.example/backup.mp4",
+      });
+      probe.mockImplementation(() => { throw new Error("no probe"); });
+      expect(parseVast(inline(linear(undefined, "", files)), base)).toMatchObject({
+        mediaUrl: "https://ads.example/first.webm", mediaFallbackUrl: "https://ads.example/media/ad.mp4",
+      });
+    } finally { probe.mockRestore(); }
+  });
   it("keeps progress beacons with their offset, even on a wrapper that has no duration", () => {
     const events = `<TrackingEvents>
       <Tracking event="progress" offset="00:00:10.000">/view</Tracking>
