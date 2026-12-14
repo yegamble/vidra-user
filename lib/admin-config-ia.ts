@@ -760,7 +760,7 @@ export const META: Record<string, SettingMeta> = {
   //     on an unreachable backend would be the worse failure.
   branding_hide_software_name: {
     label: "Hide software name",
-    help: "White-label this instance: removes “Vidra” and “Powered by Vidra” from public and signed-in pages, downloads, the PWA name and the About page. Product icons and decorative ribbons are replaced by custom or neutral branding. The public documents that describe the build (/version, the instance document and NodeInfo) stop naming the software and its version too; admin pages still show what you are running. Cookie, header and browser-storage names are unchanged, so the software is still recognisable to someone who reads the page source. Visitors see the change within about a minute; reload this browser to see it here. If the frontend cannot reach the API it falls back to showing the software name.",
+    help: "White-label this instance: removes “Vidra” and “Powered by Vidra” from public and signed-in pages, downloads, the PWA name and the About page. Product icons and decorative ribbons are replaced by custom or neutral branding. The public documents that describe the build (/version, the instance document and NodeInfo) stop naming the software and its version too; admin pages still show what you are running. Cookie, header and browser-storage names are unchanged, so the software is still recognisable to someone who reads the page source or its network traffic. Visitors see the change within about a minute; reload this browser to see it here. If the frontend cannot reach the API it falls back to showing the software name.",
     control: "toggle",
     page: "general",
     section: "branding",

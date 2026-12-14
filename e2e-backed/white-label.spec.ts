@@ -17,10 +17,12 @@ import { ADMIN_EMAIL, ADMIN_PASSWORD, API_URL, adminToken, instanceAbout } from 
 // address, and page.route intercepts browser requests only). So the surfaces
 // this file sweeps are exactly the ones no other automated check can reach.
 //
-// Machine-readable identifiers are OUT of scope by design and are not swept:
-// NodeInfo, /version, cookie and header names, localStorage keys and the
-// `vidra_export` archive envelope all keep identifying the software. So is
-// /admin — an operator must still be able to tell what they are running.
+// Machine-readable identifiers are OUT of scope here and are not swept. Core
+// empties the build's self-description (/version, NodeInfo, the instance
+// document's software block) and pins that in its own suite; cookie and header
+// names, localStorage keys and the `vidra_export` archive envelope all keep
+// identifying the software. So does /admin — an operator must still be able to
+// tell what they are running.
 //
 // WRITE-ONLY in this loop (npm run e2e:backed), never part of the mocked
 // `npm run ci` gate.
