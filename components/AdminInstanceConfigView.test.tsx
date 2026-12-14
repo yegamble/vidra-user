@@ -811,11 +811,18 @@ describe("white-label toggle placement (General → Branding)", () => {
     expect(help.textContent).toMatch(/downloads/);
     expect(help.textContent).toMatch(/PWA name/);
 
-    // WHAT IT DOES NOT: admin pages and machine-readable documents keep
-    // identifying the software, on purpose.
-    expect(help.textContent).toMatch(/Presentation only/);
-    expect(help.textContent).toMatch(/admin pages and machine-readable documents/);
-    expect(help.textContent).toMatch(/NodeInfo/);
+    // THE PUBLIC DOCUMENTS TOO: /version, the instance document and NodeInfo
+    // stop describing the build. The help used to promise the opposite
+    // ("Presentation only"), which is what made the switch cosmetic.
+    expect(help.textContent).not.toMatch(/Presentation only/);
+    expect(help.textContent).toMatch(/\/version, the instance document and NodeInfo/);
+    expect(help.textContent).toMatch(/stop naming the software and its version/);
+
+    // WHAT IT DOES NOT: admin pages keep saying what is running, and the names
+    // of cookies, headers and browser storage do not move — an operator who
+    // needs more than a white label has to be told this is not it.
+    expect(help.textContent).toMatch(/admin pages still show what you are running/);
+    expect(help.textContent).toMatch(/still recognisable to someone who reads the page source/);
 
     // WHEN: not instantly — the public document is cached ~60s, and the admin's
     // own browser holds its copy until reloaded.

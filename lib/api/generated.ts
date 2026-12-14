@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Build version metadata
-         * @description Reports the running build's version, git commit, build date, and Go toolchain. Exposes build information only — never secrets or config.
+         * @description Reports the running build's version, git commit, build date, and Go toolchain. Exposes build information only — never secrets or config. On a white-labelled instance (branding_hide_software_name) every field is an empty string; /schemaz, on loopback, still reports the build.
          */
         get: operations["getVersion"];
         put?: never;
@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Instance discovery metadata
-         * @description Minimal NodeInfo-style document describing this instance.
+         * @description Minimal NodeInfo-style document describing this instance. When white-labelled, software is the placeholder "unknown" / "0.0.0".
          */
         get: operations["getNodeInfo"];
         put?: never;
@@ -7207,7 +7207,7 @@ export interface components {
                 };
                 /** @description Hide the textual instance name in the header (meaningful once a header logo is set). */
                 hide_instance_name: boolean;
-                /** @description White-label: hide the software name ("Vidra") and every "Powered by" attribution from public and signed-in surfaces (branding_hide_software_name). Machine-readable identifiers (NodeInfo, /version, cookie and header names) are unchanged. */
+                /** @description White-label: hide the software name ("Vidra") and every "Powered by" attribution from public and signed-in surfaces (branding_hide_software_name). When true, the software block of this document, /version and NodeInfo stop describing the build too. Cookie, header and other protocol names are unchanged, so the software remains recognisable. */
                 hide_software_name: boolean;
             };
             /** @description Operator-tuned client behaviour defaults (W5/W9 consume): what anonymous visitors see first and how publish forms are seeded. */
