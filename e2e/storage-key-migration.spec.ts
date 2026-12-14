@@ -64,6 +64,27 @@ test("a browser holding the previous release's keys keeps its choices", async ({
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+// The theme is re-applied by lib/theme.ts, which helps only on a route whose
+// scripts load it. The standalone routes render without the site header that
+// imports it on ordinary pages, so they are the ones worth proving: a visitor
+// whose first page after the upgrade is a sign-in link or an embedded player
+// must not be left on the wrong theme.
+for (const landing of ["/login", "/embed/v1"]) {
+  test(`a migrated theme is applied when the first page is ${landing}`, async ({ page }) => {
+    await page.goto(SEED_DOCUMENT);
+    await page.evaluate(() => localStorage.setItem("vidra.theme", "dark"));
+
+    await page.goto(landing);
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const stored = await page.evaluate(() => ({
+      next: localStorage.getItem("app.theme"),
+      legacy: localStorage.getItem("vidra.theme"),
+    }));
+    expect(stored).toEqual({ next: "dark", legacy: null });
+  });
+}
+
 test("the page source names no storage key after the software", async ({ request }) => {
   // The pre-paint scripts are inlined into the HTML, so their keys are readable
   // without running anything. This is the document a logged-out visitor is

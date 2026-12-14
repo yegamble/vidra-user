@@ -15,9 +15,16 @@
 // shelves, broadcast dismissal) run before any module does, and they read only
 // the new name — an inline fallback would put the old name back in the page
 // source. So on a browser's first load after the rename those three paint as if
-// nothing were stored. lib/theme.ts re-applies a migrated theme the moment it
-// loads (storageKeyMigrated below); the other two are a one-off flash that the
-// components correct on hydration.
+// nothing were stored, and stay that way until the page's scripts have loaded:
+// lib/theme.ts then re-applies a migrated theme (storageKeyMigrated below) and
+// the other two are corrected by their components on hydration. On a slow
+// connection that is a visibly wrong first paint, once per browser.
+//
+// It is also ONE-WAY. A browser that has loaded this build holds only the new
+// names, so rolling the frontend back to a release that reads the old ones
+// resets every stored choice to its default. Most of that is cosmetic (theme,
+// volume, sidebar); restricted mode is not — it defaults to off, so a rollback
+// silently turns the filter off for a device that had it on.
 
 /** The prefix of every key. Deliberately generic. */
 const NAMESPACE = "app.";

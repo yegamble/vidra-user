@@ -11,12 +11,23 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = join(__dirname, "..");
 const SOURCE_DIRS = ["app", "components", "lib"];
+// Root-level modules that ship to the browser or run per request.
+const SOURCE_FILES = ["proxy.ts", "instrumentation.ts"];
 
-// A quoted literal that starts with the software's name and a dot. Storage keys
-// were the only identifiers written that way (in-page event names use a colon
-// and are not persisted), so this is the storage convention and nothing else.
-// `.example` is the reserved test hostname, not a key.
-const NAMED_KEY = /["'`]vidra\.(?!example)[a-z]/i;
+// A quoted literal that starts with the software's name and a dot, including a
+// template head (`…${id}`) and a digit. `.example` is the reserved test
+// hostname, not a key.
+//
+// What this CANNOT forbid yet: the colon form. Four of the old keys were
+// written "<software>:<name>", but so is every in-page event name, and those
+// are still in the tree — a colon rule would fail on all of them. Until they
+// are renamed, a colon-style key is caught only by BARE_LITERAL below (when it
+// is passed straight to a storage call) and by review.
+const NAMED_KEY = /["'`]vidra\.(?!example)[a-z0-9$]/i;
+
+// A string literal handed directly to a storage call. Whatever it is named, it
+// bypasses the seam, so it is neither namespaced nor migrated.
+const BARE_LITERAL = /\b(?:localStorage|sessionStorage|storage)\s*\.\s*(?:getItem|setItem|removeItem)\(\s*["'`]/i;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -27,13 +38,38 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+function allSources(): string[] {
+  return [
+    ...SOURCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))),
+    ...SOURCE_FILES.map((file) => join(ROOT, file)),
+  ].map((path) => relative(ROOT, path));
+}
+
 describe("storage key naming", () => {
   it("no module spells a storage key after the software", () => {
-    const offenders = SOURCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir)))
-      .map((path) => relative(ROOT, path))
+    const offenders = allSources()
       // The migration has to name what it migrates away from.
       .filter((path) => path !== join("lib", "storage-keys.ts"))
       .filter((path) => NAMED_KEY.test(readFileSync(join(ROOT, path), "utf8")));
     expect(offenders, "build the key with storageKey() from lib/storage-keys.ts").toEqual([]);
+  });
+
+  it("no module passes a bare literal to a storage call", () => {
+    const offenders = allSources().filter((path) => BARE_LITERAL.test(readFileSync(join(ROOT, path), "utf8")));
+    expect(offenders, "build the key with storageKey() from lib/storage-keys.ts").toEqual([]);
+  });
+
+  it("recognises the ways a named key gets written", () => {
+    // The rule is a regular expression; pin what it is relied on to catch so a
+    // later edit cannot quietly narrow it.
+    for (const source of ['"vidra.new-key"', "'vidra.new-key'", "`vidra.${id}`", '"vidra.2fa"', '"Vidra.theme"']) {
+      expect(NAMED_KEY.test(source), source).toBe(true);
+    }
+    expect(NAMED_KEY.test('"https://vidra.example/watch"')).toBe(false);
+    expect(NAMED_KEY.test('"vidra.example"')).toBe(false);
+    for (const source of ['localStorage.getItem("anything")', "sessionStorage.setItem('k', v)", "storage.removeItem(`k`)"]) {
+      expect(BARE_LITERAL.test(source), source).toBe(true);
+    }
+    expect(BARE_LITERAL.test("localStorage.getItem(THEME_KEY)")).toBe(false);
   });
 });
