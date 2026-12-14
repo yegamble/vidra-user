@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useRef, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { InstanceAdsProvider } from "@/components/InstanceAdsProvider";
+import { EmbedVideo } from "@/components/EmbedPlayer";
+import { parseEmbedParams } from "@/lib/embed-params";
+import { setInstanceDefaultsForTests } from "@/lib/instance-defaults";
 import { StaffDocumentBoundary } from "@/components/StaffDocumentBoundary";
 import type { Video } from "@/lib/api";
 import type { InstanceResponse } from "@/lib/api/types";
@@ -67,6 +70,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.useRealTimers(); resetPlayerSettings();
+  setInstanceDefaultsForTests(null);
   Reflect.deleteProperty(document, "pictureInPictureElement"); Reflect.deleteProperty(document, "exitPictureInPicture"); });
 const content = () => screen.getByTestId("content-video") as HTMLVideoElement;
 const adMedia = () => screen.getByRole("region", { name: "Advertisement" }).querySelector("video")!;
@@ -110,12 +114,23 @@ it("makes content inert during ads, blocks global seeking, and inherits content 
   expect(video.currentTime).toBe(0); expect(vi.mocked(video.play).mock.calls).toHaveLength(calls);
 });
 
-it("holds explicit embed autoplay through pending config and starts the ad before content", async () => {
+it("holds embed autoplay through pending config until an explicit start", async () => {
   const view = render(<Harness variant="embed" autoplay adBreaks={{ pending: true }} />);
   expect(content().hasAttribute("src")).toBe(false); expect(mocks.loadVast).not.toHaveBeenCalled();
   view.rerender(<Harness variant="embed" autoplay adBreaks={{ before: "/vast" }} />);
+  expect(mocks.loadVast).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
   expect(mocks.loadVast).toHaveBeenCalledOnce(); await deliver();
   expect(adMedia()).toBeTruthy(); expect(mocks.onPlay).not.toHaveBeenCalled();
+});
+
+it("requires a fresh play action even when start-on-open is enabled", () => {
+  resetPlayerSettings();
+  setInstanceDefaultsForTests({ player_autoplay: true });
+  render(<Harness adBreaks={{ before: "/ad" }} />);
+  expect(mocks.loadVast).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  expect(mocks.loadVast).toHaveBeenCalledOnce();
 });
 
 it("renders mid/post ads without an early end card and releases the real content end afterward", async () => {
@@ -227,7 +242,18 @@ it("renders the instance's custom ad labels", async () => {
 it("requests no tag in an embed when the instance turns embed ads off", () => {
   withInstanceAds({ embed_enabled: false }, { variant: "embed", autoplay: true });
   expect(mocks.loadVast).not.toHaveBeenCalled();
+  expect(content().play).toHaveBeenCalledOnce();
   expect(content().getAttribute("src")).toBe("/content.mp4");
+});
+
+it("does not let an embed's canplay event auto-start a mid/post-only placement", () => {
+  render(<InstanceAdsProvider ads={{ ...INSTANCE_ADS, ...MID, postroll_tag_url: "/post" }}>
+    <EmbedVideo video={VIDEO} params={parseEmbedParams("?autoplay=1")} playbackToken={null} />
+  </InstanceAdsProvider>);
+  fireEvent.canPlay(content());
+  expect(content().play).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  expect(content().play).toHaveBeenCalledOnce();
 });
 
 it("still runs ads on the watch page when embed ads are off, and in embeds when they are on", () => {
@@ -236,5 +262,7 @@ it("still runs ads on the watch page when embed ads are off, and in embeds when 
   expect(mocks.loadVast).toHaveBeenCalledOnce();
   cleanup(); mocks.loadVast.mockClear();
   withInstanceAds({ embed_enabled: true }, { variant: "embed", autoplay: true });
+  expect(mocks.loadVast).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
   expect(mocks.loadVast).toHaveBeenCalledOnce();
 });

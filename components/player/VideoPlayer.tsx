@@ -344,7 +344,10 @@ export function VideoPlayer({
   // primeInstanceDefaults(), fired from the mount effect below; settlement
   // re-notifies through the same subscription, re-running the effect.
   const watchStartOnOpen = useSyncExternalStore(subscribeAutoplay, readStartOnOpen, serverStartOnOpen);
-  const startOnOpen = variant === "watch" ? watchStartOnOpen : autoplay;
+  // A page load, automatic next video or embed flag is not a play gesture.
+  // Wait for the transport even if the first paid slot comes later in the video.
+  const needsPlay = adBreaks?.pending || adBreaks?.before || adBreaks?.mid || adBreaks?.after;
+  const startOnOpen = !needsPlay && (variant === "watch" ? watchStartOnOpen : autoplay);
 
   // The signed-in user's effective player defaults (PLAY-07 / W1.6). speed,
   // theater and autoplay flow through the session stores above (whose fallback is
@@ -645,7 +648,7 @@ export function VideoPlayer({
   // for the whole mount — the media-element subscription registers it as a
   // listener and must never re-subscribe just because the store notified.
   const startOnOpenRef = useRef(startOnOpen);
-  useEffect(() => {
+  useLayoutEffect(() => {
     startOnOpenRef.current = startOnOpen;
   }, [startOnOpen]);
 
@@ -659,7 +662,7 @@ export function VideoPlayer({
     if (viewerActed.current) return;
     const el = videoRef.current;
     if (!el || !el.paused) return;
-    if (adState.current.requestPlay()) return;
+    if (adState.current.blocked) return;
     // HOLD UNTIL A SOURCE EXISTS. On an SPA feed→watch navigation the defaults
     // store and the per-user layer are already settled, so this effect ran on
     // the FIRST render — before the engine attached anything (in hls.js mode the

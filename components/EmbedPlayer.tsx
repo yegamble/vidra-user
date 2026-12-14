@@ -209,14 +209,7 @@ export function EmbedVideo({
     if (!el) return;
     if (params.muted) el.muted = true;
     el.loop = params.loop;
-    // Autoplay is best-effort: a policy refusal (NotAllowedError) leaves the
-    // video paused rather than forcing sound or a muted retry.
-    // Wait for canplay: play() before hls.js attaches the source is aborted.
-    const tryAutoplay = () => void el.play().catch(() => {});
-    if (params.autoplay) {
-      if (el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) tryAutoplay();
-      else el.addEventListener("canplay", tryAutoplay, { once: true });
-    }
+    // VideoPlayer owns autoplay, including source readiness and ad eligibility.
     const { stopAt } = params;
     const onTime = () => {
       if (stopAt !== null && el.currentTime >= stopAt) {
@@ -240,7 +233,6 @@ export function EmbedVideo({
     return () => {
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("ended", onEndedEv);
-      el.removeEventListener("canplay", tryAutoplay);
       if (onMeta) {
         el.removeEventListener("loadedmetadata", onMeta);
         el.removeEventListener("vidra:player-ready", onMeta);
