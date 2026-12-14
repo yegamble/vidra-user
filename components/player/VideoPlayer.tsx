@@ -23,6 +23,7 @@ import { PrerollAd } from "@/components/player/PrerollAd";
 import { useVastPreroll } from "@/components/player/use-vast-preroll";
 import { useStaffDocument } from "@/components/StaffDocumentBoundary";
 import { useVastBreaks } from "@/components/player/use-vast-breaks";
+import { reportBreak } from "@/lib/vast-metrics";
 import { markVastPlayed } from "@/lib/vast-cooldown";
 import { useT } from "@/components/I18nProvider";
 import {
@@ -249,10 +250,10 @@ export function VideoPlayer({
         skipAfter: instanceAds.skip_after_seconds ?? 5, controls: instanceAds.controls ?? true,
         skipCountdown: instanceAds.skip_countdown, skipLabel: instanceAds.skip_label,
         remainingMessage: instanceAds.remaining_message } : null;
-  const pre = useVastPreroll(videoRef, video.id, adBreaks?.pending ? undefined : adBreaks?.before ?? null, adBreaks?.cooldown ?? 0);
+  const pre = useVastPreroll(videoRef, video.id, adBreaks?.pending ? undefined : adBreaks?.before ?? null, adBreaks?.cooldown ?? 0, variant);
   const breaks = useVastBreaks(videoRef, video.id, adBreaks?.mid ?? null, adBreaks?.midAt ?? 300,
     adBreaks?.after ?? null, adBreaks?.minDuration ?? 0, adBreaks?.cooldown ?? 0, adBreaks?.midPercent ?? 0, stopAt,
-    adBreaks?.midInterval ?? 0);
+    adBreaks?.midInterval ?? 0, variant);
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !pre.blocked || adBreaks?.pending) return;
@@ -1464,6 +1465,8 @@ export function VideoPlayer({
       {overlay}
       </div>
       {adActive ? ad ? <PrerollAd key={`${video.id}-${ad.mediaUrl}`} ad={ad} onDone={finishAd}
+        transport={pre.active ? pre.transport : undefined}
+        onMetric={stage => reportBreak(pre.active ? "pre" : breaks.placement, variant, stage)}
         onStart={markVastPlayed} initialVolume={volume} initialMuted={muted}
         showControls={adBreaks?.controls ?? true} skipAfterSeconds={adBreaks?.skipAfter}
         skipCountdown={adBreaks?.skipCountdown} skipLabel={adBreaks?.skipLabel} remainingMessage={adBreaks?.remainingMessage} />

@@ -266,3 +266,21 @@ it("still runs ads on the watch page when embed ads are off, and in embeds when 
   fireEvent.click(screen.getByRole("button", { name: "Play" }));
   expect(mocks.loadVast).toHaveBeenCalledOnce();
 });
+
+it("retains a single impression across embed transport pause and resume", async () => {
+  render(<Harness variant="embed" adBreaks={{ before: "/vast" }} />);
+  const command = (action: string) => act(() => {
+    content().dispatchEvent(new Event(`vidra:${action}-request`, { cancelable: true }));
+  });
+  command("play"); await deliver();
+  const video = adMedia();
+  fireEvent.playing(video);
+  command("pause");
+  expect(video.paused).toBe(true);
+  command("play");
+  expect(adMedia()).toBe(video);
+  expect(video.paused).toBe(false);
+  fireEvent.playing(video);
+  expect(mocks.loadVast).toHaveBeenCalledOnce();
+  expect(mocks.markVastPlayed).toHaveBeenCalledOnce();
+});

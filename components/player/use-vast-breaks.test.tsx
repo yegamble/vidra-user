@@ -118,7 +118,7 @@ it("uses the actual media duration for a percentage rather than metadata-derived
   expect(loadVast).not.toHaveBeenCalled();
   act(() => { el.currentTime = 120; el.dispatchEvent(new Event("timeupdate")); });
   expect(result.current.active).toBe(true);
-  expect(loadVast).toHaveBeenCalledExactlyOnceWith("https://ads.test/mid", expect.any(AbortSignal));
+  expect(loadVast).toHaveBeenCalledExactlyOnceWith("https://ads.test/mid", expect.any(AbortSignal), expect.any(Function));
 });
 
 it("leaves 100 percent to the post-roll without requesting a duplicate mid-roll", async () => {
@@ -130,7 +130,7 @@ it("leaves 100 percent to the post-roll without requesting a duplicate mid-roll"
   el.addEventListener("ended", ended);
   act(() => el.dispatchEvent(new Event("ended")));
   await waitFor(() => expect(result.current.ad).not.toBeNull());
-  expect(loadVast).toHaveBeenCalledExactlyOnceWith("https://ads.test/post", expect.any(AbortSignal));
+  expect(loadVast).toHaveBeenCalledExactlyOnceWith("https://ads.test/post", expect.any(AbortSignal), expect.any(Function));
   expect(ended).not.toHaveBeenCalled();
   act(() => result.current.finish());
   expect(ended).toHaveBeenCalledOnce();
@@ -152,7 +152,7 @@ it("still requests a mid-roll before the clip stop", () => {
   const { el, result } = setup(0, 40);
   act(() => { el.currentTime = 30; el.dispatchEvent(new Event("timeupdate")); });
   expect(result.current.active).toBe(true);
-  expect(loadVast).toHaveBeenCalledExactlyOnceWith("https://ads.test/mid", expect.any(AbortSignal));
+  expect(loadVast).toHaveBeenCalledExactlyOnceWith("https://ads.test/mid", expect.any(AbortSignal), expect.any(Function));
 });
 
 function repeating(interval = 900, cooldown = 0) {
@@ -263,4 +263,13 @@ it("still resumes a looping element held at its end, and a mid-roll short of the
     expect(ended).not.toHaveBeenCalled();
     unmount();
   }
+});
+
+it("does not pause or request ads in a hidden tab", () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  vi.mocked(loadVast).mockClear();
+  const { el } = setup();
+  act(() => { el.currentTime = 31; el.dispatchEvent(new Event("timeupdate")); el.dispatchEvent(new Event("ended")); });
+  expect(loadVast).not.toHaveBeenCalled();
+  expect(el.pause).not.toHaveBeenCalled();
 });

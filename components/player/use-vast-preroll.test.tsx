@@ -165,3 +165,22 @@ it("holds an explicit API play request before native autoplay policy can reject 
   expect(h.play).not.toHaveBeenCalled(); expect(h.result.current.active).toBe(true);
   await deliver(); act(() => h.result.current.finish()); request(); expect(allowed).toBe(true);
 });
+
+it("reports a cooldown once and never discloses the tag or video", () => {
+  canPlayVast.mockReturnValue(false);
+  const h = setup("/private-tag", 60);
+  const stages: unknown[] = [];
+  const record = (e: Event) => stages.push((e as CustomEvent).detail);
+  window.addEventListener("vidra:vast", record);
+  try { h.request(); h.request(); } finally { window.removeEventListener("vidra:vast", record); }
+  expect(stages).toEqual(["opportunity", "cooldown"].map(stage => ({ placement: "pre", surface: "watch", stage })));
+});
+
+it("releases content without reading storage or loading a tag if the host declines", () => {
+  const h = setup();
+  window.addEventListener("vidra:vast-policy", e => e.preventDefault(), { once: true });
+  h.request();
+  expect(h.result.current.blocked).toBe(false);
+  expect(canPlayVast).not.toHaveBeenCalled();
+  expect(loadVast).not.toHaveBeenCalled();
+});

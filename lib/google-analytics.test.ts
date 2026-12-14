@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { analyticsPage, syncGoogleAnalytics } from "./google-analytics";
+import { analyticsPage, sendVastMetric, syncGoogleAnalytics } from "./google-analytics";
 
 function commands() {
   return (window.dataLayer ?? []).map((entry) => Array.from(entry as ArrayLike<unknown>));
 }
 function views() { return commands().filter((entry) => entry[0] === "event"); }
 beforeEach(() => {
+  history.replaceState(null, "", "/");
   syncGoogleAnalytics(null, "/", "nonce");
   document.querySelectorAll("script[data-vidra-analytics]").forEach((script) => script.remove());
   window.dataLayer = [];
@@ -16,6 +17,9 @@ beforeEach(() => {
 describe("analytics page privacy", () => {
   it("maps public routes to static categories, dropping identifiers", () => {
     expect(analyticsPage("/videos/secret-id")).toBe("/videos");
+    expect(analyticsPage("/v/abcdefghijk")).toBe("/videos");
+    expect(analyticsPage("/v/abcdefghijk/edit")).toBeNull();
+    expect(analyticsPage("/v/abcdefghijk?secret")).toBeNull();
     expect(analyticsPage("/channels/private-handle")).toBe("/channels");
     expect(analyticsPage("/search")).toBe("/search");
     expect(analyticsPage("/")).toBe("/");
@@ -24,6 +28,53 @@ describe("analytics page privacy", () => {
   });
   it.each(["/messages/secret", "/admin", "/settings", "/login", "/embed/video", "/studio", "/unknown", "/videos/id/edit", "/search?token=secret"])("excludes %s", (path) => {
     expect(analyticsPage(path)).toBeNull();
+  });
+});
+
+describe("VAST metrics", () => {
+  it("queues a sanitized event while the tag is loading, then continues after load", () => {
+    history.replaceState(null, "", "/v/abcdefghijk?secret#fragment");
+    syncGoogleAnalytics("G-VAST123", location.pathname, "nonce");
+    sendVastMetric("pre", "request");
+    const safe = { send_to: "G-VAST123", page_location: `${location.origin}/videos`, page_title: "Videos", page_referrer: "" };
+    expect(views()).toEqual([["event", "vast_pre_request", safe]]);
+    document.querySelector("script[data-vidra-analytics]")!.dispatchEvent(new Event("load"));
+    sendVastMetric("mid", "ten_seconds");
+    sendVastMetric("post", "complete");
+    expect(views().slice(1)).toEqual([
+      ["event", "page_view", safe],
+      ["event", "vast_mid_ten_seconds", safe],
+      ["event", "vast_post_complete", safe],
+    ]);
+    expect(JSON.stringify(commands())).not.toMatch(/abcdefghijk|secret|fragment/);
+  });
+
+  it("requires consent and an active, enabled tag, including after revocation", () => {
+    history.replaceState(null, "", "/videos/one");
+    sendVastMetric("pre", "request");
+    expect(commands()).toEqual([]);
+    syncGoogleAnalytics("G-VAST456", location.pathname, "nonce");
+    sendVastMetric("mid", "opportunity");
+    window["ga-disable-G-VAST456"] = true;
+    sendVastMetric("pre", "request");
+    syncGoogleAnalytics(null, location.pathname, "nonce");
+    sendVastMetric("post", "complete");
+    expect(views().map((row) => row[1])).toEqual(["vast_mid_opportunity"]);
+  });
+
+  it("drops arbitrary names, stale visits, embeds and non-video pages", () => {
+    history.replaceState(null, "", "/videos/one");
+    syncGoogleAnalytics("G-VAST789", location.pathname, "nonce");
+    sendVastMetric("pre", "request_secret");
+    sendVastMetric("secret" as "pre", "request");
+    history.replaceState(null, "", "/videos/two");
+    sendVastMetric("pre", "request");
+    for (const path of ["/embed/example", "/about"]) {
+      history.replaceState(null, "", path);
+      syncGoogleAnalytics("G-VAST789", path, "nonce");
+      sendVastMetric("pre", "request");
+    }
+    expect(views()).toEqual([]);
   });
 });
 
