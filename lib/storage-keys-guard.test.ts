@@ -18,16 +18,19 @@ const SOURCE_FILES = ["proxy.ts", "instrumentation.ts"];
 // template head (`…${id}`) and a digit. `.example` is the reserved test
 // hostname, not a key.
 //
-// What this CANNOT forbid yet: the colon form. Four of the old keys were
+// What this CANNOT forbid yet: the colon form. Three of the old keys were
 // written "<software>:<name>", but so is every in-page event name, and those
 // are still in the tree — a colon rule would fail on all of them. Until they
 // are renamed, a colon-style key is caught only by BARE_LITERAL below (when it
 // is passed straight to a storage call) and by review.
 const NAMED_KEY = /["'`]vidra\.(?!example)[a-z0-9$]/i;
 
-// A string literal handed directly to a storage call. Whatever it is named, it
-// bypasses the seam, so it is neither namespaced nor migrated.
-const BARE_LITERAL = /\b(?:localStorage|sessionStorage|storage)\s*\.\s*(?:getItem|setItem|removeItem)\(\s*["'`]/i;
+// A string literal handed directly to a storage method, whatever the receiver
+// is called (`localStorage.getItem("…")`, `store()?.getItem("…")`). Whatever
+// the key is named, it bypasses the seam, so it is neither namespaced nor
+// migrated. A literal bound to a constant first is NOT caught here — that is
+// NAMED_KEY's job for the dotted name, and review's for anything else.
+const BARE_LITERAL = /\??\.\s*(?:getItem|setItem|removeItem)\??\.?\(\s*["'`]/;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -67,7 +70,14 @@ describe("storage key naming", () => {
     }
     expect(NAMED_KEY.test('"https://vidra.example/watch"')).toBe(false);
     expect(NAMED_KEY.test('"vidra.example"')).toBe(false);
-    for (const source of ['localStorage.getItem("anything")', "sessionStorage.setItem('k', v)", "storage.removeItem(`k`)"]) {
+    for (const source of [
+      'localStorage.getItem("anything")',
+      "sessionStorage.setItem('k', v)",
+      "storage.removeItem(`k`)",
+      'store()?.getItem("k")',
+      'localStorage?.getItem("k")',
+      'localStorage.getItem?.("k")',
+    ]) {
       expect(BARE_LITERAL.test(source), source).toBe(true);
     }
     expect(BARE_LITERAL.test("localStorage.getItem(THEME_KEY)")).toBe(false);

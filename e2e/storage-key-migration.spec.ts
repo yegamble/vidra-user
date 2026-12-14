@@ -65,8 +65,9 @@ test("a browser holding the previous release's keys keeps its choices", async ({
 });
 
 // The theme is re-applied by lib/theme.ts, which helps only on a route whose
-// scripts load it. The standalone routes render without the site header that
-// imports it on ordinary pages, so they are the ones worth proving: a visitor
+// scripts load it. The standalone routes render no site header — the component
+// through which every page's bundle picks the module up — so they are the ones
+// worth proving rather than inferring from the import graph: a visitor
 // whose first page after the upgrade is a sign-in link or an embedded player
 // must not be left on the wrong theme.
 for (const landing of ["/login", "/embed/v1"]) {
