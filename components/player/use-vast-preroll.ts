@@ -13,6 +13,7 @@ type View = { id: string; passed: boolean; active: boolean; ad: VastDocument | n
 /** Content keeps its own media element; callers suspend its engine while blocked. */
 export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id: string,
   tagUrl: string | null | undefined, cooldownSeconds = 0, surface: AdSurface = "watch") {
+  const transport = useRef<{ play(): void; pause(): void } | null>(null);
   const scope = useRef<Run>(fresh(id));
   const [view, setView] = useState<View>({ id, passed: false, active: false, ad: null });
   const publish = useCallback((run: Run) => {
@@ -53,6 +54,7 @@ export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id:
     const run = scope.current;
     if (tagUrl === null || (tagUrl !== undefined && run.id === id && run.passed)) return false;
     if (run.id === id && run.live) {
+      if (transport.current) { transport.current.play(); return true; }
       const position = videoRef.current?.currentTime;
       if (position && Number.isFinite(position)) run.position = position;
       run.intent = true; publish(run); start(run, tagUrl);
@@ -86,12 +88,16 @@ export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id:
         el.pause();
       }
     };
+    // Pausing the parent transport must not remount a live ad and resend its impression.
+    const onPauseRequest = () => {
+      if (transport.current) { transport.current.pause(); return; }
+      run.intent = false; run.resume = false; publish(run);
+    };
     const onPause = (event: Event) => {
       if (run.pauses > 0 || tagUrl === undefined || (tagUrl !== null && !run.passed)) event.stopImmediatePropagation();
       if (run.pauses > 0) { run.pauses--; return; }
-      run.intent = false; run.resume = false; publish(run);
+      onPauseRequest();
     };
-    const onPauseRequest = () => { run.intent = false; run.resume = false; publish(run); };
     const onPlayRequest = (event: Event) => { if (requestPlay()) event.preventDefault(); };
     const onSource = () => resume(run);
     const onMetadata = () => {
@@ -119,5 +125,5 @@ export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id:
   }, [id, tagUrl, videoRef, requestPlay, publish, resume]);
   const current = view.id === id ? view : null;
   const blocked = tagUrl === undefined || (tagUrl !== null && !current?.passed);
-  return { blocked, active: blocked && !!current?.active, ad: current?.ad ?? null, requestPlay, finish };
+  return { transport, blocked, active: blocked && !!current?.active, ad: current?.ad ?? null, requestPlay, finish };
 }

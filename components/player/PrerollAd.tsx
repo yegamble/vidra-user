@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useT } from "@/components/I18nProvider";
 import { Spinner } from "@/components/ui/Spinner";
 import { PauseGlyph, PlayGlyph, VolumeHighGlyph, VolumeMutedGlyph } from "./icons";
@@ -10,9 +10,10 @@ import { trackVast } from "@/lib/vast-client";
 const template = (value: string | undefined, original: string, fallback: string) => !value?.trim() || value === original ? fallback : value;
 const secondsText = (value: string, seconds: number) => value.replaceAll("{seconds}", String(Math.max(0, Math.ceil(seconds))));
 
-export function PrerollAd({ ad, onDone, onStart, onMetric, initialVolume, initialMuted, showControls = true, skipAfterSeconds, skipCountdown, skipLabel, remainingMessage }: {
+export function PrerollAd({ ad, onDone, onStart, onMetric, transport, initialVolume, initialMuted, showControls = true, skipAfterSeconds, skipCountdown, skipLabel, remainingMessage }: {
   ad: VastDocument; onDone: () => void; onStart?: () => void; initialVolume?: number; initialMuted?: boolean;
   onMetric?: (event: string) => void;
+  transport?: Ref<{ play(): void; pause(): void }>;
   showControls?: boolean; skipAfterSeconds?: number; skipCountdown?: string; skipLabel?: string; remainingMessage?: string;
 }) {
   const t = useT();
@@ -86,6 +87,10 @@ export function PrerollAd({ ad, onDone, onStart, onMetric, initialVolume, initia
       else if (name !== "AbortError") mediaError();
     });
   }, [arm, clear, mediaError, metric, pauseIfHidden]);
+  useImperativeHandle(transport, () => ({
+    play: () => { if (videoRef.current?.paused) play(); },
+    pause: () => videoRef.current?.pause(),
+  }), [play]);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;

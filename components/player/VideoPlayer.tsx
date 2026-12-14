@@ -1465,6 +1465,7 @@ export function VideoPlayer({
       {overlay}
       </div>
       {adActive ? ad ? <PrerollAd key={`${video.id}-${ad.mediaUrl}`} ad={ad} onDone={finishAd}
+        transport={pre.active ? pre.transport : undefined}
         onMetric={stage => reportBreak(pre.active ? "pre" : breaks.placement, variant, stage)}
         onStart={markVastPlayed} initialVolume={volume} initialMuted={muted}
         showControls={adBreaks?.controls ?? true} skipAfterSeconds={adBreaks?.skipAfter}

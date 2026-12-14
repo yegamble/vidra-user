@@ -42,7 +42,7 @@ const vastStages = new Set([
   "tag_error", "tag_timeout", "wrapper_exhausted", "wrapper_recovered", "cancelled",
   "playable", "ad_playing", "impression_attempt", "impression_missing", "impression_error",
   "ten_seconds", "skip", "complete", "media_error", "media_fallback", "play_blocked",
-  "resume", "resume_error", "too_short", "deferred",
+  "resume", "resume_error", "too_short",
 ]);
 
 /** Only the existing consent-gated tag can collect events. Its queue is ready
