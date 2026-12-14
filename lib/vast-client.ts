@@ -1,5 +1,7 @@
-import { parseVast, type VastDocument } from "./vast";
+import { parseVastResponse, type VastChoice, type VastDocument } from "./vast";
 export type { VastDocument } from "./vast";
+export type VastLoadEvent = "no_fill" | "invalid_vast" | "tag_error" | "tag_timeout" | "wrapper_exhausted" | "wrapper_recovered";
+type Resolution = { ad: VastDocument; event?: "wrapper_recovered" } | Exclude<VastLoadEvent, "wrapper_recovered">;
 
 const MAX_XML_BYTES = 1024 * 1024;
 const MAX_WRAPPERS = 3;
@@ -57,32 +59,40 @@ function merge(wrappers: VastDocument[], inline: VastDocument): VastDocument {
   };
 }
 
-async function resolveTag(tagUrl: string, signal: AbortSignal): Promise<VastDocument | null> {
+async function resolveTag(tagUrl: string, signal: AbortSignal): Promise<Resolution> {
   let url = httpUrl(tagUrl);
+  if (!url) return "tag_error";
   const seen = new Set<string>();
-  const wrappers: VastDocument[] = [];
+  const wrappers: VastChoice[] = [];
   for (let depth = 0; url && depth <= MAX_WRAPPERS && !signal.aborted; depth++) {
-    if (seen.has(url)) return null;
+    if (seen.has(url)) return "wrapper_exhausted";
     seen.add(url);
     // Ad servers never receive application cookies, bearer tokens or referrers.
-    const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!response.ok || signal.aborted) return null;
+    const response: Response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!response.ok || signal.aborted) return "tag_error";
     const base = httpUrl(response.url || url);
-    if (!base || (base !== url && seen.has(base))) return null;
+    if (!base || (base !== url && seen.has(base))) return "wrapper_exhausted";
     seen.add(base);
-    const xml = await readXml(response, signal);
-    if (xml === null || signal.aborted) return null;
-    const document = parseVast(xml, base);
-    if (!document) return null;
-    if (document.mediaUrl) return merge(wrappers, document);
+    const xml = response.status === 204 ? "" : await readXml(response, signal);
+    if (xml === null || signal.aborted) return "invalid_vast";
+    const parent = wrappers.at(-1);
+    const document: VastChoice | "no_fill" | null = response.status === 204 ? "no_fill" : parseVastResponse(xml, base, parent);
+    if (document === "no_fill") {
+      // Only substitute an inline sibling from the same response. The failed
+      // wrapper owns no impression, but its ancestors still wrap the ad.
+      if (!parent?.noFillFallback) return "no_fill";
+      return { ad: merge(wrappers.slice(0, -1), parent.noFillFallback), event: "wrapper_recovered" };
+    }
+    if (!document) return "invalid_vast";
+    if (document.mediaUrl) return { ad: merge(wrappers, document) };
     wrappers.push(document);
     url = document.wrapperUrl ? httpUrl(document.wrapperUrl, base) : null;
   }
-  return null;
+  return "wrapper_exhausted";
 }
 
 /** One deadline covers fetches, streamed bodies and every wrapper. Ads fail open. */
-export async function loadVast(tagUrl: string, signal: AbortSignal): Promise<VastDocument | null> {
+export async function loadVast(tagUrl: string, signal: AbortSignal, report?: (event: VastLoadEvent) => void): Promise<VastDocument | null> {
   if (signal.aborted) return null;
   const controller = new AbortController();
   let stop!: () => void;
@@ -90,7 +100,11 @@ export async function loadVast(tagUrl: string, signal: AbortSignal): Promise<Vas
   const timer = setTimeout(stop, DEADLINE_MS);
   signal.addEventListener("abort", stop, { once: true });
   try {
-    return await Promise.race([resolveTag(tagUrl, controller.signal).catch(() => null), stopped]);
+    const result = await Promise.race([resolveTag(tagUrl, controller.signal).catch(() => "tag_error" as const), stopped]);
+    if (signal.aborted) return null;
+    const event = result === null ? "tag_timeout" : typeof result === "string" ? result : result.event;
+    try { if (event) report?.(event); } catch { /* Diagnostics must not affect playback. */ }
+    return result && typeof result !== "string" ? result.ad : null;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);
@@ -99,7 +113,8 @@ export async function loadVast(tagUrl: string, signal: AbortSignal): Promise<Vas
 }
 
 /** Passive, best-effort beacons; blocked tracking must never interrupt playback. */
-export function trackVast(urls: string[], errorCode: string | number = 900): void {
+export function trackVast(urls: string[], errorCode: string | number = 900, onFailure?: () => void): void {
+  const failed = () => { try { onFailure?.(); } catch { /* Best effort only. */ } };
   const macros: Record<string, string> = {
     ERRORCODE: String(errorCode), TIMESTAMP: new Date().toISOString(),
     CACHEBUSTING: String(Math.floor(10_000_000 + Math.random() * 90_000_000)),
@@ -112,7 +127,7 @@ export function trackVast(urls: string[], errorCode: string | number = 900): voi
       const url = httpUrl(expanded);
       if (url) void fetch(url, {
         credentials: "omit", referrerPolicy: "no-referrer", mode: "no-cors", keepalive: true,
-      }).catch(() => {});
-    } catch { /* Invalid URLs, synchronous fetch failures and blockers are harmless. */ }
+      }).catch(failed);
+    } catch { failed(); }
   }
 }
