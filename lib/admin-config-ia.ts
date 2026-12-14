@@ -744,11 +744,15 @@ export const META: Record<string, SettingMeta> = {
   },
   // GENERAL / Branding — the white-label switch, placed beside the logo panel
   // because hiding the software's name and uploading your own mark are one
-  // decision. The help text spells out three things an operator would otherwise
+  // decision. The help text spells out four things an operator would otherwise
   // discover by being surprised:
-  //   - the scope is deliberately asymmetric (admin pages and machine-readable
-  //     documents keep identifying the software, so an operator can still tell
-  //     what they are running and a peer can still negotiate with it);
+  //   - the scope reaches the public documents that describe the build
+  //     (/version, the instance document, NodeInfo), not only the pages — the
+  //     frontend inlines the instance document into every server-rendered
+  //     page, so leaving them set published what the pages hid. Admin pages
+  //     keep it, so an operator can still tell what they are running;
+  //   - it is a white label, not anonymity: cookie, header and browser-storage
+  //     names still spell the software, and the help must say so;
   //   - the change is not instant — the public instance document is cached for
   //     about a minute, and THIS browser holds its own copy until reloaded;
   //   - it fails toward SHOWING the name. A frontend that cannot read /instance
@@ -756,7 +760,7 @@ export const META: Record<string, SettingMeta> = {
   //     on an unreachable backend would be the worse failure.
   branding_hide_software_name: {
     label: "Hide software name",
-    help: "White-label this instance: removes “Vidra” and “Powered by Vidra” from public and signed-in pages, downloads, the PWA name and the About page. Product icons and decorative ribbons are replaced by custom or neutral branding. Presentation only — admin pages and machine-readable documents (NodeInfo, /version) still identify the software. Visitors see the change within about a minute; reload this browser to see it here. If the frontend cannot reach the API it falls back to showing the software name.",
+    help: "White-label this instance: removes “Vidra” and “Powered by Vidra” from public and signed-in pages, downloads, the PWA name and the About page. Product icons and decorative ribbons are replaced by custom or neutral branding. The public documents that describe the build (/version, the instance document and NodeInfo) stop naming the software and its version too; admin pages still show what you are running. Cookie, header and browser-storage names are unchanged, so the software is still recognisable to someone who reads the page source or its network traffic. Visitors see the change within about a minute; reload this browser to see it here. If the frontend cannot reach the API it falls back to showing the software name.",
     control: "toggle",
     page: "general",
     section: "branding",
