@@ -15,7 +15,7 @@ import { ConversationRail } from "./ConversationRail";
 // threads). Behaviour by breakpoint:
 //   • ≥ lg: a two-pane split — a fixed 360px conversation rail (always visible)
 //     beside the thread pane (empty-pane placeholder on /messages). The page
-//     itself never scrolls; each pane owns its scroll.
+//     shell can scroll past banners; each pane still scrolls its own history.
 //   • < lg: single-pane routing — /messages shows the rail full-width;
 //     /messages/[id] shows only the thread (its header carries a back chevron).
 // The whole shell is the page's single <main> landmark.
@@ -43,8 +43,8 @@ export function MessagingShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <PageShell data-messaging-shell="" gutters="desktop" className="flex min-h-0 lg:py-4">
-      <div className="flex min-h-0 min-w-0 flex-1 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border-subtle lg:bg-surface lg:shadow-soft">
+    <PageShell data-messaging-shell="" gutters="desktop" className="flex flex-col lg:py-4">
+      <div data-messaging-panes="" className="flex min-w-0 flex-1 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border-subtle lg:bg-surface lg:shadow-soft">
         <div
           className={cn(
             "min-h-0 min-w-0 flex-col lg:flex lg:w-[360px] lg:flex-none lg:shrink-0 lg:border-r lg:border-border-subtle",

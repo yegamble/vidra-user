@@ -210,6 +210,34 @@ async function routeMessages(page: Page, payload: Record<string, unknown>) {
   });
 }
 
+test("a late banner cannot collapse the thread or trap the composer below the viewport", async ({ page }) => {
+  await signIn(page);
+  await routeMessages(page, { messages: [peerMessage("m1", "first message")] });
+  await openThreadC1(page);
+  const message = page.getByText("first message", { exact: true });
+  const composer = page.getByLabel("Write a message");
+  await expect(message).toBeVisible();
+
+  // Simulate in-flow placements above and inside the page after the first paint.
+  await page.locator("[data-messaging-shell]").evaluate((shell) => {
+    const banner = document.createElement("aside");
+    banner.style.cssText = "height: 65dvh; flex-shrink: 0";
+    shell.before(banner);
+    const ad = document.createElement("aside");
+    ad.style.cssText = "width: 100%; height: 90px; flex-shrink: 0";
+    shell.prepend(ad);
+  });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 680 });
+    await composer.scrollIntoViewIfNeeded();
+    await expect(composer).toBeInViewport({ ratio: 1 });
+    await expect(message).toBeInViewport({ ratio: 1 });
+    expect(await page.getByRole("log").evaluate((el) => el.clientHeight)).toBeGreaterThan(150);
+    expect(await page.locator("#main-content").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+});
+
 test("opening a thread marks it read and shows the peer's Seen watermark", async ({ page }) => {
   await signIn(page);
   await routeMessages(page, {
