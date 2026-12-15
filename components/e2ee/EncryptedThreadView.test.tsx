@@ -90,7 +90,7 @@ describe("EncryptedThreadView envelope addressing", () => {
     view([envelope({ id: row.id, recipient_device_id: OTHER, created_at: row.created_at })]);
     expect((await screen.findByText("first")).compareDocumentPosition(screen.getByText("second"))).toBe(4);
     expect(screen.getAllByText(/Transferred ·/)).toHaveLength(2);
-    expect(screen.queryByText(/ask the sender/i)).toBeNull();
+    expect(screen.queryByText(/Earlier messages were encrypted for another device/i)).toBeNull();
     expect(engine.decryptEnvelope).not.toHaveBeenCalled();
   });
 
@@ -125,7 +125,7 @@ describe("EncryptedThreadView envelope addressing", () => {
     const pane = container.querySelector<HTMLElement>(".overflow-y-auto")!;
     // jsdom has no Tailwind stylesheet or layout. Model a shrinking scrollport.
     pane.style.overflowY = "auto";
-    await screen.findByText(/ask the sender/i);
+    await screen.findByText(/Earlier messages were encrypted for another device/i);
     let height = 500;
     let top = pinned ? 300 : 50;
     Object.defineProperties(pane, {
@@ -190,7 +190,7 @@ describe("EncryptedThreadView envelope addressing", () => {
     ]);
     expect(await screen.findByText("hello from the peer")).toBeTruthy();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
-    expect(screen.queryByText(/ask the sender/i)).toBeNull();
+    expect(screen.queryByText(/Earlier messages were encrypted for another device/i)).toBeNull();
   });
 
   it("still flags an envelope addressed to THIS device that will not decrypt", async () => {
@@ -203,7 +203,7 @@ describe("EncryptedThreadView envelope addressing", () => {
       envelope({ id: "old-1", recipient_device_id: OTHER, message_type: 0 }),
       envelope({ id: "old-2", recipient_device_id: "tablet", message_type: 0 }),
     ]);
-    expect(await screen.findByText(/ask the sender/i)).toBeTruthy();
+    expect((await screen.findByRole("link", { name: "Transfer message history" })).getAttribute("href")).toBe("/settings/devices");
     expect(screen.queryByText(/No messages yet/)).toBeNull();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
     expect(engine.decryptEnvelope).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe("EncryptedThreadView envelope addressing", () => {
       envelope({ id: "there", recipient_device_id: OTHER, created_at: "2026-08-01T12:00:00Z" }),
     ]);
     expect(await screen.findByText("first on this browser")).toBeTruthy();
-    expect(screen.getByText(/ask the sender/i)).toBeTruthy();
+    expect(screen.getByText(/Earlier messages were encrypted for another device/i)).toBeTruthy();
   });
 
   it("drops the history notice when the last inaccessible message expires", async () => {
@@ -224,9 +224,9 @@ describe("EncryptedThreadView envelope addressing", () => {
     await act(async () => {
       view([envelope({ id: "old", recipient_device_id: OTHER, expires_at: new Date(Date.now() + 1000).toISOString() })]);
     });
-    expect(screen.getByText(/ask the sender/i)).toBeTruthy();
+    expect(screen.getByText(/Earlier messages were encrypted for another device/i)).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
-    expect(screen.queryByText(/ask the sender/i)).toBeNull();
+    expect(screen.queryByText(/Earlier messages were encrypted for another device/i)).toBeNull();
     expect(screen.getByText(/No messages yet/)).toBeTruthy();
   });
 

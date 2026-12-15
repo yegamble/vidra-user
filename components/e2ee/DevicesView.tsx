@@ -9,6 +9,8 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 import { api, errorMessage } from "@/lib/api";
 import type { E2EEDevice } from "@/lib/api";
+import { HistoryTransfer } from "./HistoryTransfer";
+import { createTransfer, importTransfer } from "@/lib/e2ee/transfer";
 import { getEngine } from "@/lib/e2ee/engine";
 import { formatSafetyNumber } from "@/lib/e2ee/envelope";
 import { relativeTime } from "@/lib/format";
@@ -35,7 +37,7 @@ export function DevicesView() {
     );
   }
 
-  return <DeviceList />;
+  return <DeviceList key={user.id} />;
 }
 
 function DeviceList() {
@@ -52,7 +54,6 @@ function DeviceList() {
       .then(async (res) => {
         if (!active) return;
         setDevices(res.devices);
-        setStatus("ready");
         // Best-effort: highlight the device set up on THIS browser.
         try {
           const engine = await getEngine();
@@ -61,6 +62,7 @@ function DeviceList() {
         } catch {
           // Non-fatal — the list still renders without a "this device" badge.
         }
+        if (active) setStatus("ready");
       })
       .catch(() => {
         if (controller.signal.aborted || !active) return;
@@ -115,6 +117,8 @@ function DeviceList() {
   }
 
   return (
+    <>
+    <HistoryTransfer key={currentId} createTransfer={createTransfer} importTransfer={importTransfer} />
     <ul className="flex flex-col gap-2">
       {devices.map((device) => (
         <li key={device.id}>
@@ -126,6 +130,7 @@ function DeviceList() {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -206,8 +211,8 @@ function DeviceRow({
       </div>
       {armed ? (
         <p className="text-xs text-fg-muted">
-          Removing a device permanently deletes the encrypted messages stored for it — it can no
-          longer read this or future conversations. This cannot be undone.
+          Transfer your history before removing this device. Removing it permanently deletes the
+          encrypted messages stored for it on the server. Copies on other devices may remain.
         </p>
       ) : null}
       <div className="flex flex-col gap-0.5">

@@ -6,9 +6,10 @@ import type { HistoryRow } from "./transfer-crypto";
 // The plaintext cache alone doesn't tell us the conversation, author or expiry.
 // Enumerate encrypted inboxes without opening the threads or marking them read.
 export async function collectHistory(
-  engine: Pick<E2EEEngine, "ownMessages" | "decryptEnvelope">,
+  engine: Pick<E2EEEngine, "ownMessages" | "decryptEnvelope" | "transferredMessages">,
   deviceId: string,
   signal: AbortSignal,
+  registeredAt?: string,
 ) {
   const { userId, assertCurrent } = captureE2EESession();
   const check = () => { signal.throwIfAborted(); assertCurrent(); };
@@ -24,6 +25,7 @@ export async function collectHistory(
     for (const { id: conversationId, encrypted } of conversations) {
       if (!encrypted || seen.has(conversationId)) continue;
       seen.add(conversationId);
+      const start = rows.length;
       const local: EncryptedMessage[] = [];
       let before_id: string | undefined;
       do {
@@ -55,6 +57,19 @@ export async function collectHistory(
       check();
       for (const { id, text, created_at, expires_at } of own) {
         if (!expires_at) rows.push({ conversationId, id, mine: true, created_at, text });
+      }
+      // A later transfer can carry forward history that originated elsewhere.
+      // Do not re-export an overlapping fan-out as a second live message.
+      const native = rows.slice(start);
+      const directions = new Set(native.map(row => row.mine));
+      const nativeIds = new Set(native.map(row => row.id));
+      const copies = await engine.transferredMessages(conversationId);
+      check();
+      for (const row of copies) {
+        if (nativeIds.has(row.id)) continue;
+        if (!directions.has(row.mine) || (registeredAt && Date.parse(row.created_at) < Date.parse(registeredAt))) {
+          rows.push(row);
+        }
       }
     }
     if (conversations.length < limit) break;
