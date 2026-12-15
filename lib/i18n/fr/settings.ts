@@ -2,6 +2,20 @@ import type { Messages } from "../index";
 
 // Machine-drafted, awaiting native-speaker review.
 export const settings = {
+  "settings.transfer.title": "Transférer l’historique des messages",
+  "settings.transfer.help": "Créez un code à usage unique sur l’appareil qui peut lire vos anciens messages. Sur votre autre appareil, connectez-vous au même compte et saisissez le code ici dans les 10 minutes. Gardez ce code secret. Chaque nouveau code remplace le précédent. Les messages éphémères sont exclus.",
+  "settings.transfer.create": "Créer un code de transfert",
+  "settings.transfer.ready": { one: "{count} message prêt à transférer.", other: "{count} messages prêts à transférer." },
+  "settings.transfer.partial": "Certains messages ont été exclus car cet appareil ne pouvait pas les lire.",
+  "settings.transfer.code": "Code de transfert",
+  "settings.transfer.expired": "Ce code a expiré. Créez un nouveau code pour réessayer.",
+  "settings.transfer.input": "Code de votre autre appareil",
+  "settings.transfer.import": "Importer l’historique",
+  "settings.transfer.success": { one: "Historique importé. Cet appareil a reçu {count} message.", other: "Historique importé. Cet appareil a reçu {count} messages." },
+  "settings.transfer.empty": "Ce navigateur n’a aucun message lisible à transférer. Essayez votre ancien appareil.",
+  "settings.transfer.tooLarge": "L’historique de vos messages est trop volumineux pour un seul transfert.",
+  "settings.transfer.createFailed": "Impossible de créer un code. Veuillez réessayer.",
+  "settings.transfer.importFailed": "Impossible d’importer l’historique. Vérifiez le compte et le code ou créez un nouveau code sur votre autre appareil.",
   "settings.secure.preparing": "Sécurisation de ce navigateur",
   "settings.secure.loadingHistory": "Chargement des messages chiffrés…",
   "settings.secure.sentHistoryError": "Impossible de charger les messages envoyés enregistrés sur cet appareil.",
