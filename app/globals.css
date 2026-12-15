@@ -855,15 +855,24 @@ html[data-home-shelves="2"] [data-home-shelves-slot]:empty {
   }
 }
 
-/* Messaging panes own scrolling. A min-height-only body expands with history,
- * making scroll anchoring and the pinned composer ineffective. Keep the root
- * flex row shrinkable on these routes; header/banner/tab heights stay intrinsic. */
+/* The panes scroll their own history. In-flow ads, announcements and footer
+ * links can be taller than the remaining space, especially on phones. Allow
+ * that overflow to scroll instead of shrinking the message list to zero. */
 body:has([data-messaging-shell]) {
   height: 100dvh;
-  overflow: hidden;
+  overflow-x: clip;
 }
 body:has([data-messaging-shell]) > div:has(> #main-content) {
-  min-height: 0;
+  min-height: min(28rem, 50dvh);
+}
+#main-content:has(> [data-messaging-shell]) {
+  overflow-y: auto;
+}
+[data-messaging-panes] {
+  /* Reserve the header, secure composer and some readable history. Keep
+   * longer histories out of the page's intrinsic minimum height. */
+  min-height: 28rem;
+  contain: size;
 }
 
 /* ── Watch page layout ─────────────────────────────────────────────────────

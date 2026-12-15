@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -27,6 +30,28 @@ afterEach(() => {
 });
 
 describe("MessagingShell", () => {
+  it("keeps the panes usable when in-flow ads and the footer consume the available height", () => {
+    setInstanceFeaturesForTests(features({ messaging: true }));
+    const css = readFileSync(path.resolve(__dirname, "../../app/globals.css"), "utf8");
+    render(
+      <>
+        <style>{css}</style>
+        <div id="main-content">
+          <aside style={{ height: "80vh" }} />
+          <MessagingShell><div data-testid="thread" /></MessagingShell>
+          <footer>Site information</footer>
+        </div>
+      </>,
+    );
+    const shell = screen.getByRole("main");
+    const panes = screen.getByTestId("thread").closest("[data-messaging-panes]")!;
+    // jsdom does not perform layout. Check the computed policy on the real
+    // structure; the browser test checks the resulting usable space.
+    expect(getComputedStyle(shell.parentElement!).overflowY).toBe("auto");
+    expect(parseFloat(getComputedStyle(panes).minHeight)).toBeGreaterThanOrEqual(400);
+    expect(getComputedStyle(panes).contain).toBe("size");
+  });
+
   it("says so, and mounts no rail, when the instance discloses messaging: false", () => {
     setInstanceFeaturesForTests(features({ messaging: false }));
     render(
