@@ -12,6 +12,7 @@ import {
   PLAYER_SETTINGS_EVENT,
   getPlayerSettingsSnapshot,
 } from "@/lib/player-settings";
+import { storageKey } from "@/lib/storage-keys";
 
 /** The selectable playback rates (native video.playbackRate), 0.25×–4×. */
 export const PLAYBACK_RATES = [
@@ -70,7 +71,7 @@ export function stepPlaybackRate(current: number, direction: number): number {
 // storeRate writes + broadcasts so every player in the tab re-reads at once.
 // subscribeRate also re-reads when the per-user settings hydrate.
 
-const RATE_KEY = "vidra.player.speed";
+const RATE_KEY = storageKey("player.speed");
 const RATE_EVENT = "vidra:player-speed";
 
 /** subscribeRate notifies on any speed change (this tab via the custom event,

@@ -1,11 +1,12 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { storageKey } from "@/lib/storage-keys";
 
 export type DisplayLanguage = "en";
 
-const RESTRICTED_KEY = "vidra.restricted-mode";
-const LANGUAGE_KEY = "vidra.display-language";
+const RESTRICTED_KEY = storageKey("restricted-mode");
+const LANGUAGE_KEY = storageKey("display-language");
 const EVENT = "vidra:device-preferences";
 
 function readRestricted(): boolean {

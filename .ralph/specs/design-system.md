@@ -84,7 +84,8 @@ Tokens are defined ONCE in `app/globals.css` with `light-dark()` and switch via
 
 - No `data-theme` attribute on `<html>` → follows the OS live.
 - `data-theme="light"` / `data-theme="dark"` → user override.
-- Preference lives in `localStorage["vidra.theme"]` (`lib/theme.ts`); the
+- Preference lives in `localStorage[storageKey("theme")]` (`lib/theme.ts`;
+  every storage key is built by `lib/storage-keys.ts` and names no product); the
   inline bootstrap script in `app/layout.tsx` applies it before first paint.
 - UI: `ThemeToggle` (Light / System / Dark segmented control) on `/settings`.
 
@@ -388,7 +389,7 @@ primary nav, no hamburger holding that nav, one `<main>`, 44pt targets):
   `lib/resume-progress.ts` threshold, which also hides the resume bar). The
   authed-only shelves band reserves its space before first paint via a
   remembered shelf count (`lib/home-shelves-hint.ts`: localStorage
-  `vidra:home-shelves-count` → `<html data-home-shelves>`, mirroring the
+  `storageKey("home-shelves-count")` → `<html data-home-shelves>`, mirroring the
   broadcast dismiss pre-paint script) so it never shoves the chips + grid down
   on a returning signed-in visit. The home page no longer promotes the newest
   upload to a large hero (that accidental "featured" tile is gone); an explicit
@@ -404,7 +405,7 @@ primary nav, no hamburger holding that nav, one `<main>`, 44pt targets):
   Analytics / Channel** — under one shared shell (`app/studio/layout.tsx` mounting
   `StudioProvider` + `StudioNav` above the active surface), replacing the single
   long scroll. The Studio is scoped to ONE **current channel** (loaded once via
-  `api.getMyChannels`, persisted in `localStorage["vidra.studio.channel"]`,
+  `api.getMyChannels`, persisted in `localStorage[storageKey("studio.channel")]`,
   validated against the list with a `channels[0]` fallback); every surface reads
   it from context, so the old per-section channel `<select>`s are gone (the
   upload form keeps its in-form channel picker, PeerTube-style, shown only when

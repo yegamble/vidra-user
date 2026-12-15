@@ -977,7 +977,7 @@ test("a re-picked file offers Resume and finishes the interrupted upload", async
   // the studio (an interrupted upload would have left exactly this record).
   await page.evaluate((future) => {
     localStorage.setItem(
-      "vidra.upload-sessions",
+      "app.upload-sessions",
       JSON.stringify([
         { uploadId: "up1", videoId: "v1", filename: "clip.mp4", size: 10, expiresAt: future },
       ]),

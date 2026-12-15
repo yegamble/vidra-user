@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from "react";
 
 import type { Video } from "@/lib/api";
+import { storageKey } from "@/lib/storage-keys";
 
-const STORAGE_KEY = "vidra.playback-queue.v1";
+const STORAGE_KEY = storageKey("playback-queue.v1");
 const MAX_QUEUE_LENGTH = 100;
 const EMPTY_QUEUE: readonly Video[] = [];
 

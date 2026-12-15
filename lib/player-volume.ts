@@ -16,8 +16,10 @@
  * persist without any of them knowing about this module.
  */
 
-const VOLUME_KEY = "vidra.player.volume";
-const MUTED_KEY = "vidra.player.muted";
+import { storageKey } from "@/lib/storage-keys";
+
+const VOLUME_KEY = storageKey("player.volume");
+const MUTED_KEY = storageKey("player.muted");
 const VOLUME_EVENT = "vidra:player-volume";
 
 export type StoredVolume = { volume: number; muted: boolean };

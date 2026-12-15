@@ -28,6 +28,7 @@ import { computeFileFingerprint } from "./fingerprint";
 import type { UploadProgress } from "./upload";
 import { UPLOAD_CANCELLED_CODE } from "./upload";
 import type { UploadStatusResponse, Video } from "./types";
+import { storageKey } from "@/lib/storage-keys";
 
 /** A resumable upload session remembered across an interruption (localStorage). */
 export interface StoredUploadSession {
@@ -47,7 +48,7 @@ export interface StoredUploadSession {
   expiresAt: string;
 }
 
-const STORE_KEY = "vidra.upload-sessions";
+const STORE_KEY = storageKey("upload-sessions");
 
 /** The ApiError code carried when the server finalised the upload as failed. */
 const UPLOAD_FAILED_CODE = "upload_failed";

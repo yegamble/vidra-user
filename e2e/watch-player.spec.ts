@@ -96,7 +96,7 @@ test("the speed selector offers the full 0.25×–4× ladder and applies the cho
     .poll(() => page.locator("video").evaluate((el: HTMLVideoElement) => el.playbackRate))
     .toBe(4);
   // The choice is remembered for the browsing session (stop-gap until W1.U6).
-  expect(await page.evaluate(() => sessionStorage.getItem("vidra.player.speed"))).toBe("4");
+  expect(await page.evaluate(() => sessionStorage.getItem("app.player.speed"))).toBe("4");
 });
 
 test("keyboard shortcuts toggle mute and start playback", async ({ page }) => {

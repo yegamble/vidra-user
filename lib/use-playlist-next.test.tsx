@@ -97,16 +97,16 @@ it("does not report a position past the end of the playlist", async () => {
 
 it("clears shuffle history when it exhausts, so shuffling again starts fresh", async () => {
   at(25, "&shuffle=1");
-  window.sessionStorage.setItem("vidra:playlist-played:p1", JSON.stringify(Array.from({ length: 24 }, (_, i) => i)));
+  window.sessionStorage.setItem("app.playlist-played:p1", JSON.stringify(Array.from({ length: 24 }, (_, i) => i)));
   const { result } = renderHook(() => usePlaylistNext(vid(25)));
   await waitFor(() => expect(result.current.pos).toBe(24));
   expect(result.current.next).toBeNull();
-  await waitFor(() => expect(window.sessionStorage.getItem("vidra:playlist-played:p1")).toBeNull());
+  await waitFor(() => expect(window.sessionStorage.getItem("app.playlist-played:p1")).toBeNull());
 });
 
 it("turning shuffle on starts with empty history", async () => {
   at(25);
-  window.sessionStorage.setItem("vidra:playlist-played:p1", JSON.stringify(Array.from({ length: 25 }, (_, i) => i)));
+  window.sessionStorage.setItem("app.playlist-played:p1", JSON.stringify(Array.from({ length: 25 }, (_, i) => i)));
   const { result } = renderHook(() => usePlaylistNext(vid(25)));
   await waitFor(() => expect(result.current.pos).toBe(24));
   act(() => result.current.setShuffle(true));

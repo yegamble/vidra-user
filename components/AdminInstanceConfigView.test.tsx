@@ -819,10 +819,11 @@ describe("white-label toggle placement (General → Branding)", () => {
     expect(help.textContent).toMatch(/stop naming the software and its version/);
 
     // WHAT IT DOES NOT: admin pages keep saying what is running, and the names
-    // of cookies, headers and browser storage do not move — an operator who
-    // needs more than a white label has to be told this is not it.
+    // of cookies and headers, and the served scripts, still carry the name —
+    // an operator who needs more than a white label has to be told this is
+    // not it.
     expect(help.textContent).toMatch(/admin pages still show what you are running/);
-    expect(help.textContent).toMatch(/still recognisable to someone who reads the page source or its network traffic/);
+    expect(help.textContent).toMatch(/still recognisable to someone who reads the network traffic or those scripts/);
 
     // WHEN: not instantly — the public document is cached ~60s, and the admin's
     // own browser holds its copy until reloaded.

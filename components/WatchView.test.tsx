@@ -263,7 +263,7 @@ describe("WatchView support text", () => {
 
 describe("WatchView signed-out resume", () => {
   it("offers Resume from the position this browser remembers", async () => {
-    window.localStorage.setItem("vidra.position.v1", "75");
+    window.localStorage.setItem("app.position.v1", "75");
     render(<WatchView id="v1" initialVideo={video()} />);
     await act(async () => {});
     expect(screen.getByRole("button", { name: "Resume from 1:15" })).toBeTruthy();

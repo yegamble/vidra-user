@@ -1,4 +1,6 @@
-export const VAST_PLAYED_AT_STORAGE_KEY = "vidra.vast.last-played";
+import { storageKey } from "@/lib/storage-keys";
+
+export const VAST_PLAYED_AT_STORAGE_KEY = storageKey("vast.last-played");
 
 const validTimestamp = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
