@@ -417,9 +417,8 @@ function FingerprintRow({ label, fp }: { label: string; fp: DeviceFingerprint })
 // timeline's STICK_THRESHOLD).
 const STICK_THRESHOLD = 120;
 
-// The encrypted view does not own its scroll container — ConversationView wraps
-// the whole thread (lock header, list, composer) in one scroller — so walk up to
-// find it rather than introducing a second, competing scroll area.
+// The lock header and messages share a scroller above the composer. Adjust
+// that pane independently of the surrounding page and its banners.
 function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
   for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
     const overflowY = getComputedStyle(node).overflowY;
@@ -472,7 +471,16 @@ function MessageList({
       onAtBottomChange?.(atBottom);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    // A late banner can shrink the pane without changing the message list.
+    // Follow the newest row only while the reader is still at the bottom.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (stickRef.current && anchorRef.current === null) el.scrollTop = el.scrollHeight;
+    });
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      el.removeEventListener("scroll", onScroll);
+    };
   }, [hasMessages, onAtBottomChange]);
 
   function requestEarlier() {

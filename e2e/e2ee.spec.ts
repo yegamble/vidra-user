@@ -655,6 +655,33 @@ function historyEnvelope(n: number) {
   };
 }
 
+test("a late banner keeps the newest encrypted bubble in view when pinned", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await bootSignedIn(page);
+  await routeDeviceEndpoints(page);
+  await routePeerKeys(page, [{ id: "dev-bob", suffix: "bob" }]);
+  const envelopes = Array.from({ length: 12 }, (_, i) => historyEnvelope(12 - i));
+  await page.route(ENC_MESSAGES, (route) =>
+    route.fulfill({ json: { envelopes, limit: 100, offset: 0 } }),
+  );
+  await gotoEncryptedThread(page);
+  const latest = page.getByRole("listitem").filter({ hasText: "message 12" });
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("message 1", { exact: true })).not.toBeInViewport();
+
+  // Shrink the pane without changing the messages or scrolling it ourselves.
+  const panes = page.locator("[data-messaging-panes]");
+  const before = await panes.evaluate((el) => el.clientHeight);
+  await page.locator("[data-messaging-shell]").evaluate((shell) => {
+    const banner = document.createElement("aside");
+    banner.style.cssText = "height: 25dvh; flex-shrink: 0";
+    shell.before(banner);
+  });
+  await expect.poll(() => panes.evaluate((el) => el.clientHeight)).toBeLessThan(before);
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Write an encrypted message")).toBeInViewport({ ratio: 1 });
+});
+
 test("the encrypted thread pages back through history beyond the first 100", async ({ page }) => {
   await bootSignedIn(page);
   await routeDeviceEndpoints(page);
