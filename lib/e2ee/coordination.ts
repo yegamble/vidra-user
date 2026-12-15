@@ -3,7 +3,7 @@ import type { E2EEEngine } from "./engine";
 const OPERATIONS = new Set<PropertyKey>([
   "currentDevice", "setupDevice", "ensureDevice", "replenishOneTimeKeys",
   "encryptMessage", "decryptEnvelope", "recordOwnMessage", "ownMessages",
-  "localFingerprint", "forgetDevice",
+  "localFingerprint", "forgetDevice", "importHistory", "transferredMessages",
 ]);
 const localQueues = new Map<string, Promise<unknown>>();
 

@@ -9,7 +9,7 @@ import type { EncryptedMessage } from "@/lib/api";
 
 import { type CryptoAccount, type CryptoProvider, getCryptoProvider, randomPickleKey } from "./crypto";
 import { type ClaimedDevice, type OneTimeKey, fanOutEncrypt } from "./envelope";
-import { type E2EEStore, type OwnMessageRecord } from "./store";
+import { type E2EEStore, type OwnMessageRecord, type TransferredMessage } from "./store";
 import { accountStore } from "./account-store";
 import { captureE2EESession, onE2EESessionChange } from "./session";
 import { coordinateEngine } from "./coordination";
@@ -329,6 +329,19 @@ export class E2EEEngine {
     await this.persist();
     await this.checked(() => this.store.savePlaintext(env.id, plaintext));
     return plaintext;
+  }
+
+  async importHistory(deviceId: string, rows: TransferredMessage[]): Promise<number> {
+    const current = await this.checked(() => this.currentDevice());
+    if (!current || current.device_id !== deviceId) throw new Error("Encryption device changed");
+    await this.checked(() => this.store.saveHistory(deviceId, rows));
+    return rows.length;
+  }
+
+  async transferredMessages(conversationId: string): Promise<TransferredMessage[]> {
+    const current = await this.checked(() => this.currentDevice());
+    if (!current) return [];
+    return this.checked(() => this.store.readHistory(current.device_id, conversationId));
   }
 
   /**

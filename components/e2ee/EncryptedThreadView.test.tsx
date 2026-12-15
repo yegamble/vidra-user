@@ -26,6 +26,7 @@ const engine = {
     registeredAt: "2026-09-01T12:00:00Z",
   })),
   replenishOneTimeKeys: vi.fn(async () => undefined),
+  transferredMessages: vi.fn(async (): Promise<(OwnMessageRecord & { mine: boolean })[]> => []),
   ownMessages: vi.fn(async (): Promise<OwnMessageRecord[]> => []),
   decryptEnvelope: vi.fn(async (env: EncryptedMessage) => {
     const text = decryptable.get(env.id);
@@ -81,6 +82,36 @@ const view = (envelopes: EncryptedMessage[]) =>
   );
 
 describe("EncryptedThreadView envelope addressing", () => {
+  it("shows transferred incoming and outgoing history without the missing history prompt", async () => {
+    const row = { id: "old", conversationId: "conversation", mine: false, text: "first", created_at: "2026-08-01T00:00:00Z" };
+    engine.transferredMessages.mockResolvedValueOnce([
+      { ...row, id: "reply", created_at: "2026-08-02T00:00:00Z", mine: true, text: "second" }, row,
+    ]);
+    view([envelope({ id: row.id, recipient_device_id: OTHER, created_at: row.created_at })]);
+    expect((await screen.findByText("first")).compareDocumentPosition(screen.getByText("second"))).toBe(4);
+    expect(screen.getAllByText(/Transferred ·/)).toHaveLength(2);
+    expect(screen.queryByText(/ask the sender/i)).toBeNull();
+    expect(engine.decryptEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("keeps possible fan-out duplicates outside the live timeline but available to read", async () => {
+    engine.transferredMessages.mockResolvedValueOnce([
+      { id: "elsewhere", conversationId: "conversation", mine: false, text: "copy", created_at: "2026-09-06T12:00:00Z" },
+    ]);
+    decryptable.set("here", "native");
+    view([envelope({ id: "here" })]);
+    expect(await screen.findByText("native")).toBeTruthy();
+    expect(screen.getByText("copy").closest("details")?.open).toBe(false);
+    expect(screen.getByText("native").closest("details")).toBeNull();
+  });
+
+  it("preserves the inbox on a transfer store error", async () => {
+    engine.transferredMessages.mockRejectedValueOnce(new Error("database unavailable"));
+    decryptable.set("here", "available");
+    view([envelope({ id: "here" })]);
+    expect(await screen.findByText("available")).toBeTruthy();
+  });
+
   it.each([true, false])("keeps the newest row in view after a banner loads only when following the thread (pinned=%s)", async (pinned) => {
     let resize = () => {};
     const observe = vi.fn();

@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import type { CryptoAccount, CryptoProvider } from "./crypto";
 import { E2EEEngine, MIN_ONE_TIME_KEYS, OTK_UPLOAD_BATCH } from "./engine";
 import type { ClaimedDevice } from "./envelope";
-import type { E2EEStore, OwnMessageRecord, StoredDevice } from "./store";
+import type { E2EEStore, OwnMessageRecord, StoredDevice, TransferredMessage } from "./store";
 
 // A deterministic fake Olm account — the crypto seam the engine talks to. It
 // records nothing secret; encrypt/decrypt are trivial so the engine's
@@ -44,6 +44,13 @@ class FakeAccount implements CryptoAccount {
 }
 
 class MemStore implements E2EEStore {
+  transfers = new Map<string, TransferredMessage>();
+  async saveHistory(device: string, rows: TransferredMessage[]) {
+    for (const row of rows) this.transfers.set(`${device} ${row.conversationId} ${row.id}`, row);
+  }
+  async readHistory(device: string, conversationId: string) {
+    return [...this.transfers].filter(([key]) => key.startsWith(`${device} ${conversationId} `)).map(([, row]) => row);
+  }
   record: StoredDevice | null = null;
   plaintexts = new Map<string, string>();
   // Mirrors the IndexedDB `outbox` store: keyed by "<conversationId> <id>".
@@ -58,6 +65,7 @@ class MemStore implements E2EEStore {
     this.record = null;
     this.plaintexts.clear();
     this.own.clear();
+    this.transfers.clear();
   }
   async loadPlaintext(envelopeId: string) {
     return this.plaintexts.get(envelopeId) ?? null;
@@ -510,6 +518,22 @@ describe("E2EEEngine", () => {
         pickleKey: "pk",
       };
       routeSendAndList();
+    });
+
+    it("keeps imported history separate from authenticated envelopes and clears it with the device", async () => {
+      const row = { id: "e", conversationId: "c", text: "transferred", mine: false, created_at: "2026-01-01T00:00:00Z" };
+      await store.savePlaintext("e", "original");
+      await expect(engine.importHistory("replaced", [row])).rejects.toThrow();
+      await engine.importHistory("mine-1", [row]);
+      await engine.importHistory("mine-1", [row]);
+      const fresh = new E2EEEngine(provider, store);
+      expect(await fresh.transferredMessages("c")).toEqual([row]);
+      expect(await fresh.transferredMessages("another")).toEqual([]);
+      expect(await fresh.ownMessages("c")).toEqual([]);
+      expect(await store.loadPlaintext("e")).toBe("original");
+      await fresh.forgetDevice();
+      expect(await fresh.transferredMessages("c")).toEqual([]);
+      expect(store.transfers.size).toBe(0);
     });
 
     it("survive a remount even though the server returns the sender no envelopes", async () => {
