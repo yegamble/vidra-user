@@ -1520,6 +1520,27 @@ describe("api endpoints", () => {
     expect(JSON.parse(init.body as string)).toEqual({ reason: "abuse" });
   });
 
+  it("sends only the encrypted snapshot and verifier to the history relay", async () => {
+    const payload = { device_id: "old", verifier: "a".repeat(64), ciphertext: "sealed" };
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.createHistoryTransfer(payload);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/e2ee/history-transfers");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
+  it("claims the snapshot without putting the verifier in the URL", async () => {
+    const payload = { device_id: "new", verifier: "a".repeat(64) };
+    const result = { source_device_id: "old", ciphertext: "sealed" };
+    fetchMock.mockResolvedValueOnce(Response.json(result));
+    expect(await api.claimHistoryTransfer(payload)).toEqual(result);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/e2ee/history-transfers/claim");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
   it("registerE2EEDevice POSTs the public keys to the devices endpoint", async () => {
     await api.registerE2EEDevice({ device_name: "Laptop", identity_key: "ik", signing_key: "sk" });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
