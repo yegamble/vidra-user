@@ -10,10 +10,9 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
-import { useT } from "@/components/I18nProvider";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useE2EEAvailable } from "@/lib/e2ee/availability";
-import { readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
 import { prepareDevice } from "@/lib/e2ee/prepare";
 import { captureE2EESession } from "@/lib/e2ee/session";
 import { sendEncrypted } from "@/lib/e2ee/send";
@@ -45,7 +44,6 @@ export function NewMessageButton({ label = "New message" }: { label?: string }) 
 
 function ComposeDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
-  const t = useT();
   const { toast } = useToast();
   const e2eeAvailable = useE2EEAvailable(true);
   const [username, setUsername] = useState("");
@@ -76,11 +74,16 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
           session.assertCurrent();
           const result = await sendEncrypted(conv.id, conv.other_user_id, session.userId, body.trim());
           session.assertCurrent();
+          if (readEncryptedDraft(conv.id) === body) discardEncryptedDraft(conv.id);
           if (result.partial) toast({ message: `Encrypted for ${result.partial.reached} of ${result.partial.total} devices.`, durationMs: 0 });
           if (!result.saved) toast({ message: "Sent, but this device could not save a copy.", durationMs: 0 });
         } else {
           const previous = readEncryptedDraft(conv.id);
-          if (previous && previous !== body) throw new Error("This conversation already has a draft. Finish it before opening another.");
+          if (previous && previous !== body) {
+            setError("This conversation already has a draft. Finish it before opening another.");
+            setBusy(false);
+            return;
+          }
           stashEncryptedDraft(conv.id, body);
         }
         onClose();
@@ -100,7 +103,8 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
       // always carries exactly recipient_username, so a 422 can only be self).
       if (started && encrypted) {
         setError(err instanceof Error && err.name === "PeerNotReadyError"
-          ? t("settings.secure.peerWaiting") : errorMessage(err, "Could not send your encrypted message."));
+          ? "Waiting for the other person to set up secure messaging. Choose Continue to keep this draft in the conversation."
+          : errorMessage(err, "Could not send your encrypted message."));
       } else if (err instanceof ApiError && err.status === 404) {
         setError("No user found with that username.");
       } else if (err instanceof ApiError && err.status === 403) {

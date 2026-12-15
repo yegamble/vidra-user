@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { setE2EEUser } from "@/lib/e2ee/session";
-import { readEncryptedDraft } from "@/lib/e2ee/drafts";
+import { readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
 import { EncryptedThreadView } from "./e2ee/EncryptedThreadView";
 import { NewMessageButton } from "./NewMessageButton";
 
@@ -52,6 +52,7 @@ async function compose() {
 }
 
 it("sends once from the dialog and shows the first message even in an already open thread", async () => {
+  stashEncryptedDraft("c", "first message");
   const dialog = await compose();
   fireEvent.click(dialog.getByRole("button", { name: "Send encrypted" }));
   await waitFor(() => expect(push).toHaveBeenCalledWith("/messages/c?to=peer"));
@@ -76,9 +77,17 @@ it("keeps the text for retry when the recipient is unready", async () => {
   engine.encryptMessage.mockRejectedValueOnce(Object.assign(new Error(), { name: "PeerNotReadyError" }));
   const dialog = await compose();
   fireEvent.click(dialog.getByRole("button", { name: "Send encrypted" }));
-  expect(await dialog.findByText(/Waiting for the other person/)).toBeTruthy();
+  expect(await dialog.findByText(/Waiting for the other person.*Continue/)).toBeTruthy();
   expect(dialog.getByLabelText("Message")).toHaveProperty("value", "first message");
   expect(push).not.toHaveBeenCalled();
   expect(api.sendMessage).not.toHaveBeenCalled();
   expect(api.sendEncryptedMessage).not.toHaveBeenCalled();
+});
+
+it("explains why Continue cannot replace another draft", async () => {
+  stashEncryptedDraft("c", "earlier draft");
+  const dialog = await compose();
+  fireEvent.click(dialog.getByRole("button", { name: /Continue/ }));
+  expect(await dialog.findByText(/already has a draft/i)).toBeTruthy();
+  expect(readEncryptedDraft("c")).toBe("earlier draft");
 });
