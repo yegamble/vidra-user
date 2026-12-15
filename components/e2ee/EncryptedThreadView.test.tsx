@@ -22,6 +22,7 @@ const engine = {
     device_id: MINE,
     device_name: "this browser",
     fingerprint: "fp",
+    registeredAt: "2026-09-01T12:00:00Z",
   })),
   replenishOneTimeKeys: vi.fn(async () => undefined),
   ownMessages: vi.fn(async () => []),
@@ -127,6 +128,7 @@ describe("EncryptedThreadView envelope addressing", () => {
     ]);
     expect(await screen.findByText("hello from the peer")).toBeTruthy();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
+    expect(screen.queryByText(/ask the sender/i)).toBeNull();
   });
 
   it("still flags an envelope addressed to THIS device that will not decrypt", async () => {
@@ -134,12 +136,57 @@ describe("EncryptedThreadView envelope addressing", () => {
     expect(await screen.findByText(/can’t be decrypted on this device/)).toBeTruthy();
   });
 
-  it("shows nothing rather than placeholders for history a later device was never addressed in", async () => {
+  it("explains a first message delivered only to older devices once, without trying their copies", async () => {
     view([
-      envelope({ id: "old-1", recipient_device_id: OTHER }),
-      envelope({ id: "old-2", recipient_device_id: OTHER, sender_user_id: "me" }),
+      envelope({ id: "old-1", recipient_device_id: OTHER, message_type: 0 }),
+      envelope({ id: "old-2", recipient_device_id: "tablet", message_type: 0 }),
     ]);
-    expect(await screen.findByText(/No messages yet/)).toBeTruthy();
+    expect(await screen.findByText(/ask the sender/i)).toBeTruthy();
+    expect(screen.queryByText(/No messages yet/)).toBeNull();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
+    expect(engine.decryptEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("keeps the earlier history notice alongside the first readable message", async () => {
+    decryptable.set("here", "first on this browser");
+    view([
+      envelope({ id: "here", message_type: 0 }),
+      envelope({ id: "there", recipient_device_id: OTHER, created_at: "2026-08-01T12:00:00Z" }),
+    ]);
+    expect(await screen.findByText("first on this browser")).toBeTruthy();
+    expect(screen.getByText(/ask the sender/i)).toBeTruthy();
+  });
+
+  it("drops the history notice when the last inaccessible message expires", async () => {
+    vi.useFakeTimers();
+    await act(async () => {
+      view([envelope({ id: "old", recipient_device_id: OTHER, expires_at: new Date(Date.now() + 1000).toISOString() })]);
+    });
+    expect(screen.getByText(/ask the sender/i)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(screen.queryByText(/ask the sender/i)).toBeNull();
+    expect(screen.getByText(/No messages yet/)).toBeTruthy();
+  });
+
+  it("does not let an older empty read overwrite a first incoming message from a poll", async () => {
+    const stale = Promise.withResolvers<never[]>();
+    engine.ownMessages.mockReturnValueOnce(stale.promise);
+    const { rerender } = view([]);
+    await waitFor(() => expect(engine.ownMessages).toHaveBeenCalledTimes(1));
+    decryptable.set("first", "just arrived");
+    rerender(<EncryptedThreadView conversationId="conversation" recipientId="peer" myUserId="me"
+      envelopes={[envelope({ id: "first", message_type: 0 })]} />);
+    expect(await screen.findByText("just arrived")).toBeTruthy();
+    await act(async () => { stale.resolve([]); });
+    expect(screen.getByText("just arrived")).toBeTruthy();
+  });
+
+  it("shows the first incoming message even when the local sent history fails to load", async () => {
+    engine.ownMessages.mockRejectedValueOnce(new Error("storage unavailable"));
+    decryptable.set("first", "hello");
+    view([envelope({ id: "first", message_type: 0 })]);
+    expect(await screen.findByText("hello")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/sent messages/i);
+    expect(screen.queryByText(/No messages yet/)).toBeNull();
   });
 });
