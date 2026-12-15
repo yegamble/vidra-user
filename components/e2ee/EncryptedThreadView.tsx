@@ -42,6 +42,7 @@ interface ShownMessage {
   mine: boolean;
   text: string | null;
   historyNotice?: boolean;
+  localSend?: boolean;
   created_at: string;
   expires_at?: string;
 }
@@ -206,16 +207,12 @@ export function EncryptedThreadView({
         shown.push({
           key: rec.id,
           mine: true,
+          localSend: true,
           text: rec.text,
           created_at: rec.created_at,
           expires_at: rec.expires_at,
         });
       }
-      shown.sort((a, b) => {
-        const t = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-        if (t !== 0) return t;
-        return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
-      });
       return { shown, outboxLoaded: outbox !== null, lastPeer: own.at(-1)?.recipient_user_id };
     },
     [conversationId, myUserId, hasEarlier, localDeviceId, registeredAt],
@@ -231,7 +228,19 @@ export function EncryptedThreadView({
     void decryptAll(envelopes, controller.signal).then((result) => {
       // An older empty snapshot must not erase a poll's first incoming bubble.
       if (controller.signal.aborted || !result) return;
-      setMessages(result.shown);
+      // An unreadable outbox is not evidence that earlier sends disappeared.
+      // Only keep local rows. Other devices' copies are already in the poll.
+      const now = Date.now();
+      setMessages((previous) => {
+        const retained = result.outboxLoaded ? [] : previous.filter((row) =>
+          row.localSend && (!row.expires_at || Date.parse(row.expires_at) > now),
+        );
+        return [...result.shown, ...retained].sort((a, b) => {
+          const t = Date.parse(a.created_at) - Date.parse(b.created_at);
+          if (t !== 0) return t;
+          return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+        });
+      });
       setHistory(result.outboxLoaded ? "ready" : "outbox-error");
       if (result.lastPeer !== undefined) setLastSentRecipientId(result.lastPeer);
     }).catch(() => {
@@ -260,6 +269,7 @@ export function EncryptedThreadView({
             {
               key: id,
               mine: true,
+              localSend: true,
               text,
               created_at: new Date().toISOString(),
               expires_at: expiresAt,

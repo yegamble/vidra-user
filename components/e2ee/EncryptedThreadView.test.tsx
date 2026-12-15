@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EncryptedThreadView } from "./EncryptedThreadView";
 import type { EncryptedMessage } from "@/lib/api";
+import type { OwnMessageRecord } from "@/lib/e2ee/engine";
 import { api } from "@/lib/api";
 import { __resetEncryptedDraftsForTest } from "@/lib/e2ee/drafts";
 
@@ -25,7 +26,7 @@ const engine = {
     registeredAt: "2026-09-01T12:00:00Z",
   })),
   replenishOneTimeKeys: vi.fn(async () => undefined),
-  ownMessages: vi.fn(async () => []),
+  ownMessages: vi.fn(async (): Promise<OwnMessageRecord[]> => []),
   decryptEnvelope: vi.fn(async (env: EncryptedMessage) => {
     const text = decryptable.get(env.id);
     if (text === undefined) throw new Error("no session for this envelope");
@@ -188,5 +189,19 @@ describe("EncryptedThreadView envelope addressing", () => {
     expect(await screen.findByText("hello")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toMatch(/sent messages/i);
     expect(screen.queryByText(/No messages yet/)).toBeNull();
+  });
+
+  it("keeps an already visible send when a poll brings the first reply but the outbox fails", async () => {
+    engine.ownMessages.mockResolvedValueOnce([{
+      id: "mine", conversationId: "conversation", text: "first send", created_at: "2026-09-06T11:00:00Z",
+    }]);
+    const { rerender } = view([]);
+    await screen.findByText("first send");
+    engine.ownMessages.mockRejectedValueOnce(new Error("storage unavailable"));
+    decryptable.set("reply", "first reply");
+    rerender(<EncryptedThreadView conversationId="conversation" recipientId="peer" myUserId="me"
+      envelopes={[envelope({ id: "reply", message_type: 0 })]} />);
+    expect(await screen.findByText("first reply")).toBeTruthy();
+    expect(screen.getByText("first send")).toBeTruthy();
   });
 });
