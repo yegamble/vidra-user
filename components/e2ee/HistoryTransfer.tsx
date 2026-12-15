@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
@@ -46,7 +47,8 @@ export function HistoryTransfer({ createTransfer, importTransfer }: Props) {
       if (!signal.aborted) setResult(next);
     } catch (error) {
       if (signal.aborted) return;
-      const message = action === "import" ? t("settings.transfer.importFailed")
+      const message = error instanceof Error && error.message === "device-limit" ? t("settings.secure.deviceLimit")
+        : action === "import" ? t("settings.transfer.importFailed")
         : error instanceof RangeError ? t("settings.transfer.tooLarge")
         : error instanceof Error && error.message === "empty" ? t("settings.transfer.empty")
         : t("settings.transfer.createFailed");
@@ -82,7 +84,12 @@ export function HistoryTransfer({ createTransfer, importTransfer }: Props) {
           value={input} disabled={busy} onChange={(event) => setInput(event.target.value)} />
         <Button type="submit" className="self-start" disabled={busy || !input.trim()}>{t("settings.transfer.import")}</Button>
       </form>
-      {result?.kind === "imported" ? <p role="status">{t("settings.transfer.success", { count: result.count })}</p> : null}
+      {result?.kind === "imported" ? (
+        <p role="status">
+          {t("settings.transfer.success", { count: result.count })}{" "}
+          <Link href="/messages" className="focus-ring font-semibold text-accent hover:underline">{t("nav.messages")}</Link>
+        </p>
+      ) : null}
       {result?.kind === "error" ? <p role="alert" className="text-sm text-danger">{result.message}</p> : null}
     </section>
   );

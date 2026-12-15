@@ -6,6 +6,7 @@ import { setE2EEUser } from "./session";
 vi.mock("@/lib/api", () => ({ api: { getConversations: vi.fn(), getConversationMessages: vi.fn() } }));
 const sent = { id: "sent", conversationId: "dm", text: "reply", created_at: "2026-08-05T12:00:05Z" };
 const engine = {
+  transferredMessages: vi.fn(async () => [] as (typeof sent & { mine: boolean })[]),
   ownMessages: vi.fn(async () => [sent, { ...sent, id: "timer", expires_at: "2030-01-01T00:00:00Z" }]),
   decryptEnvelope: vi.fn(async ({ id }: EncryptedMessage) => {
     if (id === "broken") throw new Error("unreadable");
@@ -35,6 +36,14 @@ it("collects earlier pages, skips timers and never opens another device's envelo
   expect(result.rows).toContainEqual({ ...sent, mine: true });
   expect(result.rows.map(r => r.id).sort()).toEqual(["first", "newer", "sent"]);
   expect(result.skipped).toBe(1);
+});
+
+it("can move an older imported message onward without duplicating local fan-out", async () => {
+  vi.mocked(api.getConversationMessages).mockResolvedValueOnce({ envelopes: [row("native")], limit: 100, offset: 0 });
+  const first = { ...sent, id: "first", created_at: "2026-01-01T00:00:00Z", mine: false };
+  engine.transferredMessages.mockResolvedValueOnce([first, { ...sent, id: "other-copy", mine: false }]);
+  const result = await collectHistory(engine, "old", new AbortController().signal, "2026-08-01T00:00:00Z");
+  expect(result.rows.map(r => r.id).sort()).toEqual(["first", "native", "sent"]);
 });
 
 it("stops before using a different account to read a conversation", async () => {

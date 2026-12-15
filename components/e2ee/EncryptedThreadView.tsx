@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { DeviceSetup } from "@/components/e2ee/DeviceSetup";
@@ -353,7 +354,7 @@ function LockHeader({ recipientId }: { recipientId?: string }) {
       </div>
       <p className="text-xs text-fg-muted">
         Only you and the people in this conversation can read these messages. The server still sees
-        who you talk to and when, and a device added later can&rsquo;t read earlier messages.
+        who you talk to and when. You can transfer older messages from a device that can read them in Settings → Devices.
       </p>
       <div>
         <button
@@ -609,6 +610,9 @@ function MessageList({
       {messages.filter((message) => !message.overlap).map((m) => m.historyNotice ? (
         <li key={m.key} className="mx-auto max-w-md py-3 text-center text-sm text-fg-muted">
           <p role="status">{t("settings.secure.otherDeviceHistory")}</p>
+          <Link href="/settings/devices" className="focus-ring mt-2 inline-block font-semibold text-accent hover:underline">
+            {t("settings.transfer.title")}
+          </Link>
         </li>
       ) : (
         <li key={m.key} className={"flex " + (m.mine ? "justify-end" : "justify-start")}>

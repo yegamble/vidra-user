@@ -35,7 +35,16 @@ it("masks the code, guards empty submissions and clears the field after import",
   fireEvent.click(submit());
   expect(await screen.findByText(/History imported/)).toBeTruthy();
   expect(importTransfer).toHaveBeenCalledWith("from-device", expect.any(AbortSignal));
+  expect(screen.getByRole("link", { name: "Messages" }).getAttribute("href")).toBe("/messages");
   expect(input.value).toBe("");
+});
+
+it("explains a full device list when import cannot start", async () => {
+  importTransfer.mockRejectedValue(new Error("device-limit"));
+  render(controls);
+  fireEvent.change(screen.getByLabelText("Code from your other device"), { target: { value: "code" } });
+  fireEvent.click(submit());
+  expect((await screen.findByRole("alert")).textContent).toMatch(/reached the device limit/);
 });
 
 it("blocks duplicate requests and aborts outstanding work when the account changes", () => {
