@@ -1,5 +1,9 @@
 export const settings = {
   "settings.secure.preparing": "Securing this browser",
+  "settings.secure.loadingHistory": "Loading encrypted messages…",
+  "settings.secure.sentHistoryError": "Could not load sent messages saved on this device.",
+  "settings.secure.historyError": "Could not load encrypted messages. Reload to try again.",
+  "settings.secure.otherDeviceHistory": "Earlier messages were encrypted for another device. Open this conversation on that device or ask the sender to send them again.",
   "settings.secure.expiryHelp": "Messages are hidden after this time. Saved or downloaded copies may remain on devices.",
   "settings.secure.peerWaiting": "Waiting for the other person to sign in and prepare secure messaging. Your draft is saved here; try sending again when they are ready.",
   "settings.secure.preparingHelp": "Encryption is prepared automatically. Your private keys stay on this browser. A new browser can only read messages sent after it was prepared.",

@@ -142,7 +142,7 @@ describe("E2EEEngine", () => {
     });
 
     const device = await engine.setupDevice("Laptop");
-    expect(device).toEqual({ device_id: "dev-1", device_name: "Laptop", fingerprint: "sgk-self" });
+    expect(device).toEqual({ device_id: "dev-1", device_name: "Laptop", fingerprint: "sgk-self", registeredAt: "t" });
 
     // register call carried the public keys…
     expect(bodyOf(0)).toEqual({

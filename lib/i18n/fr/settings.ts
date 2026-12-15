@@ -3,6 +3,10 @@ import type { Messages } from "../index";
 // Machine-drafted, awaiting native-speaker review.
 export const settings = {
   "settings.secure.preparing": "Sécurisation de ce navigateur",
+  "settings.secure.loadingHistory": "Chargement des messages chiffrés…",
+  "settings.secure.sentHistoryError": "Impossible de charger les messages envoyés enregistrés sur cet appareil.",
+  "settings.secure.historyError": "Impossible de charger les messages chiffrés. Rechargez la page pour réessayer.",
+  "settings.secure.otherDeviceHistory": "Des messages précédents ont été chiffrés pour un autre appareil. Ouvrez cette conversation sur cet appareil ou demandez à l’expéditeur de les renvoyer.",
   "settings.secure.expiryHelp": "Les messages sont masqués après ce délai. Des copies enregistrées ou téléchargées peuvent rester sur les appareils.",
   "settings.secure.peerWaiting": "En attente de la connexion de l’autre personne pour préparer la messagerie sécurisée. Votre brouillon est conservé ici ; réessayez lorsqu’elle sera prête.",
   "settings.secure.preparingHelp": "Le chiffrement est préparé automatiquement. Vos clés privées restent dans ce navigateur. Un nouveau navigateur peut uniquement lire les messages envoyés après sa préparation.",

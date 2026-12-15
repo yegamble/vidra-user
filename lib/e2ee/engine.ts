@@ -38,6 +38,8 @@ export interface LocalDevice {
   device_id: string;
   device_name: string;
   fingerprint: string;
+  /** Server time, when preparation could reach the device directory. */
+  registeredAt?: string;
 }
 
 /** A device fingerprint (safety number source) for verification display. */
@@ -172,6 +174,7 @@ export class E2EEEngine {
   /** Serialized, retryable preparation; private state is durable before publication. */
   ensureDevice(name = "This browser"): Promise<LocalDevice> {
     return this.queueDeviceWork(async () => {
+      let registeredAt: string | undefined;
       let loaded = await this.checked(() => this.ensureLoaded());
       if (!loaded) {
         const account = await this.checked(() => this.provider.create(), (account) => account.dispose());
@@ -186,6 +189,7 @@ export class E2EEEngine {
         const existing = devices.find((d) => (!current.deviceId || d.id === current.deviceId) &&
           d.identity_key === current.account.identityKey && d.signing_key === current.account.signingKey);
         if (loaded.deviceId && !existing) throw new DeviceRemovedError();
+        registeredAt = existing?.created_at;
         if (existing) loaded.deviceId = existing.id;
       }
       if (!loaded.deviceId) {
@@ -194,10 +198,11 @@ export class E2EEEngine {
           signing_key: loaded.account.signingKey,
         }));
         loaded.deviceId = device.id;
+        registeredAt = device.created_at;
       }
       await this.persist();
       await this.publishPendingKeys(loaded);
-      return { device_id: loaded.deviceId, device_name: loaded.deviceName, fingerprint: loaded.account.fingerprint() };
+      return { device_id: loaded.deviceId, device_name: loaded.deviceName, fingerprint: loaded.account.fingerprint(), registeredAt };
     });
   }
 
