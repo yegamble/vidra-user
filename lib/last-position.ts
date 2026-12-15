@@ -5,9 +5,10 @@
 // storage can be absent or throw (private mode, blocked site data).
 
 import { isFinished, RESUME_MIN_SECONDS } from "@/lib/resume-progress";
+import { storageKey } from "@/lib/storage-keys";
 
-const PREFIX = "vidra.position.";
-const INDEX_KEY = "vidra.position-index";
+const PREFIX = storageKey("position.");
+const INDEX_KEY = storageKey("position-index");
 const MAX_ENTRIES = 200;
 
 function store(): Storage | null {

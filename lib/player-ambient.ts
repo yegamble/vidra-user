@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { storageKey } from "@/lib/storage-keys";
 
-const KEY = "vidra.player.ambient";
+const KEY = storageKey("player.ambient");
 const EVENT = "vidra:ambient";
 let fallback = true;
 let storageWriteFailed = false;

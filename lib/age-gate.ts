@@ -1,3 +1,5 @@
+import { storageKey } from "@/lib/storage-keys";
+
 /**
  * The age gate (core `age_gate_enabled`): a visitor without an account confirms
  * they are at least the instance's minimum age before any page or embed shows.
@@ -12,7 +14,7 @@
 export const AGE_GATE_COOKIE = "vidra_age_ok";
 
 const MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-const RELOADED_KEY = "vidra_age_gate_reloaded";
+const RELOADED_KEY = storageKey("age-gate-reloaded");
 
 type GateInstance = { age_gate_enabled?: boolean; registration_minimum_age?: number } | null | undefined;
 

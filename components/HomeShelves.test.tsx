@@ -173,7 +173,7 @@ describe("HomeShelves", () => {
 
   it("reserves skeleton shelves while restoring for a returning signed-in viewer", async () => {
     // Last visit remembered two shelves; the pre-paint hint reserves that space.
-    localStorage.setItem("vidra:home-shelves-count", "2");
+    localStorage.setItem("app.home-shelves-count", "2");
     mocks.status = "restoring";
 
     render(<HomeShelves />);
@@ -209,7 +209,7 @@ describe("HomeShelves", () => {
 
     await screen.findByText("Continue watching");
     await waitFor(() =>
-      expect(localStorage.getItem("vidra:home-shelves-count")).toBe("2"),
+      expect(localStorage.getItem("app.home-shelves-count")).toBe("2"),
     );
   });
 
@@ -217,7 +217,7 @@ describe("HomeShelves", () => {
     mocks.status = "anon";
     render(<HomeShelves />);
     await waitFor(() =>
-      expect(localStorage.getItem("vidra:home-shelves-count")).toBe("0"),
+      expect(localStorage.getItem("app.home-shelves-count")).toBe("0"),
     );
   });
 

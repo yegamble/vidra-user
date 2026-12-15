@@ -22,7 +22,9 @@
 //    only, and forced shut whenever immersive is turned off, so leaving theater
 //    can never leave a stale overlay (or its scrim) on top of the page.
 
-const COLLAPSE_KEY = "vidra.sidebar-collapsed";
+import { storageKey } from "@/lib/storage-keys";
+
+const COLLAPSE_KEY = storageKey("sidebar-collapsed");
 const COLLAPSE_EVENT = "vidra:sidebar-collapsed";
 const IMMERSIVE_EVENT = "vidra:sidebar-immersive";
 const DRAWER_EVENT = "vidra:sidebar-drawer";

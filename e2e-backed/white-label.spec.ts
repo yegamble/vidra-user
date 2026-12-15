@@ -20,8 +20,9 @@ import { ADMIN_EMAIL, ADMIN_PASSWORD, API_URL, adminToken, instanceAbout } from 
 // Machine-readable identifiers are OUT of scope here and are not swept. Core
 // empties the build's self-description (/version, NodeInfo, the instance
 // document's software block) and pins that in its own suite; cookie and header
-// names, localStorage keys and the `vidra_export` archive envelope all keep
-// identifying the software. So does /admin — an operator must still be able to
+// names and the `vidra_export` archive envelope all keep identifying the
+// software (browser-storage keys no longer do: lib/storage-keys.ts, proved in
+// e2e/storage-key-migration.spec.ts). So does /admin — an operator must still be able to
 // tell what they are running.
 //
 // WRITE-ONLY in this loop (npm run e2e:backed), never part of the mocked

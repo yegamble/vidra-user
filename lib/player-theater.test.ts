@@ -28,10 +28,10 @@ describe("player-theater store", () => {
 
   it("persists the mode to sessionStorage and reads it back", () => {
     setTheater(true);
-    expect(window.sessionStorage.getItem("vidra.theater")).toBe("1");
+    expect(window.sessionStorage.getItem("app.theater")).toBe("1");
     expect(readStoredTheater()).toBe(true);
     setTheater(false);
-    expect(window.sessionStorage.getItem("vidra.theater")).toBe("0");
+    expect(window.sessionStorage.getItem("app.theater")).toBe("0");
     expect(readStoredTheater()).toBe(false);
   });
 
@@ -44,9 +44,9 @@ describe("player-theater store", () => {
   });
 
   it("treats a corrupt or unexpected stored value as off", () => {
-    window.sessionStorage.setItem("vidra.theater", "yes");
+    window.sessionStorage.setItem("app.theater", "yes");
     expect(readStoredTheater()).toBe(false);
-    window.sessionStorage.setItem("vidra.theater", "true");
+    window.sessionStorage.setItem("app.theater", "true");
     expect(readStoredTheater()).toBe(false);
   });
 

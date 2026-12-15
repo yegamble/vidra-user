@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
+import { storageKeyMigrated } from "@/lib/storage-keys";
 import { THEME_STORAGE_KEY } from "@/lib/theme-bootstrap";
 
 /*
@@ -42,6 +43,22 @@ function applyThemePreference(preference: ThemePreference): void {
     delete document.documentElement.dataset.theme;
   } else {
     document.documentElement.dataset.theme = preference;
+  }
+}
+
+// The pre-paint bootstrap applies the stored preference on every load but one:
+// the first after the storage keys were renamed, when the preference was still
+// under the name an earlier release wrote. The bootstrap runs before any module
+// and reads only the current name, so it saw nothing and painted the instance
+// default; the migration (lib/storage-keys.ts) has since moved the value, and
+// nothing else would apply it until the next full page load. Same rule as the
+// bootstrap: only a recognised value counts as a choice.
+if (typeof document !== "undefined" && storageKeyMigrated(THEME_KEY)) {
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored === "light" || stored === "dark" || stored === "system") applyThemePreference(stored);
+  } catch {
+    // Storage unavailable: the bootstrap's choice stands.
   }
 }
 

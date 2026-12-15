@@ -10,7 +10,9 @@
 // behaves exactly like the pre-seam hardcoded bootstrap: stored "light"/"dark"
 // pins <html data-theme>, anything else follows the OS.
 
-export const THEME_STORAGE_KEY = "vidra.theme";
+import { storageKey } from "@/lib/storage-keys";
+
+export const THEME_STORAGE_KEY = storageKey("theme");
 
 /**
  * Build the inline no-flash bootstrap script. `instanceDefault` is the

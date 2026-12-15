@@ -35,8 +35,9 @@ import {
   arePlayerSettingsSettled,
   getPlayerSettingsSnapshot,
 } from "@/lib/player-settings";
+import { storageKey } from "@/lib/storage-keys";
 
-const AUTOPLAY_KEY = "vidra.autoplay-next";
+const AUTOPLAY_KEY = storageKey("autoplay-next");
 const AUTOPLAY_EVENT = "vidra:autoplay-next";
 
 /** subscribeAutoplay notifies on any autoplay change (this tab via the custom

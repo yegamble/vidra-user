@@ -13,7 +13,9 @@
 // return undefined; the header is simply omitted (the endpoints all tolerate a
 // missing session).
 
-const SESSION_KEY = "vidra.search-session";
+import { storageKey } from "@/lib/storage-keys";
+
+const SESSION_KEY = storageKey("search-session");
 const SEARCH_SESSION_HEADER = "X-Vidra-Session";
 
 /**

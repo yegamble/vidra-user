@@ -78,7 +78,7 @@ const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 const GATEWAY = `/ipfs/${CID}/master.m3u8`;
 const VERIFIED = { root_cid: CID, path: "master.m3u8", gateway_path: GATEWAY };
 const VIDEO = { id: "video-1", hls_url: "/master.m3u8" };
-const KEY = "vidra.ipfs-verified";
+const KEY = "app.ipfs-verified";
 
 let session: Partial<PlaybackSession>;
 let beaconed: QoEEventInput[] = [];

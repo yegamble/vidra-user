@@ -8,10 +8,12 @@
 // the build's self-description in the same state (/version, NodeInfo and the
 // `software` block of the instance document this app inlines into every
 // server-rendered page), so nothing here may read `instance.software` without
-// going through these helpers first. Protocol identifiers are out of scope and
-// never move: cookie and header names (`X-Vidra-*`), localStorage keys, the
-// `vidra_export` archive envelope, the OTel service name — renaming one would
-// break importers and every stored client value.
+// going through these helpers first. Protocol identifiers are out of scope
+// here: cookie and header names (`X-Vidra-*`), the `vidra_export` archive
+// envelope, the OTel service name — renaming one would break importers and
+// live sessions. Browser-storage keys are NOT among them any more: they are
+// built by lib/storage-keys.ts, name nothing, and are the same whether or not
+// this setting is on.
 //
 // Pure and SERVER-SAFE on purpose (no "use client", no React): server
 // components and metadata builders read these helpers directly from the RSC

@@ -4,8 +4,9 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { AnalyticsConsent, type AnalyticsChoice } from "@/components/AnalyticsConsent";
 import { analyticsPage, syncGoogleAnalytics } from "@/lib/google-analytics";
+import { storageKey } from "@/lib/storage-keys";
 
-const key = "vidra.analytics-consent";
+const key = storageKey("analytics-consent");
 function consentStore() {
   let choice: AnalyticsChoice | null | undefined;
   let notify = () => {};
