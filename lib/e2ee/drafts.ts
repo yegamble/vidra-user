@@ -3,16 +3,24 @@
 // JavaScript realm: plaintext must never be placed in a URL or browser storage.
 import { onE2EESessionChange } from "./session";
 const drafts = new Map<string, string>();
-onE2EESessionChange(() => drafts.clear());
+const listeners = new Set<() => void>();
+const changed = () => { for (const listener of listeners) listener(); };
+onE2EESessionChange(() => { drafts.clear(); changed(); });
+
+export function subscribeDrafts(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 /** Hold a draft until the matching encrypted composer mounts. */
 export function stashEncryptedDraft(conversationId: string, body: string): void {
-  drafts.set(conversationId, body);
+  if (body) drafts.set(conversationId, body);
+  else drafts.delete(conversationId);
+  changed();
 }
 
 /**
- * Read without removing. This keeps React render retries from losing the draft;
- * the committed encrypted composer discards it immediately after mounting.
+ * Keep the draft through navigation and render retries until the send succeeds.
  */
 export function readEncryptedDraft(conversationId: string): string | undefined {
   return drafts.get(conversationId);
@@ -20,7 +28,7 @@ export function readEncryptedDraft(conversationId: string): string | undefined {
 
 /** Remove a handed-off draft so reopening the thread cannot replay it. */
 export function discardEncryptedDraft(conversationId: string): void {
-  drafts.delete(conversationId);
+  stashEncryptedDraft(conversationId, "");
 }
 
 /** Test seam: isolate the module-level handoff between unit tests. */

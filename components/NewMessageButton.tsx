@@ -9,9 +9,13 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
+import { useToast } from "@/components/ui/Toast";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useE2EEAvailable } from "@/lib/e2ee/availability";
-import { stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { prepareDevice } from "@/lib/e2ee/prepare";
+import { captureE2EESession } from "@/lib/e2ee/session";
+import { sendEncrypted } from "@/lib/e2ee/send";
 
 // The backend caps a message body at 5000 chars (SendMessageRequest.body).
 const MAX_MESSAGE_LEN = 5000;
@@ -40,6 +44,7 @@ export function NewMessageButton({ label = "New message" }: { label?: string }) 
 
 function ComposeDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
+  const { toast } = useToast();
   const e2eeAvailable = useE2EEAvailable(true);
   const [username, setUsername] = useState("");
   const [body, setBody] = useState("");
@@ -49,23 +54,38 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
 
   const canSend = username.trim() !== "" && body.trim() !== "" && !busy;
 
-  async function submit() {
+  async function submit(sendNow = false) {
     if (!canSend) return;
     setBusy(true);
     setError(null);
+    let started = false;
     try {
-      // Start (or reopen) the 1:1 conversation by username. Plaintext mode
-      // posts the first message here; encrypted mode hands the draft to the
-      // encrypted thread, which must perform device setup + encryption first.
+      const session = encrypted ? captureE2EESession() : null;
       const conv = await api.startConversation({
         recipientUsername: username.trim(),
         ...(encrypted ? { encrypted: true } : {}),
       });
-      if (encrypted) {
-        // The encrypted thread owns device setup and encryption. Carry the
-        // plaintext only through process memory, never through the URL or
-        // browser storage, then let its composer consume it after setup.
-        stashEncryptedDraft(conv.id, body);
+      started = true;
+      if (session) {
+        session.assertCurrent();
+        if (!conv.encrypted || !conv.other_user_id) throw new Error("Could not open an encrypted conversation.");
+        if (sendNow) {
+          await prepareDevice();
+          session.assertCurrent();
+          const result = await sendEncrypted(conv.id, conv.other_user_id, session.userId, body.trim());
+          session.assertCurrent();
+          if (readEncryptedDraft(conv.id) === body) discardEncryptedDraft(conv.id);
+          if (result.partial) toast({ message: `Encrypted for ${result.partial.reached} of ${result.partial.total} devices.`, durationMs: 0 });
+          if (!result.saved) toast({ message: "Sent, but this device could not save a copy.", durationMs: 0 });
+        } else {
+          const previous = readEncryptedDraft(conv.id);
+          if (previous && previous !== body) {
+            setError("This conversation already has a draft. Finish it before opening another.");
+            setBusy(false);
+            return;
+          }
+          stashEncryptedDraft(conv.id, body);
+        }
         onClose();
         router.push(
           `/messages/${conv.id}?to=${encodeURIComponent(conv.other_user_id)}`,
@@ -81,7 +101,11 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
       // Honest, backend-driven states: an unknown/inactive username is a 404, a
       // block either way is a 403, and messaging yourself is a 422 (our request
       // always carries exactly recipient_username, so a 422 can only be self).
-      if (err instanceof ApiError && err.status === 404) {
+      if (started && encrypted) {
+        setError(err instanceof Error && err.name === "PeerNotReadyError"
+          ? "Waiting for the other person to set up secure messaging. Choose Continue to keep this draft in the conversation."
+          : errorMessage(err, "Could not send your encrypted message."));
+      } else if (err instanceof ApiError && err.status === 404) {
         setError("No user found with that username.");
       } else if (err instanceof ApiError && err.status === 403) {
         setError("You can't message this user.");
@@ -95,7 +119,7 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="New message" onClose={onClose}>
+    <Modal title="New message" onClose={() => { if (!busy) onClose(); }} hideClose={busy}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -110,6 +134,7 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
           autoCapitalize="none"
           spellCheck={false}
           value={username}
+          disabled={busy}
           onChange={(e) => {
             setUsername(e.target.value);
             if (error) setError(null);
@@ -122,6 +147,7 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
           rows={4}
           maxLength={MAX_MESSAGE_LEN}
           value={body}
+          disabled={busy}
           onChange={(e) => setBody(e.target.value)}
         />
         {e2eeAvailable === true ? (
@@ -134,19 +160,23 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
             />
             {encrypted ? (
               <p className="mt-1 pl-6 text-xs text-fg-muted">
-                You&rsquo;ll review and send this message from the encrypted conversation after it
-                opens.
+                Choose Continue to review safety numbers or set a disappearing timer before sending.
               </p>
             ) : null}
           </div>
         ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" size="sm" onClick={onClose}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" size="sm" disabled={!canSend}>
-            {busy ? (encrypted ? "Opening…" : "Sending…") : encrypted ? "Continue" : "Send"}
+          <Button type="submit" variant={encrypted ? "secondary" : "primary"} size="sm" disabled={!canSend}>
+            {encrypted ? "Continue" : busy ? "Sending…" : "Send"}
           </Button>
+          {encrypted ? (
+            <Button size="sm" disabled={!canSend} onClick={() => void submit(true)}>
+              {busy ? "Working…" : "Send encrypted"}
+            </Button>
+          ) : null}
         </div>
       </form>
     </Modal>

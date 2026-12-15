@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { DeviceSetup } from "@/components/e2ee/DeviceSetup";
 import { useT } from "@/components/I18nProvider";
 import { useFinePointer } from "@/components/messaging/Composer";
 import { LockIcon } from "@/components/icons";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { ApiError, api, errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import type { EncryptedMessage } from "@/lib/api";
 import {
   type DeviceFingerprint,
@@ -20,20 +20,13 @@ import {
   expiresInSeconds,
   formatSafetyNumber,
 } from "@/lib/e2ee/envelope";
-import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft, subscribeDrafts } from "@/lib/e2ee/drafts";
+import { onEncryptedSend, sendEncrypted } from "@/lib/e2ee/send";
 import { relativeTime } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { shouldSendOnEnter } from "@/lib/messaging/composer-keys";
 
 const MAX_MESSAGE_LEN = 5000;
-
-// Client-generated id for a message we send: the outbox key AND the React key of
-// its bubble, so the optimistic render and the persisted record are the same row.
-function newMessageId(): string {
-  return typeof crypto !== "undefined" && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `sent-${Date.now()}-${Math.random()}`;
-}
 
 // A message as shown in the thread. `text` is null when this device could not
 // decrypt the envelope (a graceful per-message undecryptable state, never a crash).
@@ -278,6 +271,10 @@ export function EncryptedThreadView({
     );
   }, []);
 
+  // A dialog send can target the thread already on screen. No new envelope
+  // comes back to the sending device and same-route navigation needn't remount.
+  useEffect(() => onEncryptedSend(myUserId, conversationId, onSent), [myUserId, conversationId, onSent]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -317,7 +314,6 @@ export function EncryptedThreadView({
             conversationId={conversationId}
             recipientId={effectiveRecipientId}
             myUserId={myUserId}
-            onSent={onSent}
           />
           </div>
         </div>
@@ -657,16 +653,14 @@ function Composer({
   conversationId,
   recipientId,
   myUserId,
-  onSent,
 }: {
   conversationId: string;
   recipientId?: string;
   myUserId: string;
-  onSent: (id: string, text: string, expiresAt?: string) => void;
 }) {
   const t = useT();
   const finePointer = useFinePointer();
-  const [body, setBody] = useState(() => readEncryptedDraft(conversationId) ?? "");
+  const body = useSyncExternalStore(subscribeDrafts, () => readEncryptedDraft(conversationId) ?? "", () => "");
   const [timer, setTimer] = useState<DisappearingOption>("off");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -675,12 +669,6 @@ function Composer({
   // is a notice, not an error — but staying quiet about it would let a sender
   // believe a device that got nothing can read the message.
   const [partial, setPartial] = useState<{ reached: number; total: number } | null>(null);
-
-  // Drafts stay in this account's memory across navigation; never browser storage.
-  useEffect(() => {
-    if (body) stashEncryptedDraft(conversationId, body);
-    else discardEncryptedDraft(conversationId);
-  }, [body, conversationId]);
 
   if (!recipientId) {
     return (
@@ -698,45 +686,9 @@ function Composer({
     setError(null);
     setPartial(null);
     try {
-      const engine = await getEngine();
-      const { sender_device_id, envelopes, skipped } = await engine.encryptMessage(
-        recipientId!,
-        myUserId,
-        trimmed,
-      );
-      if (envelopes.length === 0) {
-        setError("The other person has no devices that can receive this yet.");
-        setBusy(false);
-        return;
-      }
-      const expires = expiresInSeconds(timer);
-      const res = await api.sendEncryptedMessage(conversationId, {
-        sender_device_id,
-        envelopes,
-        ...(expires !== undefined ? { expires_in_seconds: expires } : {}),
-      });
-      // Record what we sent BEFORE showing it: no envelope was addressed to this
-      // device and the server returns a sender none of its own, so this record is
-      // the only thing that survives a reload. A storage failure must not report
-      // the (accepted) send as failed — the bubble just won't outlive the tab.
-      const id = newMessageId();
-      await engine
-        .recordOwnMessage({
-          id,
-          conversationId,
-          text: trimmed,
-          created_at: res.created_at || new Date().toISOString(),
-          ...(res.expires_at !== undefined ? { expires_at: res.expires_at } : {}),
-          recipient_user_id: recipientId!,
-        })
-        .catch(() => {});
-      onSent(id, trimmed, res.expires_at);
-      setBody("");
-      // Only after the send is accepted: a device we could not encrypt for gets
-      // nothing, ever, and the sender is the only one who can know.
-      if (skipped.length > 0) {
-        setPartial({ reached: envelopes.length, total: envelopes.length + skipped.length });
-      }
+      const result = await sendEncrypted(conversationId, recipientId!, myUserId, trimmed, expiresInSeconds(timer));
+      if (readEncryptedDraft(conversationId) === body) discardEncryptedDraft(conversationId);
+      setPartial(result.partial);
     } catch (err) {
       if (err instanceof Error && err.name === "PeerNotReadyError") {
         setError(t("settings.secure.peerWaiting"));
@@ -771,7 +723,7 @@ function Composer({
         rows={2}
         maxLength={MAX_MESSAGE_LEN}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => stashEncryptedDraft(conversationId, e.target.value)}
         onKeyDown={(e) => {
           if (shouldSendOnEnter({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, enterSends: finePointer })) {
             e.preventDefault();

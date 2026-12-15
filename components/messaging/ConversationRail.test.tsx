@@ -7,6 +7,7 @@ const session = vi.hoisted(() => ({ user: { id: "me" } }));
 vi.mock("@/components/auth/AuthProvider", () => ({ useSession: () => ({ status: "authed", user: session.user }) }));
 vi.mock("@/lib/messaging/availability", () => ({ useMessagingAvailable: () => true }));
 vi.mock("@/lib/e2ee/availability", () => ({ useE2EEAvailable: () => false }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/lib/api", () => ({
   api: { getConversations: vi.fn() },
   userAvatarUrl: () => "/avatar.png",
