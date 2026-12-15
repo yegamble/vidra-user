@@ -81,6 +81,36 @@ const view = (envelopes: EncryptedMessage[]) =>
   );
 
 describe("EncryptedThreadView envelope addressing", () => {
+  it.each([true, false])("keeps the newest row in view after a banner loads only when following the thread (pinned=%s)", async (pinned) => {
+    let resize = () => {};
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe = observe;
+      disconnect = disconnect;
+    });
+    const { container, unmount } = view([envelope({ id: "earlier", recipient_device_id: OTHER })]);
+    const pane = container.querySelector<HTMLElement>(".overflow-y-auto")!;
+    // jsdom has no Tailwind stylesheet or layout. Model a shrinking scrollport.
+    pane.style.overflowY = "auto";
+    await screen.findByText(/ask the sender/i);
+    let height = 500;
+    let top = pinned ? 300 : 50;
+    Object.defineProperties(pane, {
+      scrollHeight: { value: 800 },
+      clientHeight: { get: () => height },
+      scrollTop: { get: () => top, set: value => { top = Math.min(value, 800 - height); } },
+    });
+    fireEvent.scroll(pane);
+    height = 240;
+    act(() => resize());
+    expect(pane.scrollTop).toBe(pinned ? 560 : 50);
+    expect(observe).toHaveBeenCalledWith(pane);
+    unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
   it("hides an expired encrypted message without waiting for another inbox poll", async () => {
     vi.useFakeTimers();
     decryptable.set("expires", "disappearing text");
