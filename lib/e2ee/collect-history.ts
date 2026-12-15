@@ -1,0 +1,63 @@
+import { api, type EncryptedMessage } from "@/lib/api";
+import type { E2EEEngine } from "./engine";
+import { captureE2EESession } from "./session";
+import type { HistoryRow } from "./transfer-crypto";
+
+// The plaintext cache alone doesn't tell us the conversation, author or expiry.
+// Enumerate encrypted inboxes without opening the threads or marking them read.
+export async function collectHistory(
+  engine: Pick<E2EEEngine, "ownMessages" | "decryptEnvelope">,
+  deviceId: string,
+  signal: AbortSignal,
+) {
+  const { userId, assertCurrent } = captureE2EESession();
+  const check = () => { signal.throwIfAborted(); assertCurrent(); };
+  const rows: HistoryRow[] = [];
+  const seen = new Set<string>();
+  const limit = 100;
+  let skipped = 0;
+  let bytes = 0;
+  for (let offset = 0; ; offset += limit) {
+    check();
+    const { conversations } = await api.getConversations({ limit, offset }, signal);
+    check();
+    for (const { id: conversationId, encrypted } of conversations) {
+      if (!encrypted || seen.has(conversationId)) continue;
+      seen.add(conversationId);
+      const local: EncryptedMessage[] = [];
+      let before_id: string | undefined;
+      do {
+        check();
+        const page = await api.getConversationMessages(conversationId, { limit, before_id }, signal);
+        check();
+        if (!("envelopes" in page)) throw new Error("Expected an encrypted conversation");
+        for (const env of page.envelopes) {
+          if (env.conversation_id !== conversationId || env.recipient_device_id !== deviceId || env.expires_at) continue;
+          bytes += env.ciphertext.length;
+          if (bytes > 32 * 1024 * 1024) throw new RangeError("History too large");
+          local.push(env);
+        }
+        const cursor = page.envelopes.at(-1)?.id;
+        if (page.envelopes.length < limit) break;
+        if (!cursor || before_id === cursor) throw new Error("History cursor did not advance");
+        before_id = cursor;
+      } while (before_id);
+
+      // Establish older pre-key sessions first. The engine reuses cached reads.
+      for (const env of local.reverse()) {
+        check();
+        const text = await engine.decryptEnvelope(env).catch(() => null);
+        check();
+        if (text === null) { skipped++; continue; }
+        rows.push({ conversationId, id: env.id, mine: env.sender_user_id === userId, created_at: env.created_at, text });
+      }
+      const own = await engine.ownMessages(conversationId);
+      check();
+      for (const { id, text, created_at, expires_at } of own) {
+        if (!expires_at) rows.push({ conversationId, id, mine: true, created_at, text });
+      }
+    }
+    if (conversations.length < limit) break;
+  }
+  return { rows, skipped };
+}
