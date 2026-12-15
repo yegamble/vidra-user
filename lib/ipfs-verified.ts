@@ -12,6 +12,8 @@
 // answers null for everything else; null means "no verified copy", and the
 // player plays the authoritative HLS exactly as before.
 
+import { storageKey } from "@/lib/storage-keys";
+
 export interface IpfsVerified {
   /** CIDv1, base32: the generation's wrapped playback directory. */
   rootCid: string;
@@ -60,7 +62,7 @@ export function parseIpfsVerified(session: unknown): IpfsVerified | null {
 
 // The viewer's own choice, remembered in this browser only: "1" on, "0" off,
 // anything else (or no storage at all) means they have not chosen.
-const CHOICE_KEY = "vidra.ipfs-verified";
+const CHOICE_KEY = storageKey("ipfs-verified");
 
 export function readIpfsVerifiedChoice(): boolean | null {
   try {

@@ -1,5 +1,6 @@
 export interface VastDocument {
   mediaUrl?: string;
+  mediaFallbackUrl?: string;
   wrapperUrl?: string;
   duration: number;
   skipAfter: number | null;
@@ -83,17 +84,54 @@ function linears(body: Element): Element[] {
     .flatMap((creative) => children(creative, "Linear"));
 }
 
-/** Parse one passive video ad; never execute VPAID, SIMID or other ad scripts. */
-export function parseVast(xml: string, baseUrl: string): VastDocument | null {
+function selectMedia(linear: Element, baseUrl: string) {
+  const files = new Map<string, number>();
+  const video = globalThis.document?.createElement("video");
+  for (const file of children(child(linear, "MediaFiles"), "MediaFile")) {
+    const mime = file.getAttribute("type")?.trim() ?? "";
+    const type = mime.split(";")[0].trim().toLowerCase();
+    if (file.getAttribute("apiFramework")?.trim() || (type !== "video/mp4" && type !== "video/webm")) continue;
+    const url = httpUrl(text(file), baseUrl);
+    if (!url || files.has(url)) continue;
+    let score = 0;
+    try {
+      const support = video?.canPlayType(mime);
+      score = support === "probably" ? 2 : support === "maybe" ? 1 : 0;
+    } catch { /* Some players cannot probe. Keep the server's original order on ties. */ }
+    files.set(url, score);
+  }
+  const [[mediaUrl] = [], [mediaFallbackUrl] = []] = [...files].sort((a, b) => b[1] - a[1]);
+  return { mediaUrl, mediaFallbackUrl };
+}
+
+export type VastChoice = VastDocument & {
+  noFillFallback?: VastDocument;
+  allowMultipleAds?: boolean;
+  followWrappers?: boolean;
+};
+
+/** Only a valid, empty VAST is a no-fill. Malformed or unsupported ads stay distinct. */
+export function parseVastResponse(xml: string, baseUrl: string, parent?: VastChoice): VastChoice | "no_fill" | null {
   if (typeof DOMParser === "undefined" || /<!DOCTYPE|<!ENTITY/i.test(xml)) return null;
   let document: Document;
   try { document = new DOMParser().parseFromString(xml, "application/xml"); } catch { return null; }
   if (document.documentElement?.localName !== "VAST" || document.getElementsByTagNameNS("*", "parsererror").length) return null;
-  for (const ad of children(document.documentElement, "Ad")) {
+  const ads = children(document.documentElement, "Ad");
+  if (!ads.length) return "no_fill";
+  let first: VastChoice | undefined;
+  for (const ad of ads) {
+    if ((first || parent?.allowMultipleAds === false) && ad.hasAttribute("sequence")) continue;
     const wrapper = child(ad, "Wrapper");
     if (wrapper) {
+      if (first || parent?.followWrappers === false) continue;
       const wrapperUrl = httpUrl(text(child(wrapper, "VASTAdTagURI")), baseUrl);
-      if (wrapperUrl) return { ...metadata(wrapper, linears(wrapper)[0], baseUrl), wrapperUrl };
+      if (!wrapperUrl) continue;
+      first = { ...metadata(wrapper, linears(wrapper)[0], baseUrl), wrapperUrl,
+        allowMultipleAds: /^(true|1)$/.test(wrapper.getAttribute("allowMultipleAds") ?? ""),
+        followWrappers: !/^(false|0)$/.test(wrapper.getAttribute("followAdditionalWrappers") ?? "") };
+      // VAST 4.3 §3.19: a pod slot needs explicit permission to substitute a stand-alone ad.
+      const fallback = wrapper.getAttribute("fallbackOnNoAd") ?? (ad.hasAttribute("sequence") ? "false" : "true");
+      if (parent?.allowMultipleAds === false || !/^(true|1)$/.test(fallback)) return first;
       continue;
     }
     const body = child(ad, "InLine");
@@ -102,13 +140,17 @@ export function parseVast(xml: string, baseUrl: string): VastDocument | null {
       if (linear.getAttribute("apiFramework")?.trim() || linear.getElementsByTagNameNS("*", "InteractiveCreativeFile").length) continue;
       const result = metadata(body, linear, baseUrl);
       if (result.duration <= 0) continue;
-      for (const file of children(child(linear, "MediaFiles"), "MediaFile")) {
-        const type = file.getAttribute("type")?.split(";")[0].trim().toLowerCase();
-        if (file.getAttribute("apiFramework")?.trim() || (type !== "video/mp4" && type !== "video/webm")) continue;
-        const mediaUrl = httpUrl(text(file), baseUrl);
-        if (mediaUrl) return { ...result, mediaUrl };
-      }
+      const media = selectMedia(linear, baseUrl);
+      if (!media.mediaUrl) continue;
+      const inline = { ...result, ...media };
+      return first ? { ...first, noFillFallback: inline } : inline;
     }
   }
-  return null;
+  return first ?? null;
+}
+
+/** Parse one passive video ad; never execute VPAID, SIMID or other ad scripts. */
+export function parseVast(xml: string, baseUrl: string): VastDocument | null {
+  const result = parseVastResponse(xml, baseUrl);
+  return result === "no_fill" ? null : result;
 }

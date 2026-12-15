@@ -160,6 +160,65 @@ describe("AdminInstanceConfigView limits (VOD page)", () => {
     });
   });
 
+  it("names the limit the server enforces when it overrides the configured upload cap", async () => {
+    // 0 reads as "Unlimited", but a fail-closed scanning instance still
+    // refuses anything over the scanner's whole-file limit. Without this note
+    // an admin who lifted the cap sees a setting that looks applied and
+    // uploads that still fail.
+    mocks.getInstanceSettings.mockResolvedValue({
+      settings: doc.settings.map((s) =>
+        s.key === "upload_max_size_bytes"
+          ? {
+              ...s,
+              value: 0,
+              overridden: true,
+              enforced: { value: 2147483645, reason: "malware_scan_file_limit" },
+            }
+          : s,
+      ),
+    });
+    render(<ConfigForm page="vod" />);
+
+    const note = await screen.findByText(/Enforced limit: 2\.0 GB/);
+    expect(note.textContent).toContain("Malware scanning");
+    expect(note.getAttribute("role")).toBe("note");
+
+    // A draft under the limit is enforced as written: the note must not stay
+    // on screen contradicting the field.
+    fireEvent.change(screen.getByLabelText("Maximum upload size"), {
+      target: { value: "1073741824" },
+    });
+    expect(screen.queryByText(/Enforced limit/)).toBeNull();
+  });
+
+  it("explains the processor limit and falls back for a reason it does not know", async () => {
+    const withEnforced = (enforced: { value: number; reason: string }) => ({
+      settings: doc.settings.map((s) =>
+        s.key === "upload_max_size_bytes" ? { ...s, value: 0, enforced } : s,
+      ),
+    });
+    mocks.getInstanceSettings.mockResolvedValue(
+      withEnforced({ value: 21474836480, reason: "processed_upload_input_limit" }),
+    );
+    const first = render(<ConfigForm page="vod" />);
+    const processor = await screen.findByText(/Enforced limit: 20\.0 GB/);
+    expect(processor.textContent).toContain("upload processor accepts");
+    first.unmount();
+
+    mocks.getInstanceSettings.mockResolvedValue(
+      withEnforced({ value: 1048576, reason: "a_reason_from_a_newer_server" }),
+    );
+    render(<ConfigForm page="vod" />);
+    const unknown = await screen.findByText(/Enforced limit: 1\.0 MB/);
+    expect(unknown.textContent).toContain("instead of the value set here");
+  });
+
+  it("shows no enforced-limit note when the configured cap is the one in force", async () => {
+    render(<ConfigForm page="vod" />);
+    await screen.findByLabelText("Maximum upload size");
+    expect(screen.queryByText(/Enforced limit/)).toBeNull();
+  });
+
   it("clamps a negative number entry to 0", async () => {
     render(<ConfigForm page="vod" />);
     const sessions = await screen.findByLabelText(
@@ -739,7 +798,7 @@ describe("white-label toggle placement (General → Branding)", () => {
       .toBeTruthy();
   });
 
-  // The help text is the ONLY place an operator learns this switch's three
+  // The help text is the ONLY place an operator learns this switch's four
   // non-obvious limits. Each clause is pinned because each one, left out, sends
   // someone to the issue tracker convinced the feature is broken.
   it("states the scope, the propagation delay, and the fail-open behaviour", async () => {
@@ -752,11 +811,19 @@ describe("white-label toggle placement (General → Branding)", () => {
     expect(help.textContent).toMatch(/downloads/);
     expect(help.textContent).toMatch(/PWA name/);
 
-    // WHAT IT DOES NOT: admin pages and machine-readable documents keep
-    // identifying the software, on purpose.
-    expect(help.textContent).toMatch(/Presentation only/);
-    expect(help.textContent).toMatch(/admin pages and machine-readable documents/);
-    expect(help.textContent).toMatch(/NodeInfo/);
+    // THE PUBLIC DOCUMENTS TOO: /version, the instance document and NodeInfo
+    // stop describing the build. The help used to promise the opposite
+    // ("Presentation only"), which is what made the switch cosmetic.
+    expect(help.textContent).not.toMatch(/Presentation only/);
+    expect(help.textContent).toMatch(/\/version, the instance document and NodeInfo/);
+    expect(help.textContent).toMatch(/stop naming the software and its version/);
+
+    // WHAT IT DOES NOT: admin pages keep saying what is running, and the names
+    // of cookies and headers, and the served scripts, still carry the name —
+    // an operator who needs more than a white label has to be told this is
+    // not it.
+    expect(help.textContent).toMatch(/admin pages still show what you are running/);
+    expect(help.textContent).toMatch(/still recognisable to someone who reads the network traffic or those scripts/);
 
     // WHEN: not instantly — the public document is cached ~60s, and the admin's
     // own browser holds its copy until reloaded.

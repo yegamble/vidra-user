@@ -104,7 +104,7 @@ test("with autoplay off the end card shows no countdown and never auto-navigates
 }) => {
   // Seed the session preference OFF before the app boots (the interim session
   // store the end card reads until W1.U6's per-user setting lands).
-  await page.addInitScript(() => sessionStorage.setItem("vidra.autoplay-next", "0"));
+  await page.addInitScript(() => sessionStorage.setItem("app.autoplay-next", "0"));
   await mockEndCardPages(page);
   await page.goto("/videos/v1");
   const rail = page.getByRole("complementary", { name: "Related videos" });

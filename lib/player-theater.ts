@@ -21,8 +21,9 @@ import {
   PLAYER_SETTINGS_EVENT,
   getPlayerSettingsSnapshot,
 } from "@/lib/player-settings";
+import { storageKey } from "@/lib/storage-keys";
 
-const THEATER_KEY = "vidra.theater";
+const THEATER_KEY = storageKey("theater");
 const THEATER_EVENT = "vidra:theater";
 
 /** subscribeTheater notifies on any theater change (this tab via the custom

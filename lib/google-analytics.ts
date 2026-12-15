@@ -1,3 +1,5 @@
+import { isShortCode } from "./short-code";
+
 type Gtag = (...args: unknown[]) => void;
 declare global {
   interface Window {
@@ -10,6 +12,7 @@ declare global {
 export function analyticsPage(pathname: string): string | null {
   if (["/", "/trending", "/search", "/about"].includes(pathname)) return pathname;
   if (/^\/about\/(vidra|network|instance(?:\/(home|team|tech|moderation))?)$/.test(pathname)) return "/about";
+  if (pathname.startsWith("/v/") && isShortCode(pathname.slice(3))) return "/videos";
   const category = /^\/(videos|channels|users|playlists|live|remote)\/[^/?#]+$/.exec(pathname);
   return category ? `/${category[1]}` : null;
 }
@@ -33,6 +36,25 @@ function pageFields(page: string) {
     page_referrer: "",
   };
 }
+
+const vastStages = new Set([
+  "opportunity", "policy", "hidden", "cooldown", "request", "no_fill", "invalid_vast",
+  "tag_error", "tag_timeout", "wrapper_exhausted", "wrapper_recovered", "cancelled",
+  "playable", "ad_playing", "impression_attempt", "impression_missing", "impression_error",
+  "ten_seconds", "skip", "complete", "media_error", "media_fallback", "play_blocked",
+  "resume", "resume_error", "too_short",
+]);
+
+/** Only the existing consent-gated tag can collect events. Its queue is ready
+ * before gtag.js finishes loading, which can be after the first ad request. */
+export function sendVastMetric(placement: "pre" | "mid" | "post", stage: string) {
+  const tag = active;
+  if (tag?.visit?.page !== "/videos" || tag.visit.pathname !== window.location.pathname) return;
+  if (window[`ga-disable-${tag.id}`] !== false) return;
+  if (!["pre", "mid", "post"].includes(placement) || !vastStages.has(stage)) return;
+  send("event", `vast_${placement}_${stage}`, { send_to: tag.id, ...pageFields(tag.visit.page) });
+}
+
 function emit(tag: Tag) {
   if (active !== tag || !tag.loaded || !tag.visit || tag.sent === tag.visit.pathname) return;
   const fields = pageFields(tag.visit.page);

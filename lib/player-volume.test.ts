@@ -26,7 +26,7 @@ describe("player volume persistence", () => {
   });
 
   it("falls back to the default on a corrupt value", () => {
-    localStorage.setItem("vidra.player.volume", "loud");
+    localStorage.setItem("app.player.volume", "loud");
     expect(readStoredVolume().volume).toBe(1);
   });
 });

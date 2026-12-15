@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Build version metadata
-         * @description Reports the running build's version, git commit, build date, and Go toolchain. Exposes build information only — never secrets or config.
+         * @description Reports the running build's version, git commit, build date, and Go toolchain. Exposes build information only — never secrets or config. On a white-labelled instance (branding_hide_software_name) every field is an empty string; /schemaz, on loopback, still reports the build.
          */
         get: operations["getVersion"];
         put?: never;
@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Instance discovery metadata
-         * @description Minimal NodeInfo-style document describing this instance.
+         * @description Minimal NodeInfo-style document describing this instance. When white-labelled, software is the placeholder "unknown" / "0.0.0".
          */
         get: operations["getNodeInfo"];
         put?: never;
@@ -7207,7 +7207,7 @@ export interface components {
                 };
                 /** @description Hide the textual instance name in the header (meaningful once a header logo is set). */
                 hide_instance_name: boolean;
-                /** @description White-label: hide the software name ("Vidra") and every "Powered by" attribution from public and signed-in surfaces (branding_hide_software_name). Machine-readable identifiers (NodeInfo, /version, cookie and header names) are unchanged. */
+                /** @description White-label: hide the software name ("Vidra") and every "Powered by" attribution from public and signed-in surfaces (branding_hide_software_name). When true, the software block of this document, /version and NodeInfo stop describing the build too. Cookie, header and other protocol names are unchanged, so the software remains recognisable. */
                 hide_software_name: boolean;
             };
             /** @description Operator-tuned client behaviour defaults (W5/W9 consume): what anonymous visitors see first and how publish forms are seeded. */
@@ -11425,7 +11425,7 @@ export interface components {
                 body_limit: string;
                 /**
                  * Format: int64
-                 * @description Effective single-upload cap in bytes; 0 means no cap.
+                 * @description The single-upload cap the resumable upload route enforces, in bytes; 0 means no cap. This is the upload_max_size_bytes setting after the malware-scan size clamp, so it can be lower than the configured setting.
                  */
                 upload_max_bytes: number;
                 /** @description Whether GET /metrics is mounted. Shown because that endpoint has no authentication of its own. */
@@ -11683,6 +11683,19 @@ export interface components {
             overridden: boolean;
             /** @description For type=enum only: the allowed values, in display order. Absent for other types. */
             options?: string[];
+            /** @description Present only when the server applies a different value than `value` because of a deployment constraint no setting can lift. Today only upload_max_size_bytes carries it: with fail-closed malware scanning the resumable upload route caps a file at the scanner's whole-file limit (2147483645 bytes), or at 21474836480 bytes when the local upload processor is installed, even when the setting is 0 (no cap) or larger. It describes the resumable upload route only: direct uploads, file replacement and imports stay at the scanner limit in both cases, including when this object is absent. Absent when the resumable route enforces the setting as written. */
+            enforced?: {
+                /**
+                 * Format: int64
+                 * @description The value in force.
+                 */
+                value: number;
+                /**
+                 * @description Why the configured value is not the one in force.
+                 * @enum {string}
+                 */
+                reason: "malware_scan_file_limit" | "processed_upload_input_limit";
+            };
             /**
              * @description The admin-config page this key renders on.
              * @enum {string}

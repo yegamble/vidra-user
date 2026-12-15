@@ -12,8 +12,10 @@
 // useSyncExternalStore-friendly reader. Signed-out visitors always store 0, so
 // an anonymous revisit reserves nothing (its layout is unchanged).
 
+import { storageKey } from "@/lib/storage-keys";
+
 /** localStorage slot holding last visit's shelf count as a string "0".."2". */
-export const HOME_SHELVES_HINT_STORAGE_KEY = "vidra:home-shelves-count";
+export const HOME_SHELVES_HINT_STORAGE_KEY = storageKey("home-shelves-count");
 
 /** The <html> attribute the pre-paint script stamps from that slot. */
 export const HOME_SHELVES_HINT_ATTRIBUTE = "data-home-shelves";

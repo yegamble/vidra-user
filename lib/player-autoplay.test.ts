@@ -35,10 +35,10 @@ describe("player-autoplay store", () => {
 
   it("persists the preference to sessionStorage and reads it back", () => {
     setAutoplay(false);
-    expect(window.sessionStorage.getItem("vidra.autoplay-next")).toBe("0");
+    expect(window.sessionStorage.getItem("app.autoplay-next")).toBe("0");
     expect(readStoredAutoplay()).toBe(false);
     setAutoplay(true);
-    expect(window.sessionStorage.getItem("vidra.autoplay-next")).toBe("1");
+    expect(window.sessionStorage.getItem("app.autoplay-next")).toBe("1");
     expect(readStoredAutoplay()).toBe(true);
   });
 
@@ -51,11 +51,11 @@ describe("player-autoplay store", () => {
   });
 
   it("treats only the explicit off marker as off; a corrupt value stays ON", () => {
-    window.sessionStorage.setItem("vidra.autoplay-next", "0");
+    window.sessionStorage.setItem("app.autoplay-next", "0");
     expect(readStoredAutoplay()).toBe(false);
-    window.sessionStorage.setItem("vidra.autoplay-next", "nope");
+    window.sessionStorage.setItem("app.autoplay-next", "nope");
     expect(readStoredAutoplay()).toBe(true);
-    window.sessionStorage.setItem("vidra.autoplay-next", "true");
+    window.sessionStorage.setItem("app.autoplay-next", "true");
     expect(readStoredAutoplay()).toBe(true);
   });
 

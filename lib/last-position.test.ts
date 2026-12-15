@@ -20,7 +20,7 @@ describe("last position", () => {
   });
 
   it("rejects corrupt values", () => {
-    window.localStorage.setItem("vidra.position.v1", "abc");
+    window.localStorage.setItem("app.position.v1", "abc");
     expect(readLastPosition("v1")).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useT } from "@/components/I18nProvider";
 import { Spinner } from "@/components/ui/Spinner";
 import { PauseGlyph, PlayGlyph, VolumeHighGlyph, VolumeMutedGlyph } from "./icons";
@@ -10,8 +10,10 @@ import { trackVast } from "@/lib/vast-client";
 const template = (value: string | undefined, original: string, fallback: string) => !value?.trim() || value === original ? fallback : value;
 const secondsText = (value: string, seconds: number) => value.replaceAll("{seconds}", String(Math.max(0, Math.ceil(seconds))));
 
-export function PrerollAd({ ad, onDone, onStart, initialVolume, initialMuted, showControls = true, skipAfterSeconds, skipCountdown, skipLabel, remainingMessage }: {
+export function PrerollAd({ ad, onDone, onStart, onMetric, transport, initialVolume, initialMuted, showControls = true, skipAfterSeconds, skipCountdown, skipLabel, remainingMessage }: {
   ad: VastDocument; onDone: () => void; onStart?: () => void; initialVolume?: number; initialMuted?: boolean;
+  onMetric?: (event: string) => void;
+  transport?: Ref<{ play(): void; pause(): void }>;
   showControls?: boolean; skipAfterSeconds?: number; skipCountdown?: string; skipLabel?: string; remainingMessage?: string;
 }) {
   const t = useT();
@@ -19,6 +21,15 @@ export function PrerollAd({ ad, onDone, onStart, initialVolume, initialMuted, sh
   const playRef = useRef<HTMLButtonElement>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const sent = useRef(new Set<string>());
+  const report = useRef(onMetric);
+  useLayoutEffect(() => { report.current = onMetric; }, [onMetric]);
+  const metric = useCallback((event: string) => {
+    const key = `metric:${event}`;
+    if (sent.current.has(key)) return;
+    sent.current.add(key);
+    try { report.current?.(event); } catch { /* Diagnostics must never delay playback. */ }
+  }, []);
+  const [mediaUrl, setMediaUrl] = useState(ad.mediaUrl);
   const done = useRef(false);
   const alive = useRef(true);
   const awaitingPlay = useRef(false);
@@ -32,30 +43,54 @@ export function PrerollAd({ ad, onDone, onStart, initialVolume, initialMuted, sh
   const track = useCallback((event: string) => {
     if (!alive.current || done.current || sent.current.has(event)) return;
     sent.current.add(event);
-    trackVast(event === "impression" ? ad.impressions : ad.tracking[event] ?? []);
-  }, [ad]);
+    if (event !== "impression") return trackVast(ad.tracking[event] ?? []);
+    if (!ad.impressions.length) return metric("impression_missing");
+    metric("impression_attempt");
+    trackVast(ad.impressions, undefined, () => metric("impression_error"));
+  }, [ad, metric]);
   const finish = useCallback((event: "complete" | "skip" | "error", code?: number) => {
     if (!alive.current || done.current) return;
+    metric(event === "error" ? "media_error" : event);
     if (event === "error") trackVast(ad.errors, code);
     else track(event);
     done.current = true;
     clear();
     onDone();
-  }, [ad.errors, clear, onDone, track]);
+  }, [ad.errors, clear, onDone, track, metric]);
+  const mediaError = useCallback(() => {
+    if (!alive.current || done.current) return;
+    if (ad.mediaFallbackUrl && ad.mediaFallbackUrl !== mediaUrl && !sent.current.has("start")) {
+      metric("media_fallback");
+      setMediaUrl(ad.mediaFallbackUrl);
+    } else finish("error", 405);
+  }, [ad.mediaFallbackUrl, mediaUrl, finish, metric]);
+  const pauseIfHidden = useCallback(() => {
+    if (!document.hidden) return false;
+    awaitingPlay.current = true;
+    clear(); videoRef.current?.pause(); setPaused(true); setLoading(false);
+    return true;
+  }, [clear]);
   const arm = useCallback(() => {
     if (!done.current && !awaitingPlay.current && timer.current === undefined) timer.current = setTimeout(() => finish("error", 402), 12000);
   }, [finish]);
   const play = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || pauseIfHidden()) return;
     awaitingPlay.current = false;
     arm();
-    void videoRef.current?.play()?.catch((error: unknown) => {
-      if (!alive.current) return;
+    void video.play()?.catch((error: unknown) => {
+      if (!alive.current || videoRef.current !== video || done.current) return;
       awaitingPlay.current = true;
       clear(); setPaused(true); setLoading(false);
       const name = (error as { name?: string } | null)?.name;
-      if (name !== "NotAllowedError" && name !== "AbortError") finish("error", 405);
+      if (name === "NotAllowedError") metric("play_blocked");
+      else if (name !== "AbortError") mediaError();
     });
-  }, [arm, clear, finish]);
+  }, [arm, clear, mediaError, metric, pauseIfHidden]);
+  useImperativeHandle(transport, () => ({
+    play: () => { if (videoRef.current?.paused) play(); },
+    pause: () => videoRef.current?.pause(),
+  }), [play]);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -65,24 +100,30 @@ export function PrerollAd({ ad, onDone, onStart, initialVolume, initialMuted, sh
     video.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : stored.volume;
     video.muted = initial.current.muted ?? stored.muted;
     playRef.current?.focus({ preventScroll: true });
-    if (!ad.mediaUrl) finish("error", 303);
+    document.addEventListener("visibilitychange", pauseIfHidden);
+    if (!mediaUrl) finish("error", 303);
     else play();
-    return () => { alive.current = false; clear(); video.pause(); };
-  }, [ad.mediaUrl, clear, finish, play]);
+    return () => {
+      alive.current = false; clear(); video.pause();
+      document.removeEventListener("visibilitychange", pauseIfHidden);
+    };
+  }, [mediaUrl, clear, finish, play, pauseIfHidden]);
   function playing() {
-    if (done.current) return;
+    if (done.current || pauseIfHidden()) return;
     awaitingPlay.current = false;
     clear(); setPaused(false); setLoading(false);
     const first = !sent.current.has("start");
+    metric("ad_playing");
     track("impression"); track("start");
     if (first) onStart?.();
     if (!showControls && document.activeElement === playRef.current) regionRef.current?.focus({ preventScroll: true });
   }
   function timeUpdate() {
-    if (done.current) return;
+    if (done.current || document.hidden) return;
     const time = videoRef.current?.currentTime ?? 0;
     setElapsed(time);
     if (!sent.current.has("start") || ad.duration <= 0) return;
+    if (time >= 10) metric("ten_seconds");
     for (const [event, fraction] of [["firstQuartile", 0.25], ["midpoint", 0.5], ["thirdQuartile", 0.75]] as const) {
       if (time >= ad.duration * fraction) track(event);
     }
@@ -109,10 +150,10 @@ export function PrerollAd({ ad, onDone, onStart, initialVolume, initialMuted, sh
       if (event.target === event.currentTarget && !event.repeat && [" ", "k", "K", "Enter"].includes(event.key)) { event.preventDefault(); togglePlay(); }
     }}>
       <video
-        ref={videoRef} src={ad.mediaUrl} autoPlay playsInline crossOrigin="anonymous" controls={false} disablePictureInPicture disableRemotePlayback
+        key={mediaUrl} ref={videoRef} src={mediaUrl} playsInline crossOrigin="anonymous" controls={false} disablePictureInPicture disableRemotePlayback
         className="absolute inset-0 h-full w-full object-contain"
         onClick={togglePlay}
-        onPlaying={playing} onTimeUpdate={timeUpdate} onEnded={() => finish("complete")} onError={() => finish("error", 405)}
+        onPlaying={playing} onTimeUpdate={timeUpdate} onEnded={() => finish("complete")} onError={mediaError}
         onLoadStart={arm} onPlay={arm} onWaiting={() => { setLoading(true); arm(); }}
         onStalled={() => { if ((videoRef.current?.readyState ?? 0) < 3) arm(); }}
         onPause={() => { awaitingPlay.current = true; clear(); setPaused(true); setLoading(false); }}

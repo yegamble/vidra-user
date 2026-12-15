@@ -11,7 +11,7 @@ vi.mock("@/lib/google-analytics", () => ({
   analyticsPage: (path: string) => path === "/" || path.startsWith("/videos/") ? "/" : null,
   syncGoogleAnalytics: mocks.sync,
 }));
-const key = "vidra.analytics-consent";
+const key = "app.analytics-consent";
 const props = { enabled: true, measurementId: "G-TEST1234", nonce: "test-nonce" };
 function choose(label: "Accept" | "Decline") {
   if (!screen.queryByRole("button", { name: label })) fireEvent.click(screen.getByRole("button", { name: "Analytics preferences" }));

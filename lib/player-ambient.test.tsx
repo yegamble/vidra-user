@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { toggleAmbientMode, useAmbientMode } from "./player-ambient";
 
-const KEY = "vidra.player.ambient";
+const KEY = "app.player.ambient";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

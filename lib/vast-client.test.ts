@@ -8,6 +8,44 @@ const wrapper = (next: string, name = "outer", skip = 5) => `<VAST><Ad><Wrapper>
 const xml = (body: string, headers?: HeadersInit) => new Response(body, { headers });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+const withFallback = wrapper("/empty", "unused").replace("<Wrapper>", '<Wrapper fallbackOnNoAd="true">')
+  .replace("</VAST>", inline.slice(6));
+it("recovers a stand-alone inline ad on no fill, dropping only the failed wrapper's beacons", async () => {
+  const report = vi.fn();
+  const fetcher = vi.fn().mockResolvedValueOnce(xml(wrapper("/second").replace("<Wrapper>", '<Wrapper allowMultipleAds="true">')))
+    .mockResolvedValueOnce(xml(withFallback)).mockResolvedValueOnce(xml("<VAST/>"));
+  vi.stubGlobal("fetch", fetcher);
+  const ad = await loadVast("https://ads.test/tag", signal(), report);
+  expect(ad?.impressions).toEqual(["https://ads.test/outer-i", "https://ads.test/inline-i"]);
+  expect(ad?.tracking.start).toEqual(["https://ads.test/outer-start", "https://ads.test/inline-start"]);
+  expect(report.mock.calls).toEqual([["wrapper_recovered"]]);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it.each([withFallback.replace('fallbackOnNoAd="true"', 'fallbackOnNoAd="false"'),
+  withFallback.replace("<Ad><InLine>", '<Ad sequence="2"><InLine>')])("respects wrapper opt-out and pod boundaries", async body => {
+  const report = vi.fn();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(xml(body)).mockResolvedValueOnce(new Response(null, {status: 204})));
+  expect(await loadVast("https://ads.test/tag", signal(), report)).toBeNull();
+  expect(report.mock.calls).toEqual([["no_fill"]]);
+});
+
+it.each([[xml("<bad/>"), "invalid_vast"], [new Response(null, {status: 503}), "tag_error"],
+  [xml(wrapper("/tag")), "wrapper_exhausted"]] as const)("reports failures without substituting an unrelated ad", async (response, reason) => {
+  const report = vi.fn();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(xml(withFallback)).mockResolvedValueOnce(response));
+  expect(await loadVast("https://ads.test/tag", signal(), report)).toBeNull();
+  expect(report.mock.calls).toEqual([[reason]]);
+});
+
+it("surfaces transport rejection without treating opaque beacon responses as failures", async () => {
+  const failed = vi.fn(() => { throw new Error("observer failed"); });
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("blocked")).mockResolvedValueOnce({ type: "opaque" }));
+  trackVast(["https://ads.test/a", "https://ads.test/b"], undefined, failed);
+  await Promise.resolve();
+  expect(failed.mock.calls).toEqual([[]]);
+});
+
 it("loads real nested XML and merges ordered wrapper beacons and nearest linear metadata", async () => {
   const fetcher = vi.fn().mockResolvedValueOnce(xml(wrapper("/nested")))
     .mockResolvedValueOnce(xml(wrapper("inline.xml", "inner", 7))).mockResolvedValueOnce(xml(inline));
@@ -72,9 +110,11 @@ it("enforces one total deadline even if fetch never settles", async () => {
     setTimeout(() => resolve(xml(wrapper("/slow"))), 5000);
   })).mockImplementation(() => new Promise<Response>(() => {}));
   vi.stubGlobal("fetch", fetcher);
-  const pending = loadVast("https://ads.test/tag", signal());
+  const report = vi.fn();
+  const pending = loadVast("https://ads.test/tag", signal(), report);
   await vi.advanceTimersByTimeAsync(6000);
   expect(await pending).toBeNull();
+  expect(report.mock.calls).toEqual([["tag_timeout"]]);
   expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -83,9 +123,11 @@ it("fails open immediately on caller abort and never fetches pre-aborted request
   const controller = new AbortController();
   const fetcher = vi.fn().mockImplementation(() => new Promise<Response>(() => {}));
   vi.stubGlobal("fetch", fetcher);
-  const pending = loadVast("https://ads.test/tag", controller.signal);
+  const report = vi.fn();
+  const pending = loadVast("https://ads.test/tag", controller.signal, report);
   controller.abort();
   expect(await pending).toBeNull();
+  expect(report).not.toHaveBeenCalled();
   expect(await loadVast("https://ads.test/tag", controller.signal)).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });

@@ -2,13 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Up-next queue panel (YouTube-parity up-next). The watch page renders a viewer-
 // built playback queue ABOVE the related rail, driven by the cross-tab
-// localStorage queue store (key "vidra.playback-queue.v1"). All backend calls are
+// localStorage queue store (key "app.playback-queue.v1"). All backend calls are
 // route-mocked (no backend in `npm run ci`); the queue is seeded into
 // localStorage before the app boots via addInitScript, mirroring the endcard
 // spec's session-seeding technique. The queue head also wins over the related
 // pick as the end card's "next", so the same fixture proves both.
 
-const QUEUE_KEY = "vidra.playback-queue.v1";
+const QUEUE_KEY = "app.playback-queue.v1";
 
 function video(id: string, title: string, channelId = "c1") {
   return {

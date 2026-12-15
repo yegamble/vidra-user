@@ -1,13 +1,14 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { storageKey } from "@/lib/storage-keys";
 
 // Inline previews start muted. Once a viewer explicitly unmutes one preview,
 // remember that choice for the rest of this browser tab so the next hovered
 // card can continue with sound. sessionStorage intentionally resets when the
 // tab/session ends; this is not an account preference and never leaks between
 // signed-in users sharing a browser profile.
-export const VIDEO_CARD_PREVIEW_AUDIO_KEY = "vidra.video-card-preview.audio";
+export const VIDEO_CARD_PREVIEW_AUDIO_KEY = storageKey("video-card-preview.audio");
 const CHANGE_EVENT = "vidra:video-card-preview-audio";
 let memoryMuted = true;
 
