@@ -5497,6 +5497,43 @@ export interface paths {
         patch: operations["updateMessagingPrefs"];
         trace?: never;
     };
+    "/api/v1/e2ee/history-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the account's pending encrypted history transfer for ten minutes
+         * @description Send only standard base64 of the 12-byte IV followed by AES-GCM ciphertext and tag, and the lowercase SHA-256 hex digest of the random key. Never send the key.
+         */
+        post: operations["putHistoryTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/e2ee/history-transfers/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume a matching transfer once from a different registered device on this account */
+        post: operations["claimHistoryTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/e2ee/devices": {
         parameters: {
             query?: never;
@@ -10599,6 +10636,21 @@ export interface components {
             limit: number;
             /** @example 0 */
             offset: number;
+        };
+        HistoryTransferClaimRequest: {
+            /** Format: uuid */
+            device_id: string;
+            verifier: string;
+        };
+        HistoryTransferRequest: components["schemas"]["HistoryTransferClaimRequest"] & {
+            /** Format: byte */
+            ciphertext: string;
+        };
+        HistoryTransfer: {
+            /** Format: uuid */
+            source_device_id: string;
+            /** Format: byte */
+            ciphertext: string;
         };
         RegisterE2EEDeviceRequest: {
             /** @description User-visible label ("Ada's laptop"). */
@@ -28979,6 +29031,160 @@ export interface operations {
             };
             /** @description Direct messaging is disabled on this instance (the operator's `messaging_enabled` setting is off; stable code `feature_disabled`). Read `features.messaging` on GET /api/v1/instance and hide the affordance instead of calling this. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    putHistoryTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Transfer stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Device not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid transfer fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Relay unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    claimHistoryTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryTransferClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description Both devices are still registered and the transfer was consumed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryTransfer"];
+                };
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transfer unavailable or device not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid transfer fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Relay unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

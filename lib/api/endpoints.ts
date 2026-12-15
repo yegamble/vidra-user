@@ -88,6 +88,9 @@ import type {
   BlockedUserListResponse,
   Conversation,
   ConversationListResponse,
+  HistoryTransfer,
+  HistoryTransferClaimRequest,
+  HistoryTransferRequest,
   E2EEClaimResponse,
   E2EEDevice,
   E2EEDeviceListResponse,
@@ -2180,6 +2183,12 @@ export const api = {
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
       { method: "POST", body },
     ),
+
+  createHistoryTransfer: (body: HistoryTransferRequest, signal?: AbortSignal) =>
+    apiRequest<void>("/api/v1/e2ee/history-transfers", { method: "POST", body, signal }),
+
+  claimHistoryTransfer: (body: HistoryTransferClaimRequest, signal?: AbortSignal) =>
+    apiRequest<HistoryTransfer>("/api/v1/e2ee/history-transfers/claim", { method: "POST", body, signal }),
 
   /**
    * POST /api/v1/e2ee/devices — register an E2EE device's PUBLIC identity/signing
