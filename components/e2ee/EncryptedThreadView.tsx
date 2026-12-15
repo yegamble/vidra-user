@@ -35,6 +35,8 @@ interface ShownMessage {
   mine: boolean;
   text: string | null;
   historyNotice?: boolean;
+  transferred?: boolean;
+  overlap?: boolean;
   localSend?: boolean;
   created_at: string;
   expires_at?: string;
@@ -48,7 +50,7 @@ type DeviceState = "needs-setup" | LocalDevice;
 // disappearing-message timer, and a safety-number panel for out-of-band
 // verification. It requires a device set up on THIS browser first.
 //
-// The rendered list is the UNION of two sources, because the wire only carries
+// The live list combines two sources, because the wire only carries
 // half of it: envelopes addressed to this device (inbound, plus anything our
 // other devices sent us) and this device's own outbox. The fan-out never
 // addresses an envelope to the sending device and the backend returns only
@@ -162,7 +164,9 @@ export function EncryptedThreadView({
       // devices. When we also have a local copy, only history predating this
       // registration is known to be missing. Never count fan-out as messages.
       const hasInbound = shown.some((message) => !message.mine);
-      const missing = otherDevices.filter((env) =>
+      const transferred = await engine.transferredMessages(conversationId).catch(() => []);
+      const importedIds = new Set(transferred.map((row) => row.id));
+      const missing = otherDevices.filter((env) => !importedIds.has(env.id)).filter((env) =>
         (!hasInbound && !hasEarlier) || (registeredAt && Date.parse(env.created_at) < Date.parse(registeredAt)),
       );
       if (missing.length) {
@@ -204,6 +208,19 @@ export function EncryptedThreadView({
           text: rec.text,
           created_at: rec.created_at,
           expires_at: rec.expires_at,
+        });
+      }
+      // Each device gets a distinct envelope id for the same send. History
+      // before registration cannot be duplicated by a native delivery. Keep
+      // overlapping copies accessible without mixing them into the live list.
+      const local = new Set(shown.filter((row) => row.text !== null).map((row) => row.mine));
+      for (const row of transferred) {
+        const time = Date.parse(row.created_at);
+        if (windowStart !== null && time < windowStart) continue;
+        const predates = registeredAt && time < Date.parse(registeredAt);
+        shown.push({
+          ...row, key: "transfer-" + row.id, transferred: true,
+          overlap: !predates && (hasEarlier || local.has(row.mine)),
         });
       }
       return { shown, outboxLoaded: outbox !== null, lastPeer: own.at(-1)?.recipient_user_id };
@@ -454,6 +471,7 @@ function MessageList({
   // the prepended page can be anchored to where they were.
   const anchorRef = useRef<number | null>(null);
   const hasMessages = messages.length > 0;
+  const overlap = messages.filter((message) => message.overlap);
 
   // Track whether the reader is near the bottom. Inbound messages arrive on a 10s
   // poll, so auto-scrolling unconditionally would yank anyone who has scrolled up
@@ -576,8 +594,19 @@ function MessageList({
   return (
     <>
       {earlierControl}
+      {overlap.length ? (
+        <details className="rounded-xl border border-border p-3 text-sm text-fg">
+          <summary className="cursor-pointer font-semibold">{t("settings.secure.overlap")}</summary>
+          {overlap.map((row) => (
+            <div key={row.key} className={"mt-2 " + (row.mine ? "text-right" : "text-left")}>
+              <time className="text-xs text-fg-muted" dateTime={row.created_at}>{new Date(row.created_at).toLocaleString()}</time>
+              <p className="whitespace-pre-wrap break-words">{row.text}</p>
+            </div>
+          ))}
+        </details>
+      ) : null}
       <ul className="flex flex-col gap-2.5">
-      {messages.map((m) => m.historyNotice ? (
+      {messages.filter((message) => !message.overlap).map((m) => m.historyNotice ? (
         <li key={m.key} className="mx-auto max-w-md py-3 text-center text-sm text-fg-muted">
           <p role="status">{t("settings.secure.otherDeviceHistory")}</p>
         </li>
@@ -607,6 +636,7 @@ function MessageList({
                 (m.mine && m.text !== null ? "text-accent-fg/70" : "text-fg-muted")
               }
             >
+              {m.transferred ? t("settings.secure.transferred") + " · " : ""}
               {relativeTime(m.created_at)}
               {m.expires_at ? " · disappears" : ""}
             </span>
