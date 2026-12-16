@@ -1,7 +1,7 @@
 import type { E2EEEngine } from "./engine";
 
 const OPERATIONS = new Set<PropertyKey>([
-  "currentDevice", "setupDevice", "ensureDevice", "replenishOneTimeKeys",
+  "currentDevice", "setupDevice", "ensureDevice", "replenishOneTimeKeys", "signHistorySync",
   "encryptMessage", "decryptEnvelope", "recordOwnMessage", "ownMessages",
   "localFingerprint", "forgetDevice", "importHistory", "transferredMessages", "historyBefore",
 ]);

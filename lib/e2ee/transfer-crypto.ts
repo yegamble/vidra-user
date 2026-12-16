@@ -12,6 +12,11 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStar
 const validId = (id: unknown) => typeof id === "string" && /^[^\s\x00-\x1f]{1,128}$/.test(id);
 const timestamp = /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/;
 
+export function isHistoryTimestamp(value: unknown): value is string {
+  return typeof value === "string" && timestamp.test(value) && Number.isFinite(Date.parse(value)) &&
+    new Date(value.slice(0, 10)).toISOString().slice(0, 10) === value.slice(0, 10);
+}
+
 function validate(rows: unknown): asserts rows is HistoryRow[] {
   if (!Array.isArray(rows) || !rows.length) throw new Error("Empty history");
   const ids = new Set<string>();
@@ -20,9 +25,7 @@ function validate(rows: unknown): asserts rows is HistoryRow[] {
     if (!row || Object.getPrototypeOf(row) !== Object.prototype || Object.keys(row).length !== 5 ||
         !validId(row.id) || ids.has(row.id) || !validId(row.conversationId) || typeof row.mine !== "boolean" ||
         typeof row.text !== "string" || !row.text.trim() || row.text.length > 5000 ||
-        typeof row.created_at !== "string" || !timestamp.test(row.created_at) ||
-        !Number.isFinite(Date.parse(row.created_at)) ||
-        new Date(row.created_at.slice(0, 10)).toISOString().slice(0, 10) !== row.created_at.slice(0, 10)) {
+        !isHistoryTimestamp(row.created_at)) {
       throw new Error("Invalid history row");
     }
     // Reject very large accounts before allocating a full JSON string.
