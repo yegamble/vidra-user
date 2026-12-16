@@ -20,14 +20,15 @@ import {
 //      not the plaintext, and a THIRD account's list-messages is 404.
 //   4. A disappearing (short-TTL) envelope vanishes from B's reads after its TTL.
 //   5. A second browser for B imports the durable message via a transfer code.
+//   6. A third browser for B recovers the message on sign-in without a code.
 //
 // Run (see .ralph/AGENT.md): stand up the core stack, build the frontend against
 // it (so /olm is served), then `E2E_API_URL=http://localhost:8080 npm run e2e:backed`.
 
 const PASSWORD = "supersecret-e2e";
 
-async function login(page: Page, email: string) {
-  await page.goto("/login");
+async function login(page: Page, email: string, returnTo?: string) {
+  await page.goto(returnTo ? `/login?return_to=${encodeURIComponent(returnTo)}` : "/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -38,7 +39,7 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
   browser,
   request,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
 
   // Register both participants and a third uninvolved account C.
   const b = await registerUser(request, "bob");
@@ -151,6 +152,8 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
   const ctxB2 = await browser.newContext();
   try {
     const pageB2 = await ctxB2.newPage();
+    // Exercise the manual fallback with just automatic sync unavailable.
+    await pageB2.route("**/api/v1/e2ee/history-sync", (route) => route.abort());
     await login(pageB2, b.email);
     const thread = `/messages/${conversationId}`;
     await pageB2.goto(thread);
@@ -190,6 +193,27 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
     expect(durable[0].id).toBe(envelopes[0].id);
   } finally {
     await ctxB2.close();
+  }
+
+  // B's original browser remains signed in on Settings. B3 opens directly
+  // into the conversation on login, with neither a transfer code nor a resend.
+  const ctxB3 = await browser.newContext();
+  try {
+    const pageB3 = await ctxB3.newPage();
+    await login(pageB3, b.email, `/messages/${conversationId}`);
+    await expect.poll(async () => (await myE2EEDevices(request, b.token)).length).toBe(3);
+    const restored = pageB3.getByText(plaintext, { exact: true });
+    await expect(restored).toBeVisible({ timeout: 60_000 });
+    await expect(restored).toHaveCount(1);
+    // A second background import must not mask a failure to persist the first.
+    await pageB3.route("**/api/v1/e2ee/history-sync", (route) => route.abort());
+    await pageB3.reload();
+    await expect(restored).toHaveCount(1);
+    await expect(restored).toBeVisible();
+    const durable = (await encryptedEnvelopes(request, conversationId, b.token)).filter((env) => !env.expires_at);
+    expect(durable.map((env) => env.id)).toEqual([envelopes[0].id]);
+  } finally {
+    await ctxB3.close();
   }
 
   await ctxA.close();

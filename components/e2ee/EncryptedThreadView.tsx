@@ -22,6 +22,7 @@ import {
   formatSafetyNumber,
 } from "@/lib/e2ee/envelope";
 import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft, subscribeDrafts } from "@/lib/e2ee/drafts";
+import { onHistoryImported } from "@/lib/e2ee/history-events";
 import { onEncryptedSend, sendEncrypted } from "@/lib/e2ee/send";
 import { relativeTime } from "@/lib/format";
 import { logger } from "@/lib/logger";
@@ -167,9 +168,17 @@ export function EncryptedThreadView({
       const hasInbound = shown.some((message) => !message.mine);
       const transferred = await engine.transferredMessages(conversationId).catch(() => []);
       const importedIds = new Set(transferred.map((row) => row.id));
-      const missing = otherDevices.filter((env) => !importedIds.has(env.id)).filter((env) =>
-        (!hasInbound && !hasEarlier) || (registeredAt && Date.parse(env.created_at) < Date.parse(registeredAt)),
-      );
+      // Sibling devices have different ids for the same send. Once this
+      // thread has been synced, keep the hint only for uncovered history.
+      const before = transferred.some(row => !row.mine)
+        ? await engine.historyBefore().catch(() => null) : null;
+      const missing = otherDevices.filter((env) => {
+        if (importedIds.has(env.id)) return false;
+        const time = Date.parse(env.created_at);
+        if (before && registeredAt && !env.expires_at &&
+            time >= Date.parse(before) && time < Date.parse(registeredAt)) return false;
+        return (!hasInbound && !hasEarlier) || (registeredAt && time < Date.parse(registeredAt));
+      });
       if (missing.length) {
         const lastExpiry = Math.max(...missing.map((env) =>
           env.expires_at ? Date.parse(env.expires_at) : Infinity,
@@ -229,6 +238,10 @@ export function EncryptedThreadView({
     [conversationId, myUserId, hasEarlier, localDeviceId, registeredAt],
   );
 
+  // A background import changes IndexedDB without changing the server's envelopes.
+  const [historyVersion, setHistoryVersion] = useState(0);
+  useEffect(() => onHistoryImported(myUserId, () => setHistoryVersion(v => v + 1)), [myUserId]);
+
   // Decrypt once the device is ready, and again whenever the parent's poll brings
   // a DIFFERENT set of envelopes. Keyed on the ids rather than the array identity
   // (which churns every poll); re-decrypting a seen envelope is a cache read.
@@ -260,7 +273,7 @@ export function EncryptedThreadView({
     return () => controller.abort();
     // `envelopes` is tracked by envelopeIds — see above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device, envelopeIds, decryptAll]);
+  }, [device, envelopeIds, decryptAll, historyVersion]);
 
   const onSetupReady = useCallback((d: LocalDevice) => {
     // Setting the device re-runs the decrypt effect above.
@@ -354,7 +367,7 @@ function LockHeader({ recipientId }: { recipientId?: string }) {
       </div>
       <p className="text-xs text-fg-muted">
         Only you and the people in this conversation can read these messages. The server still sees
-        who you talk to and when. You can transfer older messages from a device that can read them in Settings → Devices.
+        who you talk to and when. Older messages sync to newly signed-in browsers when a device with the history is online.
       </p>
       <div>
         <button

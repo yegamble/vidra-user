@@ -6,6 +6,7 @@ import { EncryptedThreadView } from "./EncryptedThreadView";
 import type { EncryptedMessage } from "@/lib/api";
 import type { OwnMessageRecord } from "@/lib/e2ee/engine";
 import { api } from "@/lib/api";
+import { notifyHistoryImported } from "@/lib/e2ee/history-events";
 import { __resetEncryptedDraftsForTest } from "@/lib/e2ee/drafts";
 
 // The list endpoint returns every envelope addressed to ANY of the caller's
@@ -26,6 +27,7 @@ const engine = {
     registeredAt: "2026-09-01T12:00:00Z",
   })),
   replenishOneTimeKeys: vi.fn(async () => undefined),
+  historyBefore: vi.fn(async (): Promise<string | null> => null),
   transferredMessages: vi.fn(async (): Promise<(OwnMessageRecord & { mine: boolean })[]> => []),
   ownMessages: vi.fn(async (): Promise<OwnMessageRecord[]> => []),
   decryptEnvelope: vi.fn(async (env: EncryptedMessage) => {
@@ -65,6 +67,7 @@ afterEach(() => {
   decryptable.clear();
   vi.clearAllMocks();
   engine.encryptMessage.mockReset();
+  engine.transferredMessages.mockReset();
   vi.restoreAllMocks();
   __resetEncryptedDraftsForTest();
   vi.unstubAllGlobals();
@@ -82,6 +85,36 @@ const view = (envelopes: EncryptedMessage[]) =>
   );
 
 describe("EncryptedThreadView envelope addressing", () => {
+  it("refreshes an open thread after a local import without waiting for new envelopes", async () => {
+    view([envelope({ id: "old", recipient_device_id: OTHER })]);
+    await screen.findByRole("link", { name: "Transfer message history" });
+    const before = engine.transferredMessages.mock.calls.length;
+    act(() => notifyHistoryImported("other-account"));
+    expect(engine.transferredMessages).toHaveBeenCalledTimes(before);
+    engine.transferredMessages.mockResolvedValueOnce([
+      { id: "old", conversationId: "conversation", mine: false, text: "synced", created_at: "2026-08-01T00:00:00Z" },
+    ]);
+    act(() => notifyHistoryImported("me"));
+    expect(await screen.findByText("synced")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Transfer message history" })).toBeNull();
+  });
+
+  it("removes the sync prompt for fan-out inside the imported time window only", async () => {
+    const when = "2026-08-01T00:00:00Z";
+    const row = { id: "id1", conversationId: "conversation", mine: false, text: "restored", created_at: when };
+    const sibling = envelope({ id: "id2", recipient_device_id: OTHER, created_at: when });
+    engine.transferredMessages.mockResolvedValueOnce([row]);
+    engine.historyBefore.mockResolvedValueOnce("2026-07-01T00:00:00Z");
+    const current = view([sibling]);
+    expect(await screen.findByText("restored")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Transfer message history" })).toBeNull();
+    current.unmount();
+    engine.transferredMessages.mockResolvedValueOnce([row]);
+    engine.historyBefore.mockResolvedValueOnce("2026-07-01T00:00:00Z");
+    view([sibling, envelope({ id: "before", recipient_device_id: OTHER, created_at: "2026-05-01T00:00:00Z" })]);
+    expect(await screen.findByRole("link", { name: "Transfer message history" })).toBeTruthy();
+  });
+
   it("shows transferred incoming and outgoing history without the missing history prompt", async () => {
     const row = { id: "old", conversationId: "conversation", mine: false, text: "first", created_at: "2026-08-01T00:00:00Z" };
     engine.transferredMessages.mockResolvedValueOnce([
@@ -204,6 +237,7 @@ describe("EncryptedThreadView envelope addressing", () => {
       envelope({ id: "old-2", recipient_device_id: "tablet", message_type: 0 }),
     ]);
     expect((await screen.findByRole("link", { name: "Transfer message history" })).getAttribute("href")).toBe("/settings/devices");
+    expect(screen.getByText(/sync automatically when/i)).toBeTruthy();
     expect(screen.queryByText(/No messages yet/)).toBeNull();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
     expect(engine.decryptEnvelope).not.toHaveBeenCalled();
