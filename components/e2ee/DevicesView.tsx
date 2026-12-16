@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 import { api, errorMessage } from "@/lib/api";
 import type { E2EEDevice } from "@/lib/api";
+import { HistoryRecovery } from "./HistoryRecovery";
 import { HistoryTransfer } from "./HistoryTransfer";
 import { createTransfer, importTransfer } from "@/lib/e2ee/transfer";
 import { getEngine } from "@/lib/e2ee/engine";
@@ -105,19 +106,24 @@ function DeviceList() {
   if (status === "error") {
     return <ErrorState message="Could not load your devices." onRetry={retry} />;
   }
+  const recovery = <div className="mb-4"><HistoryRecovery key={currentId} /></div>;
   if (devices.length === 0) {
     return (
+      <>
+      {recovery}
       <EmptyState
         icon={<SmartphoneIcon size={24} />}
         tint="teal"
         title="No encrypted-messaging devices"
         message="Devices appear here the first time you use encrypted messaging on a browser."
       />
+      </>
     );
   }
 
   return (
     <>
+    {recovery}
     <HistoryTransfer key={currentId} createTransfer={createTransfer} importTransfer={importTransfer} />
     <ul className="flex flex-col gap-2">
       {devices.map((device) => (
@@ -212,7 +218,7 @@ function DeviceRow({
       {armed ? (
         <p className="text-xs text-fg-muted">
           Transfer your history before removing this device. Removing it permanently deletes the
-          encrypted messages stored for it on the server. Copies on other devices may remain.
+          encrypted messages stored for it on the server. Encrypted backups and copies on other devices may remain.
         </p>
       ) : null}
       <div className="flex flex-col gap-0.5">
