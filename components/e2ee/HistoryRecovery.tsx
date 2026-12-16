@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { useT } from "@/components/I18nProvider";
 import { Button, Input, Modal, Spinner } from "@/components/ui";
 import { createBackup, recoveryAvailable, restoreBackup } from "@/lib/e2ee/recovery";
-import { storageKey } from "@/lib/storage-keys";
+import { storageKeyForNewSetting } from "@/lib/storage-keys";
 
 type Status = "checking" | "unavailable" | "create" | "restore" | "dismissed";
 
@@ -14,7 +14,7 @@ type Status = "checking" | "unavailable" | "create" | "restore" | "dismissed";
 // conversation must always check for a backup, even after "Not now".
 export function HistoryRecovery({ inline = false, offerFor }: { inline?: boolean; offerFor?: string }) {
   const t = useT();
-  const dismissalKey = offerFor && storageKey("message-backup-dismissed." + offerFor);
+  const dismissalKey = offerFor && storageKeyForNewSetting("message-backup-dismissed." + offerFor);
   const [status, setStatus] = useState<Status>(() => {
     try {
       if (dismissalKey && localStorage.getItem(dismissalKey) === "1") return "dismissed";
