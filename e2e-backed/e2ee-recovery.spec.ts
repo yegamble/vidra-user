@@ -32,6 +32,21 @@ test("a new browser recovers earlier and offline messages after the original bro
   const composer = sender.getByLabel("Write an encrypted message");
   await expect(composer).toHaveValue(earlier);
 
+  // Set up directly from the very first draft. It must not be submitted,
+  // discarded or included in the initial backup.
+  const invite = sender.getByRole("button", { name: "Create a passcode" });
+  await invite.click();
+  const setup = sender.getByRole("dialog", { name: "Encrypted message backup" });
+  const senderPasscode = `sender recovery ${uniqueId()}`;
+  await setup.getByLabel("Messaging passcode", { exact: true }).fill(senderPasscode);
+  await setup.getByLabel("Confirm messaging passcode").fill(senderPasscode);
+  await setup.getByRole("button", { name: "Create encrypted backup" }).click();
+  await expect(setup.getByText("Backup created. 0 messages saved.")).toBeVisible();
+  await setup.getByRole("button", { name: "Done" }).click();
+  await expect(invite).toHaveCount(0);
+  await expect(composer).toHaveValue(earlier);
+  expect(new URL(sender.url()).pathname).toBe(thread);
+
   async function send(text: string) {
     const sent = sender.waitForResponse(r => r.request().method() === "POST" &&
       r.url().endsWith(`/api/v1/conversations/${conversationId}/messages`));
@@ -49,6 +64,9 @@ test("a new browser recovers earlier and offline messages after the original bro
     await expect(receiver.getByLabel("Write an encrypted message")).toBeVisible();
     await send(earlier);
     await receiver.reload();
+    await expect(receiver.getByText(earlier, { exact: true })).toBeVisible();
+    await receiver.getByRole("button", { name: "Not now" }).click();
+    await expect(receiver.getByRole("button", { name: "Create a passcode" })).toHaveCount(0);
     await expect(receiver.getByText(earlier, { exact: true })).toBeVisible();
 
     await receiver.goto("/settings/devices");
