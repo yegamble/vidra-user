@@ -3,7 +3,7 @@ import type { Messages } from "../index";
 // Machine-drafted, awaiting native-speaker review.
 export const settings = {
   "settings.transfer.title": "Transférer l’historique des messages",
-  "settings.transfer.help": "Créez un code à usage unique sur l’appareil qui peut lire vos anciens messages. Sur votre autre appareil, connectez-vous au même compte et saisissez le code ici dans les 10 minutes. Gardez ce code secret. Chaque nouveau code remplace le précédent. Les messages éphémères sont exclus.",
+  "settings.transfer.help": "Les nouveaux navigateurs connectés reçoivent automatiquement les anciens messages dès qu’un navigateur disposant de l’historique est en ligne. Les messages éphémères sont exclus. Pour un transfert manuel, créez un code secret ici et saisissez-le sur votre autre appareil dans les 10 minutes. Tout nouveau code remplace le précédent.",
   "settings.transfer.create": "Créer un code de transfert",
   "settings.transfer.ready": { one: "{count} message prêt à transférer.", other: "{count} messages prêts à transférer." },
   "settings.transfer.partial": "Certains messages ont été exclus car cet appareil ne pouvait pas les lire.",
@@ -22,10 +22,10 @@ export const settings = {
   "settings.secure.historyError": "Impossible de charger les messages chiffrés. Rechargez la page pour réessayer.",
   "settings.secure.transferred": "Transféré",
   "settings.secure.overlap": "Historique transféré qui peut contenir des doublons",
-  "settings.secure.otherDeviceHistory": "Des messages précédents ont été chiffrés pour un autre appareil. Utilisez un code créé sur un appareil qui peut les lire pour transférer votre historique ici.",
+  "settings.secure.otherDeviceHistory": "Des messages précédents ont été chiffrés pour un autre appareil. Ils se synchronisent automatiquement lorsque vous ouvrez le site sur cet appareil et vous connectez au même compte. Vous pouvez aussi les transférer manuellement.",
   "settings.secure.expiryHelp": "Les messages sont masqués après ce délai. Des copies enregistrées ou téléchargées peuvent rester sur les appareils.",
   "settings.secure.peerWaiting": "En attente de la connexion de l’autre personne pour préparer la messagerie sécurisée. Votre brouillon est conservé ici ; réessayez lorsqu’elle sera prête.",
-  "settings.secure.preparingHelp": "Le chiffrement est préparé automatiquement. Vos clés privées restent dans ce navigateur. Transférez les anciens messages depuis un autre navigateur dans Paramètres → Appareils.",
+  "settings.secure.preparingHelp": "Le chiffrement est préparé automatiquement. Vos clés privées restent dans ce navigateur. Les anciens messages se synchronisent automatiquement depuis vos autres navigateurs connectés.",
   "settings.secure.prepareError": "Impossible de préparer la messagerie sécurisée. Veuillez réessayer.",
   "settings.secure.deviceLimit": "Vous avez atteint la limite d’appareils. Gardez l’appareil qui contient votre historique. Supprimez un appareil inutilisé dans Réglages → Appareils, puis réessayez.",
   "settings.secure.reset": "Réinitialiser le chiffrement dans ce navigateur",
