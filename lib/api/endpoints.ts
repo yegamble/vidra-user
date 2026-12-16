@@ -88,6 +88,8 @@ import type {
   BlockedUserListResponse,
   Conversation,
   ConversationListResponse,
+  HistorySyncRequest,
+  HistorySyncResponse,
   HistoryTransfer,
   HistoryTransferClaimRequest,
   HistoryTransferRequest,
@@ -2183,6 +2185,9 @@ export const api = {
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
       { method: "POST", body },
     ),
+
+  syncHistory: (body: HistorySyncRequest, signal?: AbortSignal) =>
+    apiRequest<HistorySyncResponse>("/api/v1/e2ee/history-sync", { method: "POST", body, signal }),
 
   createHistoryTransfer: (body: HistoryTransferRequest, signal?: AbortSignal) =>
     apiRequest<void>("/api/v1/e2ee/history-transfers", { method: "POST", body, signal }),
