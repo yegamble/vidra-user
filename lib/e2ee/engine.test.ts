@@ -45,7 +45,10 @@ class FakeAccount implements CryptoAccount {
 
 class MemStore implements E2EEStore {
   transfers = new Map<string, TransferredMessage>();
-  async saveHistory(device: string, rows: TransferredMessage[]) {
+  checkpoints = new Map<string, string>();
+  async readHistoryBefore(device: string) { return this.checkpoints.get(device) ?? null; }
+  async saveHistory(device: string, rows: TransferredMessage[], before?: string) {
+    if (before) this.checkpoints.set(device, before);
     for (const row of rows) this.transfers.set(`${device} ${row.conversationId} ${row.id}`, row);
   }
   async readHistory(device: string, conversationId: string) {
@@ -66,6 +69,7 @@ class MemStore implements E2EEStore {
     this.plaintexts.clear();
     this.own.clear();
     this.transfers.clear();
+    this.checkpoints.clear();
   }
   async loadPlaintext(envelopeId: string) {
     return this.plaintexts.get(envelopeId) ?? null;
@@ -518,6 +522,21 @@ describe("E2EEEngine", () => {
         pickleKey: "pk",
       };
       routeSendAndList();
+    });
+
+    it("persists a device-specific history checkpoint only after a successful automatic import", async () => {
+      const cutoff = "2026-06-01T00:00:00Z";
+      const row = { id: "old", conversationId: "c", text: "hello", mine: false, created_at: "2026-05-01T00:00:00Z" };
+      const fresh = new E2EEEngine(provider, store);
+      expect(await fresh.historyBefore()).toBeNull();
+      await expect(engine.importHistory("wrong-device", [row], cutoff)).rejects.toThrow();
+      expect(await fresh.historyBefore()).toBeNull();
+      await engine.importHistory("mine-1", [row], cutoff);
+      await fresh.importHistory("mine-1", [row]); // A later manual transfer preserves progress.
+      expect(await new E2EEEngine(provider, store).historyBefore()).toBe(cutoff);
+      await fresh.forgetDevice();
+      expect(await fresh.historyBefore()).toBeNull();
+      expect(await store.readHistoryBefore("mine-1")).toBeNull();
     });
 
     it("keeps imported history separate from authenticated envelopes and clears it with the device", async () => {

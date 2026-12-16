@@ -331,10 +331,16 @@ export class E2EEEngine {
     return plaintext;
   }
 
-  async importHistory(deviceId: string, rows: TransferredMessage[]): Promise<number> {
+  async historyBefore(): Promise<string | null> {
+    const current = await this.checked(() => this.currentDevice());
+    if (!current) return null;
+    return this.checked(() => this.store.readHistoryBefore(current.device_id));
+  }
+
+  async importHistory(deviceId: string, rows: TransferredMessage[], before?: string): Promise<number> {
     const current = await this.checked(() => this.currentDevice());
     if (!current || current.device_id !== deviceId) throw new Error("Encryption device changed");
-    await this.checked(() => this.store.saveHistory(deviceId, rows));
+    await this.checked(() => this.store.saveHistory(deviceId, rows, before));
     return rows.length;
   }
 
