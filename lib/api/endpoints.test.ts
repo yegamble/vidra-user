@@ -1520,6 +1520,16 @@ describe("api endpoints", () => {
     expect(JSON.parse(init.body as string)).toEqual({ reason: "abuse" });
   });
 
+  it("requests encrypted recovery items only through the authenticated endpoint", async () => {
+    const payload = { action: "read" as const, offset: 50 };
+    fetchMock.mockResolvedValueOnce(Response.json({ public_key: "", items: [] }));
+    expect((await api.messageRecovery(payload)).items).toEqual([]);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/e2ee/recovery");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
   it("polls for same-account history and posts encrypted replies on a separate endpoint", async () => {
     const poll = { device_id: "new", request: "signed-request" };
     const reply = { device_id: "old", request: poll.request, target_device_id: "new", ciphertext: "sealed" };

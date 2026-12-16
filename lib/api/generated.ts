@@ -5497,6 +5497,26 @@ export interface paths {
         patch: operations["updateMessagingPrefs"];
         trace?: never;
     };
+    "/api/v1/e2ee/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Configure or restore encrypted message history
+         * @description Create once. Keys returns only public keys. Read returns 50 owner items per page with archive and wrapped key on the first page only. Never submit a passcode.
+         */
+        post: operations["messageRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/e2ee/history-sync": {
         parameters: {
             query?: never;
@@ -10601,6 +10621,10 @@ export interface components {
         };
         /** @description The ENCRYPTED send shape — valid only on an encrypted conversation. One envelope per recipient device (including the sender's other devices); every recipient device must belong to a participant of the conversation, and the sender device to the caller. */
         SendEncryptedMessageRequest: {
+            /** @description Opaque sender copy for non-expiring messages only. */
+            sender_recovery?: string;
+            /** @description Opaque peer copy for non-expiring messages only. */
+            recipient_recovery?: string;
             /**
              * Format: uuid
              * @description One of the caller's registered E2EE devices.
@@ -10656,6 +10680,35 @@ export interface components {
             limit: number;
             /** @example 0 */
             offset: number;
+        };
+        RecoveryRequest: {
+            /** @enum {string} */
+            action: "keys" | "create" | "read";
+            /** Format: uuid */
+            peer_id?: string;
+            offset?: number;
+            public_key?: string;
+            wrapped_key?: string;
+            archive?: string;
+        };
+        RecoveryResponse: {
+            public_key: string;
+            peer_key?: string;
+            wrapped_key?: string;
+            archive?: string;
+            items?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                user_id: string;
+                /** Format: uuid */
+                sender_id: string;
+                /** Format: uuid */
+                conversation_id: string;
+                /** Format: date-time */
+                created_at: string;
+                ciphertext: string;
+            }[];
         };
         HistorySyncRequest: {
             /** Format: uuid */
@@ -29077,6 +29130,93 @@ export interface operations {
             };
             /** @description Direct messaging is disabled on this instance (the operator's `messaging_enabled` setting is off; stable code `feature_disabled`). Read `features.messaging` on GET /api/v1/instance and hide the affordance instead of calling this. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    messageRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Account recovery result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryResponse"];
+                };
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled or blocked. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No backup or peer unavailable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already enrolled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recovery unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
