@@ -18,7 +18,7 @@ export type SyncProof =
 export function syncInput(userId: string, device: E2EEDevice, proof: SyncProof) {
   if (!userId || device.user_id !== userId || !device.id) throw new Error("Invalid sync device");
   return JSON.stringify(["vidra-history-sync-v1", location.origin, userId,
-    device.id, device.identity_key, device.signing_key, proof]);
+    device.id, device.created_at, device.identity_key, device.signing_key, proof]);
 }
 
 /**

@@ -227,7 +227,10 @@ describe("E2EEEngine", () => {
       expect(pending).toHaveLength(OTK_UPLOAD_BATCH);
       expect(await engine.currentDevice()).toBeNull();
       failUpload = false;
+      const retry = Date.now();
       await new E2EEEngine(provider, store).ensureDevice();
+      const restored = await new E2EEEngine(provider, store).currentDevice();
+      expect(restored?.activatedAt).toBeGreaterThanOrEqual(retry);
       const uploads = fetchMock.mock.calls.filter(([url]) => url.endsWith("/one-time-keys"));
       expect(uploads.map(([, init]) => JSON.parse(init.body).one_time_keys)).toEqual([pending, pending]);
       expect(store.record?.pendingOneTimeKeys).toBeUndefined();

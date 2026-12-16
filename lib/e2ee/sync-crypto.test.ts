@@ -93,6 +93,14 @@ it("excludes rows on the cutoff and rejects malformed dates, signatures and over
   await expect(verifySyncRequest(user, target.device, altered)).rejects.toThrow();
 });
 
+it("binds late activation to the signed window and rejects future exports", async () => {
+  const activation = new Date(Date.now()).toISOString();
+  const { request } = await createSyncRequest(target.engine, user, target.device, activation);
+  expect((await verifySyncRequest(user, target.device, request)).before).toBe(activation);
+  const future = new Date(Date.now() + 60_000).toISOString();
+  await expect(createSyncRequest(target.engine, user, target.device, future)).rejects.toThrow();
+}, 20000);
+
 it("rejects stale requests before export and after a reply arrives", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(pending.expiresAt);
   try {

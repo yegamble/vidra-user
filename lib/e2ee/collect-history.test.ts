@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, type EncryptedMessage } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 import { collectHistory } from "./collect-history";
 import { setE2EEUser } from "./session";
 
@@ -55,6 +56,12 @@ it("only opens history strictly older than the requested checkpoint", async () =
   const result = await collectHistory(engine, "old", new AbortController().signal, undefined, sent.created_at);
   expect(result.rows.map(r => r.id)).toEqual(["old"]);
   expect(engine.decryptEnvelope).toHaveBeenCalledExactlyOnceWith(earlier);
+});
+
+it("never checkpoints past a transient sender key lookup failure", async () => {
+  vi.mocked(api.getConversationMessages).mockResolvedValueOnce({ envelopes: [row("old")], limit: 100, offset: 0 });
+  engine.decryptEnvelope.mockRejectedValueOnce(new ApiError({ status: 0, code: "network_error", message: "offline" }));
+  await expect(collectHistory(engine, "old", new AbortController().signal, undefined, "2026-08-06T00:00:00Z")).rejects.toThrow("offline");
 });
 
 it("stops before using a different account to read a conversation", async () => {
