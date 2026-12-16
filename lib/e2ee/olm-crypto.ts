@@ -1,14 +1,12 @@
-// The REAL Olm-backed crypto provider. It is only reached when no stub is
-// injected (see getCryptoProvider) — i.e. never in `npm run ci` (mocked tests +
-// build) and only in the write-only real-crypto backed spec. It is intentionally
-// isolated here so the WASM runtime loads lazily and stays out of every other
-// code path.
+// The real Olm provider. The browser loads WASM lazily unless a test stub is
+// injected. Sync tests also exercise real signatures via the Node loader.
 //
 // Olm 1:1 sessions only (DMs are 1:1; no Megolm) per .ralph/specs/e2ee.md §2.
 
 import type * as OlmNS from "@matrix-org/olm";
 
-import type { CryptoAccount, CryptoProvider } from "./crypto";
+import type { E2EEDevice } from "@/lib/api";
+import { type CryptoAccount, type CryptoProvider, type SyncProof, syncInput } from "./crypto";
 import type { ClaimedDevice, OlmCiphertext, OneTimeKey } from "./envelope";
 import { loadOlm } from "./olm-loader";
 
@@ -43,6 +41,10 @@ class OlmAccount implements CryptoAccount {
 
   fingerprint(): string {
     return this.signingKey;
+  }
+
+  signHistorySync(userId: string, device: E2EEDevice, proof: SyncProof) {
+    return this.account.sign(syncInput(userId, device, proof));
   }
 
   generateOneTimeKeys(count: number): OneTimeKey[] {

@@ -5,9 +5,9 @@
 // while faking only the Olm math.
 
 import { api } from "@/lib/api";
-import type { EncryptedMessage } from "@/lib/api";
+import type { E2EEDevice, EncryptedMessage } from "@/lib/api";
 
-import { type CryptoAccount, type CryptoProvider, getCryptoProvider, randomPickleKey } from "./crypto";
+import { type CryptoAccount, type CryptoProvider, type SyncProof, getCryptoProvider, randomPickleKey } from "./crypto";
 import { type ClaimedDevice, type OneTimeKey, fanOutEncrypt } from "./envelope";
 import { type E2EEStore, type OwnMessageRecord, type TransferredMessage } from "./store";
 import { accountStore } from "./account-store";
@@ -380,6 +380,15 @@ export class E2EEEngine {
     const found = this.deviceIdentity.get(deviceId);
     if (!found) throw new Error("unknown sender device");
     return found;
+  }
+
+  async signHistorySync(userId: string, device: E2EEDevice, proof: SyncProof): Promise<string> {
+    const loaded = await this.checked(() => this.ensureLoaded());
+    if (!loaded?.activated || loaded.deviceId !== device.id || !loaded.account.signHistorySync ||
+        loaded.account.identityKey !== device.identity_key || loaded.account.signingKey !== device.signing_key) {
+      throw new Error("Encryption device changed");
+    }
+    return loaded.account.signHistorySync(userId, device, proof);
   }
 
   /** The caller's own device fingerprint (safety number source), if set up. */

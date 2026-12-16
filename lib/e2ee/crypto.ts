@@ -4,10 +4,22 @@
 // This module defines the crypto SEAM: the interfaces the engine talks to, and
 // getCryptoProvider(), which returns the real Olm-backed provider EXCEPT when a
 // stub has been injected (globalThis.__VIDRA_E2EE_CRYPTO__). Mocked Playwright
-// runs and unit tests inject a fake so they never load the Olm WASM — exactly
-// the "inject a fake encryptor via a test seam" requirement.
+// runs and most unit tests inject a fake. Sync tests exercise real signatures.
 
+import type { E2EEDevice } from "@/lib/api";
 import type { OneTimeKey, SessionEncryptor } from "./envelope";
+
+export type SyncProof =
+  | ["request", issuedAt: number, before: string, publicKey: string]
+  | ["reply", request: string, targetId: string, wrapped: string, archiveHash: string];
+
+// Scope signatures to history sync. The device's signing key must never be a
+// general-purpose signing oracle for arbitrary relay data.
+export function syncInput(userId: string, device: E2EEDevice, proof: SyncProof) {
+  if (!userId || device.user_id !== userId || !device.id) throw new Error("Invalid sync device");
+  return JSON.stringify(["vidra-history-sync-v1", location.origin, userId,
+    device.id, device.identity_key, device.signing_key, proof]);
+}
 
 /**
  * A device's Olm account: its public identity keys, one-time-key generation, the
@@ -21,6 +33,7 @@ export interface CryptoAccount extends SessionEncryptor {
   readonly signingKey: string;
   /** The device fingerprint used for the safety-number display. */
   fingerprint(): string;
+  signHistorySync?(userId: string, device: E2EEDevice, proof: SyncProof): string;
   /** Generate `count` one-time prekeys and mark them published. */
   generateOneTimeKeys(count: number): OneTimeKey[];
   /**
