@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { HistoryRecovery } from "@/components/e2ee/HistoryRecovery";
 import { DeviceSetup } from "@/components/e2ee/DeviceSetup";
 import { useT } from "@/components/I18nProvider";
 import { useFinePointer } from "@/components/messaging/Composer";
@@ -56,8 +57,8 @@ type DeviceState = "needs-setup" | LocalDevice;
 // half of it: envelopes addressed to this device (inbound, plus anything our
 // other devices sent us) and this device's own outbox. The fan-out never
 // addresses an envelope to the sending device and the backend returns only
-// self-addressed envelopes, so a sender's own messages exist NOWHERE on the
-// server — without the outbox they vanish on every remount.
+// self-addressed envelopes. The outbox keeps sent messages available locally
+// even when an account has no encrypted backup.
 export function EncryptedThreadView({
   conversationId,
   envelopes,
@@ -192,7 +193,7 @@ export function EncryptedThreadView({
           expires_at: Number.isFinite(lastExpiry) ? new Date(lastExpiry).toISOString() : undefined,
         });
       }
-      // Our own sends, which the server can never return (see the header). This
+      // Our own sends, which the envelope list cannot return (see the header). This
       // cannot double-render: this device gets no self-addressed envelope, and
       // our OTHER devices — which do receive a real envelope for it — have an
       // empty outbox for anything sent from here.
@@ -224,7 +225,17 @@ export function EncryptedThreadView({
       // before registration cannot be duplicated by a native delivery. Keep
       // overlapping copies accessible without mixing them into the live list.
       const local = new Set(shown.filter((row) => row.text !== null).map((row) => row.mine));
+      const visible = new Map(shown.map(message => [message.key, message]));
       for (const row of transferred) {
+        const native = visible.get(row.id);
+        if (native) {
+          // Keep readable local copies and replace a failed decryption in its original position.
+          if (native.text === null && !native.historyNotice && !native.expires_at && native.mine === row.mine) {
+            native.text = row.text;
+            native.transferred = true;
+          }
+          continue;
+        }
         const time = Date.parse(row.created_at);
         if (windowStart !== null && time < windowStart) continue;
         const predates = registeredAt && time < Date.parse(registeredAt);
@@ -326,6 +337,7 @@ export function EncryptedThreadView({
           ) : null}
           {history === "ready" || messages.length > 0 || (history !== "loading" && hasEarlier) ? (
             <MessageList
+              recoveryKey={myUserId + ":" + conversationId}
               messages={messages}
               onAtBottomChange={onAtBottomChange}
               hasEarlier={hasEarlier}
@@ -354,6 +366,7 @@ export function EncryptedThreadView({
 }
 
 function LockHeader({ recipientId }: { recipientId?: string }) {
+  const t = useT();
   const [showSafety, setShowSafety] = useState(false);
   // The sticky ThreadHeader now carries the "End-to-end encrypted" status line
   // (design §3.7), so this in-body card leads with a plain-language restatement
@@ -367,9 +380,12 @@ function LockHeader({ recipientId }: { recipientId?: string }) {
       </div>
       <p className="text-xs text-fg-muted">
         Only you and the people in this conversation can read these messages. The server still sees
-        who you talk to and when. Older messages sync to newly signed-in browsers when a device with the history is online.
+        who you talk to and when.
       </p>
-      <div>
+      <div className="flex flex-wrap gap-x-2">
+        <Link href="/settings/devices" className="focus-ring inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent hover:underline">
+          {t("settings.backup.manage")}
+        </Link>
         <button
           type="button"
           onClick={() => setShowSafety((v) => !v)}
@@ -459,6 +475,7 @@ function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
 }
 
 function MessageList({
+  recoveryKey,
   messages,
   onAtBottomChange,
   hasEarlier = false,
@@ -466,6 +483,7 @@ function MessageList({
   earlierError = null,
   onLoadEarlier,
 }: {
+  recoveryKey: string;
   messages: ShownMessage[];
   onAtBottomChange?: (atBottom: boolean) => void;
   hasEarlier?: boolean;
@@ -660,8 +678,9 @@ function MessageList({
           </div>
         </li>
       ))}
-        <div ref={bottomRef} />
       </ul>
+      {messages.some(row => row.text === null && !row.expires_at) && <HistoryRecovery key={recoveryKey} inline />}
+      <div ref={bottomRef} />
     </>
   );
 }

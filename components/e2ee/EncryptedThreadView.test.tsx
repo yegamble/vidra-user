@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EncryptedThreadView } from "./EncryptedThreadView";
 import type { EncryptedMessage } from "@/lib/api";
 import type { OwnMessageRecord } from "@/lib/e2ee/engine";
+import { recoveryAvailable } from "@/lib/e2ee/recovery";
 import { api } from "@/lib/api";
 import { notifyHistoryImported } from "@/lib/e2ee/history-events";
 import { __resetEncryptedDraftsForTest } from "@/lib/e2ee/drafts";
@@ -42,6 +43,7 @@ const engine = {
   })),
 };
 
+vi.mock("@/lib/e2ee/recovery", () => ({ recoveryAvailable: vi.fn(async () => false) }));
 vi.mock("@/lib/e2ee/engine", () => ({ getEngine: async () => engine }));
 vi.mock("@/lib/e2ee/prepare", () => ({ prepareDevice: async () => engine.currentDevice() }));
 
@@ -85,6 +87,31 @@ const view = (envelopes: EncryptedMessage[]) =>
   );
 
 describe("EncryptedThreadView envelope addressing", () => {
+  it("offers one passcode prompt for inaccessible history, leaving the composer available", async () => {
+    vi.mocked(recoveryAvailable).mockResolvedValueOnce(true);
+    view([envelope({ id: "old", recipient_device_id: OTHER, created_at: "2026-08-01T00:00:00Z" }), envelope({ id: "broken" })]);
+    expect(await screen.findByLabelText("Messaging passcode")).toBeTruthy();
+    expect(screen.getByLabelText("Write an encrypted message")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Transfer message history" })).toBeTruthy();
+  });
+
+  it("replaces unreadable native rows in place and never duplicates readable ones", async () => {
+    const rows = [envelope({ id: "older" }), envelope({ id: "current" })];
+    decryptable.set("current", "live message");
+    const viewResult = view(rows);
+    await screen.findByText(/can’t be decrypted on this device/);
+    engine.transferredMessages.mockResolvedValueOnce(rows.map(row => ({
+      id: row.id, conversationId: "conversation", created_at: row.created_at,
+      text: row.id === "older" ? "restored" : "duplicate", mine: false,
+    })));
+    act(() => notifyHistoryImported("me"));
+    expect(await screen.findByText("restored")).toBeTruthy();
+    expect(screen.getByText("live message")).toBeTruthy();
+    expect(screen.queryByText("duplicate")).toBeNull();
+    expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
+    expect(viewResult.container.querySelector("details")).toBeNull();
+  });
+
   it("refreshes an open thread after a local import without waiting for new envelopes", async () => {
     view([envelope({ id: "old", recipient_device_id: OTHER })]);
     await screen.findByRole("link", { name: "Transfer message history" });
@@ -159,6 +186,7 @@ describe("EncryptedThreadView envelope addressing", () => {
     // jsdom has no Tailwind stylesheet or layout. Model a shrinking scrollport.
     pane.style.overflowY = "auto";
     await screen.findByText(/Earlier messages were encrypted for another device/i);
+    await waitFor(() => expect(observe).toHaveBeenCalledWith(pane));
     let height = 500;
     let top = pinned ? 300 : 50;
     Object.defineProperties(pane, {
@@ -170,7 +198,6 @@ describe("EncryptedThreadView envelope addressing", () => {
     height = 240;
     act(() => resize());
     expect(pane.scrollTop).toBe(pinned ? 560 : 50);
-    expect(observe).toHaveBeenCalledWith(pane);
     unmount();
     expect(disconnect).toHaveBeenCalledOnce();
   });
@@ -185,7 +212,7 @@ describe("EncryptedThreadView envelope addressing", () => {
   });
   it("supports Enter to send while preserving Shift+Enter and IME composition", async () => {
     engine.encryptMessage.mockRejectedValueOnce(new Error("offline"));
-    view([]);
+    await act(async () => { view([]); });
     const input = await screen.findByLabelText("Write an encrypted message");
     fireEvent.change(input, { target: { value: "keyboard message" } });
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
@@ -238,6 +265,8 @@ describe("EncryptedThreadView envelope addressing", () => {
     ]);
     expect((await screen.findByRole("link", { name: "Transfer message history" })).getAttribute("href")).toBe("/settings/devices");
     expect(screen.getByText(/sync automatically when/i)).toBeTruthy();
+    expect(await screen.findByText(/Settings.*Devices.*browser that can read/i)).toBeTruthy();
+    expect(screen.queryByLabelText("Messaging passcode")).toBeNull();
     expect(screen.queryByText(/No messages yet/)).toBeNull();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
     expect(engine.decryptEnvelope).not.toHaveBeenCalled();
@@ -259,6 +288,7 @@ describe("EncryptedThreadView envelope addressing", () => {
       view([envelope({ id: "old", recipient_device_id: OTHER, expires_at: new Date(Date.now() + 1000).toISOString() })]);
     });
     expect(screen.getByText(/Earlier messages were encrypted for another device/i)).toBeTruthy();
+    expect(recoveryAvailable).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
     expect(screen.queryByText(/Earlier messages were encrypted for another device/i)).toBeNull();
     expect(screen.getByText(/No messages yet/)).toBeTruthy();
