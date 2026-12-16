@@ -17,7 +17,7 @@ export function isHistoryTimestamp(value: unknown): value is string {
     new Date(value.slice(0, 10)).toISOString().slice(0, 10) === value.slice(0, 10);
 }
 
-function validate(rows: unknown): asserts rows is HistoryRow[] {
+export function validateHistory(rows: unknown): asserts rows is HistoryRow[] {
   if (!Array.isArray(rows) || !rows.length) throw new Error("Empty history");
   const ids = new Set<string>();
   let textLength = 0;
@@ -52,7 +52,7 @@ function params(iv: Uint8Array<ArrayBuffer>, userId: string, sourceId: string) {
 }
 
 export async function sealHistory(rows: HistoryRow[], userId: string, sourceId: string) {
-  validate(rows);
+  validateHistory(rows);
   const plain = encoder.encode(JSON.stringify([Date.now(), rows]));
   // Include the IV and authentication tag before applying the base64 limit.
   if (plain.length + 12 + 16 > MAX_ENCODED * 3 / 4) throw new RangeError("History too large");
@@ -81,6 +81,6 @@ export async function openHistory(code: string, ciphertext: string, userId: stri
   if (!Array.isArray(data) || data.length !== 2 || !Number.isSafeInteger(data[0])) throw new Error("Invalid transfer");
   const age = Date.now() - data[0];
   if (age < -60_000 || age >= 600_000) throw new Error("Expired transfer");
-  validate(data[1]);
+  validateHistory(data[1]);
   return data[1];
 }

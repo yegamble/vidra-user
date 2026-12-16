@@ -21,6 +21,7 @@ export async function collectHistory(
   const seen = new Set<string>();
   const limit = 100;
   let skipped = 0;
+  let missing = false;
   let bytes = 0;
   let pages = 0;
   for (let offset = 0; ; offset += limit) {
@@ -32,6 +33,7 @@ export async function collectHistory(
       seen.add(conversationId);
       const start = rows.length;
       const local: EncryptedMessage[] = [];
+      let earliestSibling = Infinity;
       let before_id: string | undefined;
       do {
         check();
@@ -44,7 +46,11 @@ export async function collectHistory(
         check();
         if (!("envelopes" in page)) throw new Error("Expected an encrypted conversation");
         for (const env of page.envelopes) {
-          if (env.conversation_id !== conversationId || env.recipient_device_id !== deviceId || env.expires_at || !inRange(env.created_at)) continue;
+          if (env.conversation_id !== conversationId || env.expires_at || !inRange(env.created_at)) continue;
+          if (env.recipient_device_id !== deviceId) {
+            if (env.sender_user_id !== userId) earliestSibling = Math.min(earliestSibling, Date.parse(env.created_at));
+            continue;
+          }
           bytes += env.ciphertext.length;
           if (bytes > 32 * 1024 * 1024) throw new RangeError("History too large");
           local.push(env);
@@ -86,8 +92,12 @@ export async function collectHistory(
           rows.push(row);
         }
       }
+      // A fresh browser must not lock in an empty snapshot and disable
+      // automatic recovery of messages still held only by older devices.
+      if (Number.isFinite(earliestSibling) && !rows.slice(start).some(row =>
+        !row.mine && Date.parse(row.created_at) <= earliestSibling + 1000)) missing = true;
     }
     if (conversations.length < limit) break;
   }
-  return { rows, skipped };
+  return { rows, skipped, missing };
 }

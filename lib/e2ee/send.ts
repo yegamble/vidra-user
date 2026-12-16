@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { recoveryCopies } from "./recovery";
 import { getEngine } from "./engine";
 
 // Client-generated id for a message we send: the outbox key AND the React key of
@@ -26,9 +27,11 @@ export async function sendEncrypted(
   const engine = await getEngine();
   const { sender_device_id, envelopes, skipped } = await engine.encryptMessage(recipient, me, text);
   if (!envelopes.length) throw new Error("The other person has no devices that can receive this yet.");
+  const recovery = expires === undefined ? await recoveryCopies(me, recipient, conversationId, text) : {};
   const res = await api.sendEncryptedMessage(conversationId, {
     sender_device_id,
     envelopes,
+    ...recovery,
     ...(expires !== undefined ? { expires_in_seconds: expires } : {}),
   });
   // Fan-out excludes this device. Remember our copy before navigating, but
