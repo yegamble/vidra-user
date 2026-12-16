@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { createBackup, recoveryAvailable, restoreBackup } from "@/lib/e2ee/recovery";
@@ -12,6 +12,37 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 const passcode = "  five maple leaves ";
 const enter = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+
+it("remembers Not now only for this account's setup invitation and still offers recovery", async () => {
+  vi.mocked(recoveryAvailable).mockResolvedValue(false);
+  const prompt = render(<HistoryRecovery offerFor="a" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+  expect(screen.queryByRole("button", { name: "Create a passcode" })).toBeNull();
+  prompt.unmount();
+  await act(async () => { render(<HistoryRecovery offerFor="a" />); });
+  expect(screen.queryByRole("button", { name: "Create a passcode" })).toBeNull();
+  render(<HistoryRecovery offerFor="b" />);
+  expect(await screen.findByRole("button", { name: "Create a passcode" })).toBeTruthy();
+  vi.mocked(recoveryAvailable).mockResolvedValue(true);
+  render(<HistoryRecovery inline />);
+  expect(await screen.findByRole("button", { name: "Restore messages" })).toBeTruthy();
+  expect(createBackup).not.toHaveBeenCalled();
+});
+
+it("creates a backup without leaving the thread and retires the invitation", async () => {
+  vi.mocked(recoveryAvailable).mockResolvedValue(false);
+  vi.mocked(createBackup).mockResolvedValue(1);
+  render(<HistoryRecovery offerFor="new" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Create a passcode" }));
+  enter(screen.getByLabelText("Messaging passcode"), passcode);
+  enter(screen.getByLabelText("Confirm messaging passcode"), passcode);
+  fireEvent.click(screen.getByRole("button", { name: "Create encrypted backup" }));
+  expect(await screen.findByText(/Backup created\./)).toBeTruthy();
+  expect(createBackup).toHaveBeenCalledWith(passcode, expect.any(AbortSignal));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create a passcode" })).toBeNull();
+});
 
 it("confirms a valid passcode before setup and allows an empty initial backup", async () => {
   vi.mocked(recoveryAvailable).mockResolvedValue(false);

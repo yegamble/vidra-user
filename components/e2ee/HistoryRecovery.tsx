@@ -1,16 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { useT } from "@/components/I18nProvider";
-import { Button, Input, Spinner } from "@/components/ui";
+import { Button, Input, Modal, Spinner } from "@/components/ui";
 import { createBackup, recoveryAvailable, restoreBackup } from "@/lib/e2ee/recovery";
+import { storageKeyForNewSetting } from "@/lib/storage-keys";
 
-type Status = "checking" | "unavailable" | "create" | "restore";
+type Status = "checking" | "unavailable" | "create" | "restore" | "dismissed";
 
-export function HistoryRecovery({ inline = false }: { inline?: boolean }) {
+// Only the optional first-use invitation can be dismissed. An unreadable
+// conversation must always check for a backup, even after "Not now".
+export function HistoryRecovery({ inline = false, offerFor }: { inline?: boolean; offerFor?: string }) {
   const t = useT();
-  const [status, setStatus] = useState<Status>("checking");
+  const dismissalKey = offerFor && storageKeyForNewSetting("message-backup-dismissed." + offerFor);
+  const [status, setStatus] = useState<Status>(() => {
+    try {
+      if (dismissalKey && localStorage.getItem(dismissalKey) === "1") return "dismissed";
+    } catch { /* Storage may be disabled. */ }
+    return "checking";
+  });
+  const [open, setOpen] = useState(false);
   const [passcode, setPasscode] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -67,10 +78,26 @@ export function HistoryRecovery({ inline = false }: { inline?: boolean }) {
 
   if (inline && setup) return <p className="text-sm text-fg-muted">{t("settings.backup.missing")}</p>;
 
+  if (offerFor && !setup) return null;
+  if (dismissalKey && !open) {
+    const defer = () => {
+      try { localStorage.setItem(dismissalKey, "1"); } catch { /* Still dismiss this prompt. */ }
+      setStatus("dismissed");
+    };
+    return (
+      <aside className="mb-2 flex items-center justify-between gap-x-2 text-sm text-fg">
+        <p className="sr-only text-fg-muted lg:not-sr-only">{t("settings.backup.invite")}</p>
+        <div className="flex flex-wrap items-center gap-1 lg:shrink-0">
+          <Button variant="tonal" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("settings.backup.start")}</Button>
+          <Button variant="ghost" onClick={defer}>{t("settings.backup.later")}</Button>
+        </div>
+      </aside>
+    );
+  }
+
   const inputProps = { type: "password", autoComplete: "off", maxLength: 256, spellCheck: false, required: true, disabled: busy };
-  return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-sm text-fg">
-      <h2 className="text-base font-semibold">{t("settings.backup.title")}</h2>
+  const content = (
+    <div className="flex min-w-0 flex-col gap-3 text-sm text-fg">
       {status === "checking" ? <Spinner /> : status === "unavailable" ? <>
         <p role="alert">{t("settings.backup.checkFailed")}</p>
         <Button className="self-start" variant="secondary" onClick={() => setStatus("checking")}>{t("common.retry")}</Button>
@@ -89,6 +116,29 @@ export function HistoryRecovery({ inline = false }: { inline?: boolean }) {
           {error && <p role="alert" className="text-danger">{error}</p>}
         </form>
       )}
+    </div>
+  );
+  if (offerFor) {
+    function close() {
+      if (busy) return;
+      setPasscode("");
+      setConfirm("");
+      setError("");
+      if (result) setStatus("dismissed");
+      setOpen(false);
+    }
+    return createPortal(
+      <Modal title={t("settings.backup.title")} onClose={close} hideClose={busy}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        {content}
+        {result && <Button className="mt-4" onClick={close}>{t("settings.backup.done")}</Button>}
+      </Modal>, document.body,
+    );
+  }
+  return (
+    <section className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-sm text-fg">
+      <h2 className="text-base font-semibold">{t("settings.backup.title")}</h2>
+      {content}
     </section>
   );
 }

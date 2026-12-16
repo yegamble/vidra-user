@@ -317,6 +317,13 @@ export function EncryptedThreadView({
   // comes back to the sending device and same-route navigation needn't remount.
   useEffect(() => onEncryptedSend(myUserId, conversationId, onSent), [myUserId, conversationId, onSent]);
 
+  // Wait for local decryption. An empty new chat is eligible, but an expired
+  // page or an unreadable gap must never be mistaken for a clean start.
+  const offerBackup = !!myUserId && history === "ready" && (
+    messages.length === 0 ? !hasEarlier && envelopes.length === 0
+      : messages.some(row => !row.expires_at) && !messages.some(row => row.text === null && !row.expires_at)
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -353,11 +360,12 @@ export function EncryptedThreadView({
       {device !== "needs-setup" ? (
         <div className="shrink-0 border-t border-border-subtle bg-surface p-4">
           <div className="mx-auto w-full max-w-3xl">
-          <Composer
-            conversationId={conversationId}
-            recipientId={effectiveRecipientId}
-            myUserId={myUserId}
-          />
+            {offerBackup && <HistoryRecovery key={myUserId + ":" + conversationId} offerFor={myUserId} />}
+            <Composer
+              conversationId={conversationId}
+              recipientId={effectiveRecipientId}
+              myUserId={myUserId}
+            />
           </div>
         </div>
       ) : null}

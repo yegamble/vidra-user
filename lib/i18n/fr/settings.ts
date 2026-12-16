@@ -3,6 +3,10 @@ import type { Messages } from "../index";
 // Machine-drafted, awaiting native-speaker review.
 export const settings = {
   "settings.backup.title": "Sauvegarde chiffrée des messages",
+  "settings.backup.invite": "Retrouvez vos messages sécurisés sur vos autres appareils.",
+  "settings.backup.start": "Créer un code",
+  "settings.backup.later": "Plus tard",
+  "settings.backup.done": "Terminé",
   "settings.backup.manage": "Gérer la sauvegarde des messages",
   "settings.backup.missing": "Aucune sauvegarde. Pour en créer une, ouvrez Réglages → Appareils dans un navigateur qui peut lire ces messages.",
   "settings.backup.setup": "Utilisez un navigateur qui peut lire votre historique. Un code distinct protège votre sauvegarde et permet de restaurer les messages même si cet appareil est hors ligne. Les messages éphémères sont exclus. Conservez ce code en lieu sûr. Nous ne pouvons pas le récupérer.",

@@ -87,6 +87,31 @@ const view = (envelopes: EncryptedMessage[]) =>
   );
 
 describe("EncryptedThreadView envelope addressing", () => {
+  it("offers passcode creation in a new secure thread without taking over the draft", async () => {
+    await act(async () => { view([]); });
+    const draft = screen.getByLabelText("Write an encrypted message");
+    fireEvent.change(draft, { target: { value: "first draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create a passcode" }));
+    expect(screen.getByLabelText("Confirm messaging passcode")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByLabelText("Write an encrypted message")).toBe(draft);
+    expect(draft).toHaveProperty("value", "first draft");
+    expect(engine.encryptMessage).not.toHaveBeenCalled();
+  });
+
+  it("offers setup for the first readable incoming message and skips existing backups", async () => {
+    decryptable.set("inbound", "hello");
+    const rows = [envelope({ id: "inbound" })];
+    const first = view(rows);
+    expect(await screen.findByRole("button", { name: "Create a passcode" })).toBeTruthy();
+    expect(screen.getByText("hello")).toBeTruthy();
+    first.unmount();
+    vi.mocked(recoveryAvailable).mockResolvedValueOnce(true);
+    await act(async () => { view(rows); });
+    expect(screen.queryByRole("button", { name: "Create a passcode" })).toBeNull();
+    expect(screen.queryByLabelText("Messaging passcode")).toBeNull();
+  });
+
   it("offers one passcode prompt for inaccessible history, leaving the composer available", async () => {
     vi.mocked(recoveryAvailable).mockResolvedValueOnce(true);
     view([envelope({ id: "old", recipient_device_id: OTHER, created_at: "2026-08-01T00:00:00Z" }), envelope({ id: "broken" })]);
@@ -266,6 +291,7 @@ describe("EncryptedThreadView envelope addressing", () => {
     expect((await screen.findByRole("link", { name: "Transfer message history" })).getAttribute("href")).toBe("/settings/devices");
     expect(screen.getByText(/sync automatically when/i)).toBeTruthy();
     expect(await screen.findByText(/Settings.*Devices.*browser that can read/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create a passcode" })).toBeNull();
     expect(screen.queryByLabelText("Messaging passcode")).toBeNull();
     expect(screen.queryByText(/No messages yet/)).toBeNull();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();

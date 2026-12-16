@@ -1,5 +1,9 @@
 export const settings = {
   "settings.backup.title": "Encrypted message backup",
+  "settings.backup.invite": "Keep your secure messages when you switch devices.",
+  "settings.backup.start": "Create a passcode",
+  "settings.backup.later": "Not now",
+  "settings.backup.done": "Done",
   "settings.backup.manage": "Manage message backup",
   "settings.backup.missing": "No backup yet. Open Settings → Devices on a browser that can read these messages to create one.",
   "settings.backup.setup": "Use a browser that can read your history. A separate passcode protects your backup so you can restore messages when this device is offline. Disappearing messages are excluded. Save your passcode somewhere safe. We can’t recover it.",
