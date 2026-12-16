@@ -1520,6 +1520,19 @@ describe("api endpoints", () => {
     expect(JSON.parse(init.body as string)).toEqual({ reason: "abuse" });
   });
 
+  it("polls for same-account history and posts encrypted replies on a separate endpoint", async () => {
+    const poll = { device_id: "new", request: "signed-request" };
+    const reply = { device_id: "old", request: poll.request, target_device_id: "new", ciphertext: "sealed" };
+    for (const payload of [poll, reply]) {
+      fetchMock.mockResolvedValueOnce(Response.json({ pending: [] }));
+      expect(await api.syncHistory(payload)).toEqual({ pending: [] });
+      const [url, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+      expect(url).toBe("http://localhost:8080/api/v1/e2ee/history-sync");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body as string)).toEqual(payload);
+    }
+  });
+
   it("sends only the encrypted snapshot and verifier to the history relay", async () => {
     const payload = { device_id: "old", verifier: "a".repeat(64), ciphertext: "sealed" };
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));

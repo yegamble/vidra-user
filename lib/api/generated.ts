@@ -5497,6 +5497,26 @@ export interface paths {
         patch: operations["updateMessagingPrefs"];
         trace?: never;
     };
+    "/api/v1/e2ee/history-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange encrypted history between registered devices on the same account
+         * @description Poll with device_id to list other devices' requests. Include a signed ephemeral request to announce or refresh it and consume a matching delivery once. To answer a pending request, echo it with target_device_id and the opaque encrypted package. First response wins. Requests and deliveries expire after two minutes. Never submit history plaintext or private keys.
+         */
+        post: operations["syncHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/e2ee/history-transfers": {
         parameters: {
             query?: never;
@@ -10636,6 +10656,32 @@ export interface components {
             limit: number;
             /** @example 0 */
             offset: number;
+        };
+        HistorySyncRequest: {
+            /** Format: uuid */
+            device_id: string;
+            /** @description At most 2048 bytes. */
+            request?: string;
+            /** Format: uuid */
+            target_device_id?: string;
+            /** @description At most 4202496 bytes. */
+            ciphertext?: string;
+        };
+        HistorySyncResponse: {
+            pending: {
+                /** Format: uuid */
+                device_id: string;
+                request: string;
+            }[];
+            delivery?: {
+                /**
+                 * Format: uuid
+                 * @description Source device.
+                 */
+                device_id: string;
+                request: string;
+                ciphertext: string;
+            };
         };
         HistoryTransferClaimRequest: {
             /** Format: uuid */
@@ -29031,6 +29077,93 @@ export interface operations {
             };
             /** @description Direct messaging is disabled on this instance (the operator's `messaging_enabled` setting is off; stable code `feature_disabled`). Read `features.messaging` on GET /api/v1/instance and hide the affordance instead of calling this. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    syncHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistorySyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Other pending requests and any matching delivery. Answering returns an empty pending list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorySyncResponse"];
+                };
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Device not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Target request expired or changed or was already answered. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid sync fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Relay unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
