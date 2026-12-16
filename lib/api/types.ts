@@ -569,6 +569,8 @@ export type MessagingPrefs = Schemas["MessagingPrefs"];
 export type UpdateMessagingPrefsRequest = Schemas["UpdateMessagingPrefsRequest"];
 
 // --- End-to-end encrypted messaging (see .ralph/specs/e2ee.md) --------------
+export type HistorySyncRequest = Schemas["HistorySyncRequest"];
+export type HistorySyncResponse = Schemas["HistorySyncResponse"];
 export type HistoryTransfer = Schemas["HistoryTransfer"];
 export type HistoryTransferRequest = Schemas["HistoryTransferRequest"];
 export type HistoryTransferClaimRequest = Schemas["HistoryTransferClaimRequest"];
