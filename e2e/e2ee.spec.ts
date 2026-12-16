@@ -165,6 +165,13 @@ async function bootSignedIn(page: Page) {
 // Reflect registration in the directory so automatic setup can validate and
 // reuse the same device after navigation/reload.
 async function routeDeviceEndpoints(page: Page) {
+  // These fixtures model two accounts without encrypted backups. Let the
+  // sender look up that state before it posts the ordinary device envelopes.
+  await page.route(/\/api\/v1\/e2ee\/recovery$/, (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON().action).toBe("keys");
+    return route.fulfill({ json: { public_key: "" } });
+  });
   const calls = { reads: 0, registrations: 0 };
   let registered = false;
   const device = {

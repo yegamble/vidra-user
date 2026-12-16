@@ -47,6 +47,16 @@ it("can move an older imported message onward without duplicating local fan-out"
   expect(result.rows.map(r => r.id).sort()).toEqual(["first", "native", "sent"]);
 });
 
+it("recognizes an inaccessible earlier inbox without treating a normal sibling copy as a gap", async () => {
+  const other = row("sibling", "third");
+  vi.mocked(api.getConversationMessages)
+    .mockResolvedValueOnce({ envelopes: [other], limit: 100, offset: 0 })
+    .mockResolvedValueOnce({ envelopes: [other, row("native")], limit: 100, offset: 0 });
+  const collect = () => collectHistory(engine, "old", new AbortController().signal, "2026-12-01T00:00:00Z");
+  expect((await collect()).missing).toBe(true);
+  expect((await collect()).missing).toBe(false);
+});
+
 it("only opens history strictly older than the requested checkpoint", async () => {
   const earlier = { ...row("old"), created_at: "2026-01-01T00:00:00Z" };
   vi.mocked(api.getConversationMessages).mockResolvedValueOnce({
