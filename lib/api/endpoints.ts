@@ -88,6 +88,8 @@ import type {
   BlockedUserListResponse,
   Conversation,
   ConversationListResponse,
+  RecoveryRequest,
+  RecoveryResponse,
   HistorySyncRequest,
   HistorySyncResponse,
   HistoryTransfer,
@@ -2185,6 +2187,9 @@ export const api = {
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
       { method: "POST", body },
     ),
+
+  messageRecovery: (body: RecoveryRequest, signal?: AbortSignal) =>
+    apiRequest<RecoveryResponse>("/api/v1/e2ee/recovery", { method: "POST", body, signal }),
 
   syncHistory: (body: HistorySyncRequest, signal?: AbortSignal) =>
     apiRequest<HistorySyncResponse>("/api/v1/e2ee/history-sync", { method: "POST", body, signal }),
