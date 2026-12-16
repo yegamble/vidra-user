@@ -10,7 +10,10 @@ export async function collectHistory(
   deviceId: string,
   signal: AbortSignal,
   registeredAt?: string,
+  before?: string,
 ) {
+  const cutoff = before === undefined ? Infinity : Date.parse(before);
+  const inRange = (time: string) => Date.parse(time) < cutoff;
   const { userId, assertCurrent } = captureE2EESession();
   const check = () => { signal.throwIfAborted(); assertCurrent(); };
   const rows: HistoryRow[] = [];
@@ -34,7 +37,7 @@ export async function collectHistory(
         check();
         if (!("envelopes" in page)) throw new Error("Expected an encrypted conversation");
         for (const env of page.envelopes) {
-          if (env.conversation_id !== conversationId || env.recipient_device_id !== deviceId || env.expires_at) continue;
+          if (env.conversation_id !== conversationId || env.recipient_device_id !== deviceId || env.expires_at || !inRange(env.created_at)) continue;
           bytes += env.ciphertext.length;
           if (bytes > 32 * 1024 * 1024) throw new RangeError("History too large");
           local.push(env);
@@ -56,7 +59,7 @@ export async function collectHistory(
       const own = await engine.ownMessages(conversationId);
       check();
       for (const { id, text, created_at, expires_at } of own) {
-        if (!expires_at) rows.push({ conversationId, id, mine: true, created_at, text });
+        if (!expires_at && inRange(created_at)) rows.push({ conversationId, id, mine: true, created_at, text });
       }
       // A later transfer can carry forward history that originated elsewhere.
       // Do not re-export an overlapping fan-out as a second live message.
@@ -66,7 +69,7 @@ export async function collectHistory(
       const copies = await engine.transferredMessages(conversationId);
       check();
       for (const row of copies) {
-        if (nativeIds.has(row.id)) continue;
+        if (nativeIds.has(row.id) || !inRange(row.created_at)) continue;
         if (!directions.has(row.mine) || (registeredAt && Date.parse(row.created_at) < Date.parse(registeredAt))) {
           rows.push(row);
         }

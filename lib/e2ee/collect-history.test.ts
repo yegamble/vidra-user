@@ -46,6 +46,17 @@ it("can move an older imported message onward without duplicating local fan-out"
   expect(result.rows.map(r => r.id).sort()).toEqual(["first", "native", "sent"]);
 });
 
+it("only opens history strictly older than the requested checkpoint", async () => {
+  const earlier = { ...row("old"), created_at: "2026-01-01T00:00:00Z" };
+  vi.mocked(api.getConversationMessages).mockResolvedValueOnce({
+    envelopes: [row("recent"), earlier], limit: 100, offset: 0,
+  });
+  engine.transferredMessages.mockResolvedValueOnce([{ ...sent, id: "imported", mine: true }]);
+  const result = await collectHistory(engine, "old", new AbortController().signal, undefined, sent.created_at);
+  expect(result.rows.map(r => r.id)).toEqual(["old"]);
+  expect(engine.decryptEnvelope).toHaveBeenCalledExactlyOnceWith(earlier);
+});
+
 it("stops before using a different account to read a conversation", async () => {
   const collecting = collectHistory(engine, "old", new AbortController().signal);
   setE2EEUser("somebody-else");

@@ -47,7 +47,8 @@ export type TransferredMessage = Pick<OwnMessageRecord, "id" | "conversationId" 
 
 /** The persistence boundary the engine depends on (fakeable in unit tests). */
 export interface E2EEStore {
-  saveHistory(deviceId: string, rows: TransferredMessage[]): Promise<void>;
+  saveHistory(deviceId: string, rows: TransferredMessage[], before?: string): Promise<void>;
+  readHistoryBefore(deviceId: string): Promise<string | null>;
   readHistory(deviceId: string, conversationId: string): Promise<TransferredMessage[]>;
   load(): Promise<StoredDevice | null>;
   save(device: StoredDevice): Promise<void>;
@@ -165,7 +166,20 @@ export class IndexedDBStore implements E2EEStore {
     }
   }
 
-  async saveHistory(deviceId: string, rows: TransferredMessage[]): Promise<void> {
+  async readHistoryBefore(deviceId: string): Promise<string | null> {
+    const db = await openDb(this.databaseName);
+    try {
+      return await new Promise<string | null>((resolve, reject) => {
+        const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get([deviceId]);
+        req.onsuccess = () => resolve(req.result ?? null);
+        req.onerror = () => reject(req.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async saveHistory(deviceId: string, rows: TransferredMessage[], before?: string): Promise<void> {
     const db = await openDb(this.databaseName);
     try {
       await new Promise<void>((resolve, reject) => {
@@ -176,6 +190,9 @@ export class IndexedDBStore implements E2EEStore {
         const self = store.get(RECORD_KEY);
         self.onsuccess = () => {
           if (self.result?.deviceId !== deviceId) return tx.abort();
+          // Commit progress in the same transaction. A quota failure or reset
+          // must not leave a checkpoint for history that never reached disk.
+          if (before) store.put(before, [deviceId]);
           for (const row of rows) store.put(row, [deviceId, row.conversationId, row.id]);
         };
         tx.oncomplete = () => resolve();
