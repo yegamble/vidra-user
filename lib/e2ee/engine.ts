@@ -40,6 +40,7 @@ export interface LocalDevice {
   fingerprint: string;
   /** Server time, when preparation could reach the device directory. */
   registeredAt?: string;
+  activatedAt?: number;
 }
 
 /** A device fingerprint (safety number source) for verification display. */
@@ -64,6 +65,7 @@ interface Loaded {
   pickleKey: string;
   pendingOneTimeKeys?: OneTimeKey[];
   activated: boolean;
+  activatedAt?: number;
 }
 
 export class E2EEEngine {
@@ -116,6 +118,7 @@ export class E2EEEngine {
       device_id: loaded.deviceId,
       device_name: loaded.deviceName,
       fingerprint: loaded.account.fingerprint(),
+      activatedAt: loaded.activatedAt,
     };
   }
 
@@ -139,6 +142,7 @@ export class E2EEEngine {
       deviceName: record.deviceName,
       pickleKey: record.pickleKey,
       pendingOneTimeKeys: record.pendingOneTimeKeys,
+      activatedAt: record.activatedAt,
       activated: record.activated ?? !record.pendingOneTimeKeys?.length,
     };
     return this.loaded;
@@ -155,6 +159,7 @@ export class E2EEEngine {
         pickleKey: loaded.pickleKey,
         pendingOneTimeKeys: loaded.pendingOneTimeKeys,
         activated: loaded.activated,
+        activatedAt: loaded.activatedAt,
       }));
     } catch (err) {
       this.reset(); // A failed write must never leave an apparently ready account.
@@ -210,6 +215,7 @@ export class E2EEEngine {
     if (!loaded.pendingOneTimeKeys?.length) return;
     await this.checked(() => api.uploadE2EEOneTimeKeys(loaded.deviceId, loaded.pendingOneTimeKeys!));
     loaded.pendingOneTimeKeys = undefined;
+    if (!loaded.activated) loaded.activatedAt = Date.now();
     loaded.activated = true;
     await this.persist();
   }

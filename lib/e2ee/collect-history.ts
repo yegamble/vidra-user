@@ -1,4 +1,5 @@
 import { api, type EncryptedMessage } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 import type { E2EEEngine } from "./engine";
 import { captureE2EESession } from "./session";
 import type { HistoryRow } from "./transfer-crypto";
@@ -21,6 +22,7 @@ export async function collectHistory(
   const limit = 100;
   let skipped = 0;
   let bytes = 0;
+  let pages = 0;
   for (let offset = 0; ; offset += limit) {
     check();
     const { conversations } = await api.getConversations({ limit, offset }, signal);
@@ -33,6 +35,11 @@ export async function collectHistory(
       let before_id: string | undefined;
       do {
         check();
+        // Leave headroom for live reads when a background export spans many pages.
+        if (before && ++pages > 20) {
+          await new Promise(resolve => setTimeout(resolve, 800));
+          check();
+        }
         const page = await api.getConversationMessages(conversationId, { limit, before_id }, signal);
         check();
         if (!("envelopes" in page)) throw new Error("Expected an encrypted conversation");
@@ -51,7 +58,12 @@ export async function collectHistory(
       // Establish older pre-key sessions first. The engine reuses cached reads.
       for (const env of local.reverse()) {
         check();
-        const text = await engine.decryptEnvelope(env).catch(() => null);
+        const text = await engine.decryptEnvelope(env).catch((error: unknown) => {
+          // An unavailable sender directory must not advance an automatic
+          // checkpoint over an otherwise readable message.
+          if (before && error instanceof ApiError && error.status !== 404) throw error;
+          return null;
+        });
         check();
         if (text === null) { skipped++; continue; }
         rows.push({ conversationId, id: env.id, mine: env.sender_user_id === userId, created_at: env.created_at, text });

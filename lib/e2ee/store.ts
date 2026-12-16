@@ -21,6 +21,7 @@ export interface StoredDevice {
   pendingOneTimeKeys?: OneTimeKey[];
   /** Initial publication completed; background refill never disables this device. */
   activated?: boolean;
+  activatedAt?: number;
 }
 
 /**

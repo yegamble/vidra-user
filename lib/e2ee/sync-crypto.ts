@@ -23,7 +23,7 @@ function checkTime(issuedAt: number, before: string, target: E2EEDevice) {
   const age = Date.now() - issuedAt;
   if (!Number.isSafeInteger(issuedAt) || age < -60_000 || age >= lifetime ||
       !isHistoryTimestamp(before) || !isHistoryTimestamp(target.created_at) ||
-      Date.parse(before) > Date.parse(target.created_at)) throw new Error("Invalid sync window");
+      Date.parse(before) > Math.max(Date.parse(target.created_at), issuedAt + 30_000)) throw new Error("Invalid sync window");
 }
 
 async function verify(userId: string, device: E2EEDevice, proof: SyncProof, signature: string) {
