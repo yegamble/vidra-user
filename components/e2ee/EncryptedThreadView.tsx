@@ -22,7 +22,7 @@ import {
   expiresInSeconds,
   formatSafetyNumber,
 } from "@/lib/e2ee/envelope";
-import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft, subscribeDrafts } from "@/lib/e2ee/drafts";
+import { discardEncryptedDraft, draftSnapshot, prepareEncryptedDraft, stashEncryptedDraft, subscribeDrafts } from "@/lib/e2ee/drafts";
 import { onHistoryImported } from "@/lib/e2ee/history-events";
 import { onEncryptedSend, sendEncrypted } from "@/lib/e2ee/send";
 import { relativeTime } from "@/lib/format";
@@ -362,6 +362,7 @@ export function EncryptedThreadView({
           <div className="mx-auto w-full max-w-3xl">
             {offerBackup && <HistoryRecovery key={myUserId + ":" + conversationId} offerFor={myUserId} />}
             <Composer
+              key={"composer:" + myUserId + ":" + conversationId}
               conversationId={conversationId}
               recipientId={effectiveRecipientId}
               myUserId={myUserId}
@@ -742,8 +743,14 @@ function Composer({
 }) {
   const t = useT();
   const finePointer = useFinePointer();
-  const body = useSyncExternalStore(subscribeDrafts, () => readEncryptedDraft(conversationId) ?? "", () => "");
-  const [timer, setTimer] = useState<DisappearingOption>("off");
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void prepareEncryptedDraft(conversationId).then(() => { if (active) setReady(true); });
+    return () => { active = false; };
+  }, [conversationId]);
+  const draft = useSyncExternalStore(subscribeDrafts, () => draftSnapshot(conversationId), () => undefined);
+  const { body = "", timer = "off" } = draft ?? {};
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Set when the last send reached only SOME of the devices it fanned out to
@@ -752,6 +759,7 @@ function Composer({
   // believe a device that got nothing can read the message.
   const [partial, setPartial] = useState<{ reached: number; total: number } | null>(null);
 
+  if (!ready) return null;
   if (!recipientId) {
     return (
       <EmptyState
@@ -769,7 +777,7 @@ function Composer({
     setPartial(null);
     try {
       const result = await sendEncrypted(conversationId, recipientId!, myUserId, trimmed, expiresInSeconds(timer));
-      if (readEncryptedDraft(conversationId) === body) discardEncryptedDraft(conversationId);
+      if (draftSnapshot(conversationId) === draft) discardEncryptedDraft(conversationId);
       setPartial(result.partial);
     } catch (err) {
       if (err instanceof Error && err.name === "PeerNotReadyError") {
@@ -821,7 +829,7 @@ function Composer({
           <select
             aria-label="Disappearing messages timer"
             value={timer}
-            onChange={(e) => setTimer(e.target.value as DisappearingOption)}
+            onChange={(e) => stashEncryptedDraft(conversationId, body, e.target.value as DisappearingOption)}
             className="focus-ring min-h-11 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-fg"
           >
             {DISAPPEARING_OPTIONS.map((opt) => (

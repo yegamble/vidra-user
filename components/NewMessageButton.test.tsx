@@ -74,6 +74,15 @@ it("keeps Continue draft-only and updates a mounted composer", async () => {
   expect(api.sendMessage).not.toHaveBeenCalled();
 });
 
+it("respects a matching timed draft when sending directly from the dialog", async () => {
+  stashEncryptedDraft("c", "first message", "1h");
+  const dialog = await compose();
+  fireEvent.click(dialog.getByRole("button", { name: "Send encrypted" }));
+  await waitFor(() => expect(push).toHaveBeenCalled());
+  expect(api.sendEncryptedMessage).toHaveBeenCalledWith("c", expect.objectContaining({ expires_in_seconds: 3600 }));
+  expect(readEncryptedDraft("c")).toBeUndefined();
+});
+
 it("keeps the text for retry when the recipient is unready", async () => {
   engine.encryptMessage.mockRejectedValueOnce(Object.assign(new Error(), { name: "PeerNotReadyError" }));
   const dialog = await compose();

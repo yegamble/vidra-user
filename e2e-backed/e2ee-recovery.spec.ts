@@ -31,6 +31,16 @@ test("a new browser recovers earlier and offline messages after the original bro
   const conversationId = thread.split("/").at(-1)!;
   const composer = sender.getByLabel("Write an encrypted message");
   await expect(composer).toHaveValue(earlier);
+  await sender.reload();
+  await expect(composer).toHaveValue(earlier);
+  const timer = sender.getByLabel("Disappearing messages timer");
+  await timer.selectOption("1h");
+  await composer.fill(earlier + "\n  edited");
+  await sender.reload();
+  await expect(composer).toHaveValue(earlier + "\n  edited");
+  await expect(timer).toHaveValue("1h");
+  await timer.selectOption("off");
+  await composer.fill(earlier);
 
   // Set up directly from the very first draft. It must not be submitted,
   // discarded or included in the initial backup.
@@ -63,6 +73,9 @@ test("a new browser recovers earlier and offline messages after the original bro
     await login(receiver, b.email, thread);
     await expect(receiver.getByLabel("Write an encrypted message")).toBeVisible();
     await send(earlier);
+    await expect(composer).toHaveValue("");
+    await sender.reload();
+    await expect(composer).toHaveValue("");
     await receiver.reload();
     await expect(receiver.getByText(earlier, { exact: true })).toBeVisible();
     await receiver.getByRole("button", { name: "Not now" }).click();
