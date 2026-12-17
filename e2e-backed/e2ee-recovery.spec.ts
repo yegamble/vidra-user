@@ -73,6 +73,7 @@ test("a new browser recovers earlier and offline messages after the original bro
     await login(receiver, b.email, thread);
     await expect(receiver.getByLabel("Write an encrypted message")).toBeVisible();
     await send(earlier);
+    await expect(composer).toHaveValue("");
     await sender.reload();
     await expect(composer).toHaveValue("");
     await receiver.reload();

@@ -1,7 +1,7 @@
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { scopedStore } from "./account-store";
 import { DISAPPEARING_OPTIONS, type DisappearingOption } from "./envelope";
-import { captureE2EESession, draftPrefix, onE2EESessionChange } from "./session";
+import { accountDraftPrefix, captureE2EESession, onE2EESessionChange } from "./session";
 
 type Draft = { body: string; timer: DisappearingOption };
 const drafts = new Map<string, Draft>();
@@ -11,7 +11,7 @@ const changed = () => { for (const listener of listeners) listener(); };
 onE2EESessionChange(() => { reset(); changed(); });
 
 function storageId(id: string) {
-  return draftPrefix + JSON.stringify([captureE2EESession().userId, id]);
+  return accountDraftPrefix(captureE2EESession().userId) + encodeURIComponent(id);
 }
 
 const encoder = new TextEncoder();

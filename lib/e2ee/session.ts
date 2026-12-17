@@ -1,6 +1,9 @@
 import { storageKeyForNewSetting } from "@/lib/storage-keys";
 
-export const draftPrefix = storageKeyForNewSetting("secure-draft.v1.");
+const draftPrefix = storageKeyForNewSetting("secure-draft.v1.");
+export function accountDraftPrefix(id: string) {
+  return draftPrefix + encodeURIComponent(id) + ".";
+}
 
 // Captured operations must never continue using a different account's bearer.
 let userId: string | null = null;
@@ -16,13 +19,12 @@ export function setE2EEUser(next: string | null, mode: "restore" | "login" = "lo
   if (next === userId) return;
   // Also run on pages that never loaded the encrypted composer. Only silent
   // session restoration may reuse drafts left by the preceding page load.
-  if (userId || mode !== "restore") {
-    try {
-      for (const key of Object.keys(sessionStorage)) {
-        if (key.startsWith(draftPrefix)) sessionStorage.removeItem(key);
-      }
-    } catch { /* Storage may be disabled. */ }
-  }
+  try {
+    const keep = !userId && mode === "restore" && next ? accountDraftPrefix(next) : null;
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(draftPrefix) && !(keep && key.startsWith(keep))) sessionStorage.removeItem(key);
+    }
+  } catch { /* Storage may be disabled. */ }
   userId = next;
   generation++;
   for (const listener of listeners) listener();

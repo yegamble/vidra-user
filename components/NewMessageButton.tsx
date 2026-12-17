@@ -12,7 +12,8 @@ import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useE2EEAvailable } from "@/lib/e2ee/availability";
-import { discardEncryptedDraft, prepareEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { discardEncryptedDraft, draftSnapshot, prepareEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { expiresInSeconds } from "@/lib/e2ee/envelope";
 import { prepareDevice } from "@/lib/e2ee/prepare";
 import { captureE2EESession } from "@/lib/e2ee/session";
 import { sendEncrypted } from "@/lib/e2ee/send";
@@ -74,9 +75,11 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
         if (sendNow) {
           await prepareDevice();
           session.assertCurrent();
-          const result = await sendEncrypted(conv.id, conv.other_user_id, session.userId, body.trim());
+          const draft = draftSnapshot(conv.id);
+          const expiry = draft?.body === body ? expiresInSeconds(draft.timer) : undefined;
+          const result = await sendEncrypted(conv.id, conv.other_user_id, session.userId, body.trim(), expiry);
           session.assertCurrent();
-          if (readEncryptedDraft(conv.id) === body) discardEncryptedDraft(conv.id);
+          if (draft?.body === body && draftSnapshot(conv.id) === draft) discardEncryptedDraft(conv.id);
           if (result.partial) toast({ message: `Encrypted for ${result.partial.reached} of ${result.partial.total} devices.`, durationMs: 0 });
           if (!result.saved) toast({ message: "Sent, but this device could not save a copy.", durationMs: 0 });
         } else {
