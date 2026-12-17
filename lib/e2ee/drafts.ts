@@ -1,29 +1,77 @@
-// Encrypted-message drafts are a one-navigation handoff between the inbox's
-// New-message dialog and the encrypted thread composer. Keep them only in this
-// JavaScript realm: plaintext must never be placed in a URL or browser storage.
-import { onE2EESessionChange } from "./session";
-const drafts = new Map<string, string>();
+import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { scopedStore } from "./account-store";
+import { DISAPPEARING_OPTIONS, type DisappearingOption } from "./envelope";
+import { captureE2EESession, draftPrefix, onE2EESessionChange } from "./session";
+
+type Draft = { body: string; timer: DisappearingOption };
+const drafts = new Map<string, Draft>();
+let key: Uint8Array | undefined;
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
-onE2EESessionChange(() => { drafts.clear(); changed(); });
+onE2EESessionChange(() => { reset(); changed(); });
+
+function storageId(id: string) {
+  return draftPrefix + JSON.stringify([captureE2EESession().userId, id]);
+}
+
+const encoder = new TextEncoder();
+// Only ciphertext goes to tab storage. Authenticate the account, version and
+// thread so moving a saved record can never prefill a different conversation.
+function cipher(secret: Uint8Array, nonce: Uint8Array, name: string) {
+  return xchacha20poly1305(secret, nonce, encoder.encode(name));
+}
+
+/** Finish restoration before either the dialog or the composer can edit. */
+export async function prepareEncryptedDraft(id: string) {
+  try {
+    const session = captureE2EESession();
+    const secret = await scopedStore(session.userId).draftKey();
+    session.assertCurrent();
+    key = secret;
+    if (drafts.has(id)) return;
+    const name = storageId(id);
+    const stored = sessionStorage.getItem(name);
+    if (!stored || stored.length > 50000) return;
+    const data = Uint8Array.from(atob(stored), c => c.charCodeAt(0));
+    const plain = cipher(secret, data.subarray(0, 24), name).decrypt(data.subarray(24));
+    const { body, timer } = JSON.parse(new TextDecoder().decode(plain));
+    if (typeof body === "string" && body.length <= 5000 && DISAPPEARING_OPTIONS.some(o => o.value === timer)) {
+      drafts.set(id, { body, timer });
+      changed();
+    }
+  } catch { /* Missing storage or unreadable records must not block composing. */ }
+}
 
 export function subscribeDrafts(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
-/** Hold a draft until the matching encrypted composer mounts. */
-export function stashEncryptedDraft(conversationId: string, body: string): void {
-  if (body) drafts.set(conversationId, body);
-  else drafts.delete(conversationId);
+// Save synchronously on every edit. A deferred write can lose the final
+// keystroke on reload or resurrect a draft after a successful send.
+export function stashEncryptedDraft(id: string, body: string, timer = drafts.get(id)?.timer ?? "off"): void {
+  const draft = { body, timer };
+  if (body || timer !== "off") drafts.set(id, draft);
+  else drafts.delete(id);
+  try {
+    const name = storageId(id);
+    // On quota failure prefer memory-only editing over replaying stale text.
+    sessionStorage.removeItem(name);
+    if (key && body) {
+      const nonce = crypto.getRandomValues(new Uint8Array(24));
+      const sealed = cipher(key, nonce, name).encrypt(encoder.encode(JSON.stringify(draft)));
+      sessionStorage.setItem(name, btoa(String.fromCharCode(...nonce, ...sealed)));
+    }
+  } catch { /* Keep the in-memory draft. Never fall back to storing plaintext. */ }
   changed();
 }
 
-/**
- * Keep the draft through navigation and render retries until the send succeeds.
- */
+export function draftSnapshot(id: string) {
+  return drafts.get(id);
+}
+
 export function readEncryptedDraft(conversationId: string): string | undefined {
-  return drafts.get(conversationId);
+  return drafts.get(conversationId)?.body || undefined;
 }
 
 /** Remove a handed-off draft so reopening the thread cannot replay it. */
@@ -31,7 +79,9 @@ export function discardEncryptedDraft(conversationId: string): void {
   stashEncryptedDraft(conversationId, "");
 }
 
-/** Test seam: isolate the module-level handoff between unit tests. */
-export function __resetEncryptedDraftsForTest(): void {
+function reset() {
   drafts.clear();
+  key = undefined;
 }
+
+export { reset as __resetEncryptedDraftsForTest };

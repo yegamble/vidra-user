@@ -196,9 +196,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // user so a transient /me failure doesn't drop a valid session.
         try {
           const me = await authApi.me();
-          if (!cancelled && restoredGeneration === sessionGenerationRef.current) { setE2EEUser(me.id); setUser(me); }
+          if (!cancelled && restoredGeneration === sessionGenerationRef.current) { setE2EEUser(me.id, "restore"); setUser(me); }
         } catch {
-          if (!cancelled && restoredGeneration === sessionGenerationRef.current) { setE2EEUser(res.user.id); setUser(res.user); }
+          if (!cancelled && restoredGeneration === sessionGenerationRef.current) { setE2EEUser(res.user.id, "restore"); setUser(res.user); }
         }
       }
       if (!cancelled) setRestored(true);

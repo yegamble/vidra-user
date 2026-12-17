@@ -120,6 +120,28 @@ function openDb(name: string): Promise<IDBDatabase> {
 export class IndexedDBStore implements E2EEStore {
   constructor(private readonly databaseName = DB_NAME) {}
 
+  // Keep the draft key separate from tab storage and the Olm account. A single
+  // read/write transaction prevents simultaneous first edits from racing keys.
+  async draftKey(): Promise<Uint8Array> {
+    const db = await openDb(this.databaseName);
+    try {
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.get("draft-key-v1");
+        let key: Uint8Array;
+        request.onsuccess = () => {
+          key = request.result ?? crypto.getRandomValues(new Uint8Array(32));
+          if (!request.result) store.add(key, "draft-key-v1");
+        };
+        tx.oncomplete = () => resolve(key);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
   async load(): Promise<StoredDevice | null> {
     const db = await openDb(this.databaseName);
     try {

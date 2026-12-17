@@ -2,8 +2,12 @@ import { api } from "@/lib/api";
 import type { CryptoProvider } from "./crypto";
 import { IndexedDBStore } from "./store";
 
+export function scopedStore(userId: string) {
+  return new IndexedDBStore(`vidra-e2ee:${encodeURIComponent(userId)}`);
+}
+
 export async function accountStore(userId: string, provider: CryptoProvider, assertCurrent: () => void) {
-  const scoped = new IndexedDBStore(`vidra-e2ee:${encodeURIComponent(userId)}`);
+  const scoped = scopedStore(userId);
   const existing = await scoped.load();
   assertCurrent();
   if (existing) return scoped;

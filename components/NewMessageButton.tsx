@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useE2EEAvailable } from "@/lib/e2ee/availability";
-import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { discardEncryptedDraft, prepareEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
 import { prepareDevice } from "@/lib/e2ee/prepare";
 import { captureE2EESession } from "@/lib/e2ee/session";
 import { sendEncrypted } from "@/lib/e2ee/send";
@@ -69,6 +69,8 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
       if (session) {
         session.assertCurrent();
         if (!conv.encrypted || !conv.other_user_id) throw new Error("Could not open an encrypted conversation.");
+        await prepareEncryptedDraft(conv.id);
+        session.assertCurrent();
         if (sendNow) {
           await prepareDevice();
           session.assertCurrent();
