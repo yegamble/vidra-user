@@ -10,6 +10,7 @@ import { EmbedPrivacyManager } from "@/components/EmbedPrivacyManager";
 import { PasswordManager } from "@/components/PasswordManager";
 import { PrivacyBadge } from "@/components/PrivacyBadge";
 import { ThumbnailManager } from "@/components/ThumbnailManager";
+import { UploadEstimate } from "@/components/UploadEstimate";
 import { LoaderIcon } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -34,6 +35,7 @@ import type {
   VideoPrivacy,
 } from "@/lib/api";
 import { watchPath } from "@/lib/watch-path";
+import type { UploadProgress } from "@/lib/api/upload";
 import { VIDEO_PRIVACY_CHOICES } from "@/lib/video-privacy";
 
 import { SensitiveFlagsField } from "./SensitiveFlagsField";
@@ -596,7 +598,8 @@ export function ReplaceVideoManager({
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [state, setState] = useState<UploadState>("idle");
-  const [progress, setProgress] = useState(0);
+  const [transfer, setTransfer] = useState<UploadProgress | null>(null);
+  const progress = transfer?.percent ?? 0;
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -615,12 +618,12 @@ export function ReplaceVideoManager({
     abortRef.current = controller;
     sessionIdRef.current = null;
     setState("uploading");
-    setProgress(0);
+    setTransfer(null);
     setError(null);
     try {
       const res = await resumableUpload(videoId, file, {
         mode: "replace",
-        onProgress: (p) => setProgress(p.percent),
+        onProgress: setTransfer,
         signal: controller.signal,
         onSessionOpened: (id) => {
           sessionIdRef.current = id;
@@ -702,6 +705,7 @@ export function ReplaceVideoManager({
           </span>
         </div>
       ) : null}
+      {state === "uploading" ? <UploadEstimate progress={transfer} /> : null}
       {state === "done" ? (
         <p role="status" className="text-xs text-success">
           {t("studio.replace.done")}

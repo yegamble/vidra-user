@@ -184,6 +184,7 @@ describe("resumableUpload", () => {
   });
 
   it("combines in-flight bytes without crediting replayed bytes or finishing before acknowledgement", async () => {
+    vi.useFakeTimers();
     const puts = [Promise.withResolvers<UploadStatusResponse>(), Promise.withResolvers<UploadStatusResponse>()];
     const sent: Array<(bytes: number) => void> = [];
     vi.spyOn(client, "apiRequest").mockImplementation((_, opts) => {
@@ -197,14 +198,48 @@ describe("resumableUpload", () => {
     sent[1](1);
     sent[0](0);
     sent[0](2);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: 7 }));
     sent[0](4);
     sent[1](2);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: 9, percent: 90 }));
     puts[0].resolve(statusFor([0, 1]));
     puts[1].resolve(statusFor([0, 1, 2]));
     await result;
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: 10, percent: 100 }));
+  });
+
+  it("measures recent unique bytes from resume, expires stalled estimates and stops before Publish", async () => {
+    vi.useFakeTimers();
+    const puts = [Promise.withResolvers<UploadStatusResponse>(), Promise.withResolvers<UploadStatusResponse>()];
+    const sent: Array<(bytes: number) => void> = [];
+    vi.spyOn(client, "apiRequest").mockImplementation((_, opts) => {
+      sent.push(opts!.onUploadProgress!);
+      return puts[sent.length - 1].promise;
+    });
+    const progress = vi.fn();
+    const gate = Promise.withResolvers<void>();
+    const result = resumableUpload("v1", makeFile(), {
+      resume: statusFor([0]), onProgress: progress, beforeComplete: () => gate.promise,
+    });
+    sent[0](1);
+    sent[1](1);
+    sent[0](0);
+    sent[0](1);
+    expect(progress.mock.lastCall![0].bytesPerSecond).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(progress.mock.lastCall![0]).toMatchObject({ loaded: 6, bytesPerSecond: 2, remainingSeconds: 2 });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(progress.mock.lastCall![0].remainingSeconds).toBeUndefined();
+    puts[1].resolve(statusFor([0, 2]));
+    puts[0].resolve(statusFor([0, 1, 2]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(progress.mock.lastCall![0].bytesPerSecond).toBeUndefined();
+    gate.resolve();
+    await result;
+    expect(progress.mock.lastCall![0].remainingSeconds).toBeUndefined();
   });
 
   it("aborts the other PUT on permanent failure without reporting a user cancellation", async () => {

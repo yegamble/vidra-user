@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { LoaderIcon } from "@/components/icons";
+import { UploadEstimate } from "@/components/UploadEstimate";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import {
@@ -15,6 +16,7 @@ import {
   resumableUpload,
 } from "@/lib/api";
 import type { ActiveUpload, Video } from "@/lib/api";
+import type { UploadProgress } from "@/lib/api/upload";
 import { formatBytes } from "@/lib/format";
 import { watchPath } from "@/lib/watch-path";
 
@@ -128,8 +130,7 @@ function RecoveryRow({
   const [phase, setPhase] = useState<RowPhase>("idle");
   const [discarding, setDiscarding] = useState(false);
   const [sessionDiscarded, setSessionDiscarded] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [bytes, setBytes] = useState<{ loaded: number; total: number } | null>(null);
+  const [bytes, setBytes] = useState<UploadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [doneVideo, setDoneVideo] = useState<Video | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -139,7 +140,7 @@ function RecoveryRow({
   const initialPercent =
     upload.size > 0 ? Math.min(100, Math.round((initialReceived / upload.size) * 100)) : 0;
   const shownBytes = bytes ?? { loaded: initialReceived, total: upload.size };
-  const shownPercent = phase === "resuming" ? progress : initialPercent;
+  const shownPercent = bytes?.percent ?? initialPercent;
 
   // Resume the interrupted upload with the re-picked file: verify it is the same
   // file (fingerprint, else name+size), read the session's received chunks, then
@@ -165,8 +166,7 @@ function RecoveryRow({
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase("resuming");
-    setProgress(initialPercent);
-    setBytes({ loaded: initialReceived, total: upload.size });
+    setBytes(null);
     try {
       const status = await api.getUploadSession(upload.upload_id, controller.signal);
       if (status.state !== "active") {
@@ -177,10 +177,7 @@ function RecoveryRow({
       }
       const res = await resumableUpload(status.video_id, file, {
         resume: status,
-        onProgress: (p) => {
-          setProgress(p.percent);
-          setBytes({ loaded: p.loaded, total: p.total });
-        },
+        onProgress: setBytes,
         signal: controller.signal,
       });
       forgetUploadSession(upload.upload_id);
@@ -286,6 +283,7 @@ function RecoveryRow({
           {formatBytes(shownBytes.loaded)} of {formatBytes(shownBytes.total)}
         </span>
       </div>
+      {phase === "resuming" ? <UploadEstimate progress={bytes} /> : null}
       {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         {phase === "resuming" ? (

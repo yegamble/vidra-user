@@ -324,6 +324,7 @@ export const studio = {
   "studio.upload.ready": "Upload ready — save your details with Publish to begin processing.",
   "studio.upload.completeProcessing": "Upload complete — we’re processing your video. This can take a few minutes for a large file; you can keep filling in the details.",
   "studio.upload.bytes": "{loaded} of {total} · resumes from the last completed chunk if interrupted",
+  "studio.upload.estimate": "{rate} · About {time} left",
   "studio.upload.channel": "Channel",
   "studio.upload.title": "Title",
   "studio.upload.titleAria": "Video title",

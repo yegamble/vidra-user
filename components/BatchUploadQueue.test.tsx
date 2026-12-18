@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, resumableUpload } from "@/lib/api";
 import type { UploadStatusResponse, Video } from "@/lib/api";
@@ -13,6 +13,24 @@ vi.mock("@/lib/api", async original => ({
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 describe("batch retry identity", () => {
+  it("shows a separate estimate per active transfer and clears it during processing", async () => {
+    vi.mocked(api.getMyQuota).mockRejectedValue(new Error("unavailable"));
+    vi.mocked(api.createVideoDraft).mockImplementation(async (_handle, body) => ({ id: body.title }) as Video);
+    vi.mocked(resumableUpload).mockImplementation(() => new Promise(() => {}));
+    const files = ["first.mp4", "second.mp4"].map(name => new File(["abc"], name));
+    render(<BatchUploadQueue initialFiles={files} channels={[]} defaultHandle="creator" defaultPrivacy="private" onClearBatch={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Upload 2 videos" }));
+    await waitFor(() => expect(resumableUpload).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(resumableUpload).mock.calls.map(call => call[2]!.onProgress!);
+    const sample = { loaded: 1, total: 3, percent: 33, bytesPerSecond: 250_000, remainingSeconds: 12 };
+    act(() => first(sample));
+    act(() => second({ ...sample, bytesPerSecond: 500_000 }));
+    expect(screen.getByText(/2 Mb\/s/)).toBeTruthy();
+    act(() => first({ ...sample, phase: "processing" }));
+    expect(screen.queryByText(/2 Mb\/s/)).toBeNull();
+    expect(screen.getByText(/4 Mb\/s/)).toBeTruthy();
+  });
+
   it("reuses the interrupted draft/session while leaving successful rows alone", async () => {
     vi.mocked(api.getMyQuota).mockRejectedValue(new Error("unavailable"));
     vi.mocked(api.createVideoDraft).mockImplementation(async (_handle, body) => ({ id: body.title, state: "draft" }) as Video);
