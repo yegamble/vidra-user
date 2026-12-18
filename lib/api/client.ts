@@ -67,6 +67,8 @@ export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
+  /** Bytes sent for this Blob attempt, starting at zero on each replay. */
+  onUploadProgress?: (loaded: number) => void;
   /** Bearer token for authenticated calls. Never logged. */
   token?: string;
   signal?: AbortSignal;
@@ -163,6 +165,35 @@ async function toApiError(res: Response): Promise<ApiError> {
   return apiErrorFromBody(res.status, text, res.headers.get("Retry-After") ?? undefined);
 }
 
+// Fetch has no upload events. Adapt XHR to the same response parser and
+// auth retry path so observing a chunk doesn't change error handling.
+async function sendBlob(
+  url: string, headers: Record<string, string>, body: Blob, opts: RequestOptions,
+): Promise<Response> {
+  const xhr = new XMLHttpRequest();
+  xhr.upload.onprogress = (e) => opts.onUploadProgress?.(e.loaded);
+  xhr.open(opts.method ?? "GET", url);
+  xhr.withCredentials = opts.credentials === "include";
+  for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+  const abort = () => xhr.abort();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      xhr.onload = () => resolve();
+      xhr.onabort = xhr.onerror = xhr.ontimeout = () => reject(new Error("Upload interrupted"));
+      opts.onUploadProgress?.(0);
+      opts.signal?.throwIfAborted();
+      opts.signal?.addEventListener("abort", abort, { once: true });
+      xhr.send(body);
+    });
+  } finally {
+    opts.signal?.removeEventListener("abort", abort);
+  }
+  const retry = xhr.getResponseHeader("Retry-After");
+  return new Response(xhr.responseText || null, {
+    status: xhr.status, headers: retry ? { "Retry-After": retry } : undefined,
+  });
+}
+
 // doRequest performs one HTTP round trip (no retry logic) with the given
 // bearer token (null = anonymous). See apiRequest for the public wrapper.
 async function doRequest<T>(
@@ -216,14 +247,18 @@ async function doRequest<T>(
 
   let res: Response;
   try {
-    res = await fetch(url, {
+    const init: RequestInit = {
       method,
       headers,
       body,
       signal: opts.signal,
       ...(opts.credentials ? { credentials: opts.credentials } : {}),
       ...(opts.keepalive ? { keepalive: true } : {}),
-    });
+    };
+    res = opts.onUploadProgress && typeof XMLHttpRequest !== "undefined" &&
+      body instanceof Blob && opts.credentials !== "omit" && !opts.keepalive
+      ? await sendBlob(url, headers, body, opts)
+      : await fetch(url, init);
   } catch (cause) {
     logger.error("api request network error", {
       method,

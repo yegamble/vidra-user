@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setAccessToken } from "./auth-store";
+import * as client from "./client";
 import { ApiError } from "./client";
 import { UPLOAD_CANCELLED_CODE } from "./upload";
 import { api } from "./endpoints";
@@ -159,6 +160,68 @@ describe("resumableUpload", () => {
     expect(findResumableUploadSession({ name: "clip.mp4", size: 10 })).toBeNull();
   });
 
+  it("keeps two PUTs in flight, credits each index once and waits for slow acknowledgements", async () => {
+    const puts = Array.from({ length: 3 }, () => Promise.withResolvers<Response>());
+    fetchMock.mockImplementation((url: string) => puts[Number(url.at(-1))].promise);
+    const loaded: number[] = [];
+    const beforeComplete = vi.fn();
+    const result = resumableUpload("v1", new File(["abcdefghij"], "clip.mp4"), {
+      beforeComplete, onProgress: p => loaded.push(p.loaded),
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    puts[1].resolve(chunkResponse(statusFor([1])));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    puts[2].resolve(chunkResponse(statusFor([1, 2])));
+    await vi.waitFor(() => expect(loaded).toEqual([0, 4, 6]));
+    expect(beforeComplete).not.toHaveBeenCalled();
+    puts[0].resolve(chunkResponse(statusFor([0]))); // older snapshot arrives last
+    await result;
+    expect(loaded[3]).toBe(10);
+    expect(loaded).toEqual([...loaded].sort((a, b) => a - b));
+    expect(beforeComplete).toHaveBeenCalledTimes(1);
+    const parts = fetchMock.mock.calls.map(([, init]) => init.body as Blob);
+    expect(await new Blob(parts).text()).toBe("abcdefghij");
+  });
+
+  it("combines in-flight bytes without crediting replayed bytes or finishing before acknowledgement", async () => {
+    const puts = [Promise.withResolvers<UploadStatusResponse>(), Promise.withResolvers<UploadStatusResponse>()];
+    const sent: Array<(bytes: number) => void> = [];
+    vi.spyOn(client, "apiRequest").mockImplementation((_, opts) => {
+      sent.push(opts!.onUploadProgress!);
+      return puts[sent.length - 1].promise;
+    });
+    const progress = vi.fn();
+    const result = resumableUpload("v1", makeFile(), { resume: statusFor([0]), onProgress: progress });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    sent[0](2);
+    sent[1](1);
+    sent[0](0);
+    sent[0](2);
+    expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: 7 }));
+    sent[0](4);
+    sent[1](2);
+    expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: 9, percent: 90 }));
+    puts[0].resolve(statusFor([0, 1]));
+    puts[1].resolve(statusFor([0, 1, 2]));
+    await result;
+    expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: 10, percent: 100 }));
+  });
+
+  it("aborts the other PUT on permanent failure without reporting a user cancellation", async () => {
+    const failed = Promise.withResolvers<Response>();
+    const sibling = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(failed.promise).mockReturnValueOnce(sibling.promise);
+    const result = resumableUpload("v1", makeFile());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    failed.resolve(new Response(null, { status: 409 }));
+    await expect(result).rejects.toMatchObject({ status: 409 });
+    expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(true);
+    sibling.resolve(chunkResponse(statusFor([1])));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.completeUploadSession).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("renews an expired token mid-transfer and resends only the interrupted chunk", async () => {
     setAccessToken("first-token");
     const file = new File(["abcdefghij"], "clip.mp4");
@@ -182,11 +245,12 @@ describe("resumableUpload", () => {
     await resumableUpload("v1", file);
 
     expect(renewals).toBe(1);
-    expect(sent).toEqual([
+    expect(sent.sort((a, b) => a.index - b.index)).toEqual([
       { index: 0, token: "Bearer first-token", bytes: "abcd" },
       { index: 1, token: "Bearer first-token", bytes: "efgh" },
       { index: 1, token: "Bearer second-token", bytes: "efgh" },
-      { index: 2, token: "Bearer second-token", bytes: "ij" },
+      // The free worker can start chunk 2 while chunk 1's 401 is in transit.
+      { index: 2, token: expect.stringMatching(/^Bearer (first|second)-token$/), bytes: "ij" },
     ]);
     expect(api.completeUploadSession).toHaveBeenCalledTimes(1);
   });
@@ -211,10 +275,8 @@ describe("resumableUpload", () => {
     const received = new Set<number>();
     let calls = 0;
     fetchMock.mockImplementation(async (url: string) => {
-      calls += 1;
-      // Fail the first two attempts of chunk 0 with a 503, then accept.
-      if (calls <= 2) return chunkResponse(statusFor([]), 503);
       const n = Number(/\/chunks\/(\d+)$/.exec(url)![1]);
+      if (n === 0 && ++calls <= 2) return chunkResponse(statusFor([]), 503);
       received.add(n);
       return chunkResponse(statusFor([...received]));
     });
@@ -226,14 +288,16 @@ describe("resumableUpload", () => {
   });
 
   it("fails honestly when a chunk exhausts its retries, leaving the session resumable", async () => {
-    fetchMock.mockResolvedValue(chunkResponse(statusFor([]), 503));
+    fetchMock.mockImplementation(() => chunkResponse(statusFor([]), 503));
     const err = await resumableUpload("v1", makeFile(), { chunkRetries: 3, retryBaseMs: 0 }).catch(
       (e: unknown) => e,
     );
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(503);
-    // 3 attempts on chunk 0, then give up.
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const indices = fetchMock.mock.calls.map(([url]) => url.at(-1));
+    expect(indices.filter(n => n === "0")).toHaveLength(3);
+    expect(indices.filter(n => n === "1").length).toBeLessThanOrEqual(3);
+    expect(indices).not.toContain("2");
     expect(api.completeUploadSession).not.toHaveBeenCalled();
     // The session was remembered on open and is NOT forgotten on failure.
     expect(findResumableUploadSession({ name: "clip.mp4", size: 10 })).toMatchObject({
@@ -251,7 +315,7 @@ describe("resumableUpload", () => {
     );
     const err = await resumableUpload("v1", makeFile(), { retryBaseMs: 0 }).catch((e: unknown) => e);
     expect((err as ApiError).status).toBe(409);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2); // one attempt per active worker
   });
 
   it.each(["chunk", "complete"] as const)("waits for Retry-After before repeating the same %s request", async (stage) => {
@@ -277,6 +341,7 @@ describe("resumableUpload", () => {
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(59_999);
     expect(attempts).toHaveLength(1);
+    if (stage === "chunk") expect(fetchMock).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(attempts).toHaveLength(2);
     expect(attempts[0].body).toBe(attempts[1].body);
@@ -297,20 +362,21 @@ describe("resumableUpload", () => {
     controller.abort();
     await expect(result).resolves.toMatchObject({ code: UPLOAD_CANCELLED_CODE });
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) expect(init.signal.aborted).toBe(true);
   });
 
   it("preserves the resumable session when Retry-After exceeds the automatic wait limit", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 429, headers: { "Retry-After": "3600" } }));
     await expect(resumableUpload("v1", makeFile())).rejects.toMatchObject({ status: 429 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(findResumableUploadSession({ name: "clip.mp4", size: 10 })?.uploadId).toBe("up1");
   });
 
   it("uses the configured retry budget when a rate limit has no usable delay", async () => {
     fetchMock.mockImplementation(() => new Response(null, { status: 429, headers: { "Retry-After": "unavailable" } }));
     await expect(resumableUpload("v1", makeFile(), { chunkRetries: 2, retryBaseMs: 0 })).rejects.toMatchObject({ status: 429 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([url]) => url.at(-1))).toEqual(["0", "1", "0", "1"]);
     expect(api.completeUploadSession).not.toHaveBeenCalled();
   });
 
