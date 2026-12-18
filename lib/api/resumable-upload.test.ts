@@ -183,6 +183,98 @@ describe("resumableUpload", () => {
     expect(await new Blob(parts).text()).toBe("abcdefghij");
   });
 
+  it("ramps from two to four PUTs after fast acknowledgements and backs off on slow ones", async () => {
+    vi.useFakeTimers();
+    const size = 1024 ** 2;
+    const resume = { ...statusFor([]), chunk_size: size, total_chunks: 14, size: 14 * size };
+    const puts = Array.from({ length: 14 }, () => Promise.withResolvers<Response>());
+    fetchMock.mockImplementation((url: string) => puts[Number(url.split("/").pop())].promise);
+    const result = resumableUpload("v1", makeFile(resume.size), { resume });
+    const ack = async (n: number) => {
+      puts[n].resolve(chunkResponse(statusFor([n])));
+      await vi.advanceTimersByTimeAsync(100);
+    };
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await ack(0);
+    await ack(1);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    for (let n = 2; n < 5; n++) await ack(n);
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+    await vi.advanceTimersByTimeAsync(15_000);
+    for (let n = 5; n < 9; n++) await ack(n);
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    for (let n = 9; n < 14; n++) await ack(n);
+    await result;
+  });
+
+  it("caps active PUTs across files and cancels while queued for a slot", async () => {
+    const controllers = Array.from({ length: 3 }, () => new AbortController());
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const results = controllers.map(({ signal }, i) => resumableUpload("v1", makeFile(), {
+      resume: { ...statusFor([]), upload_id: String(i) }, signal,
+    }).catch(err => err));
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    controllers[2].abort();
+    await expect(results[2]).resolves.toMatchObject({ code: UPLOAD_CANCELLED_CODE });
+    controllers.forEach(c => c.abort());
+    for (const result of results) await expect(result).resolves.toMatchObject({ code: UPLOAD_CANCELLED_CODE });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("honors a new Retry-After even for a PUT already waiting for a tab slot", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    fetchMock.mockImplementation((url: string) => url.endsWith("/2/chunks/0")
+      ? new Response(null, { status: 429, headers: { "Retry-After": "30" } })
+      : new Promise(() => {}));
+    const uploads = [[], [0, 1], []].map((received, i) => resumableUpload("v1", makeFile(), {
+      resume: { ...statusFor(received), upload_id: String(i) }, signal: controller.signal,
+    }).catch(err => err));
+    await vi.advanceTimersByTimeAsync(29_999);
+    controller.abort();
+    await Promise.all(uploads);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("restarts the idle timer for progress, then retries a lost acknowledgement with backoff", async () => {
+    vi.useFakeTimers();
+    const request = vi.spyOn(client, "apiRequest")
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(statusFor([0, 1, 2]));
+    const progress = vi.fn();
+    const result = resumableUpload("v1", makeFile(), { resume: statusFor([0, 1]), onProgress: progress });
+    await vi.advanceTimersByTimeAsync(0);
+    const first = request.mock.calls[0][1]!;
+    await vi.advanceTimersByTimeAsync(45_000);
+    first.onUploadProgress!(2);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(first.signal!.aborted).toBe(false);
+    first.onUploadProgress!(2); // Duplicate events cannot keep a stalled connection alive.
+    await vi.advanceTimersByTimeAsync(15_499);
+    expect(first.signal!.aborted).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1][1]!.body).toBe(first.body);
+    const loaded = progress.mock.calls.map(([p]) => p.loaded);
+    expect([...new Set(loaded)]).toEqual([8, 9, 10]);
+    expect(loaded).toEqual([...loaded].sort((a, b) => a - b));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reports stalled transfer rather than cancellation after exhausting retries", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const result = resumableUpload("v1", makeFile(), { fingerprint: "test", chunkRetries: 1 }).catch(e => e);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(result).resolves.toMatchObject({ status: 0, code: "upload_stalled" });
+    expect(api.completeUploadSession).not.toHaveBeenCalled();
+    expect(findResumableUploadSession(makeFile())?.uploadId).toBe("up1");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("combines in-flight bytes without crediting replayed bytes or finishing before acknowledgement", async () => {
     vi.useFakeTimers();
     const puts = [Promise.withResolvers<UploadStatusResponse>(), Promise.withResolvers<UploadStatusResponse>()];
