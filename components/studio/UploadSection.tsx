@@ -29,6 +29,7 @@ import type {
   ImportJob,
   StoredUploadSession,
   UpdateVideoRequest,
+  UploadPhase,
   Video,
   VideoConfigResponse,
   VideoPrivacy,
@@ -185,7 +186,7 @@ export function UploadSection({
   // card says "Processing…" instead of parking on a stalled 100% bar. It also
   // hides Cancel: once the server has accepted the completion the pipeline runs
   // regardless, and offering a button that cannot stop it would be a lie.
-  const uploadPhase = bytes?.phase ?? "uploading";
+  const uploadPhase: UploadPhase = bytes?.phase ?? "uploading";
   // The picked file's name, shown in the dropzone once a file is chosen.
   const [fileName, setFileName] = useState<string | null>(null);
   // A resumable session found for the currently-picked file (matched by
