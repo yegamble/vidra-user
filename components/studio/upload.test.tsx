@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { BASE_VIDEO_ACCEPT } from "@/lib/upload-accept";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -333,6 +333,24 @@ describe("UploadSection defaults.publish prefill (W9 race regression)", () => {
         }),
     );
   }
+
+  it("shows live transfer estimates only while bytes are moving", async () => {
+    heldUpload();
+    render(<UploadSection channels={[channel]} config={null} />);
+    openSheet();
+    pickFile();
+    await waitFor(() => expect(mocks.resumableUpload).toHaveBeenCalled());
+    const { onProgress } = mocks.resumableUpload.mock.calls[0][2];
+    const partial = { loaded: 10, total: 100, percent: 10 };
+    act(() => onProgress(partial));
+    expect(screen.queryByText(/left$/)).toBeNull();
+    act(() => onProgress({ ...partial, bytesPerSecond: 650_000, remainingSeconds: 721 }));
+    expect(screen.getByText("5.2 Mb/s · About 12 min left")).toBeTruthy();
+    act(() => onProgress({ ...partial, bytesPerSecond: 100_000, remainingSeconds: 42 }));
+    expect(screen.getByText("800 kb/s · About 42 sec left")).toBeTruthy();
+    act(() => onProgress({ loaded: 100, total: 100, percent: 100, phase: "processing" }));
+    expect(screen.queryByText(/left$/)).toBeNull();
+  });
 
   it("flipping Publish after transcoding syncs an immediate single-field PATCH", async () => {
     mocks.createVideoDraft.mockResolvedValue({ id: "v1", state: "draft" });

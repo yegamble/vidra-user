@@ -25,7 +25,7 @@ import type { QuotaStatus } from "@/lib/api";
  *  - over_quota  the preflight marked it as exceeding the storage quota (never
  *                started; the creator frees space or removes it)
  */
-import type { UploadPhase } from "@/lib/api";
+import type { UploadProgress } from "@/lib/api/upload";
 
 export type BatchItemStatus =
   | "queued"
@@ -36,7 +36,7 @@ export type BatchItemStatus =
   | "over_quota";
 
 /** One file's row in the batch upload queue. */
-export interface BatchItem {
+export interface BatchItem extends UploadProgress {
   /** Stable client-side id (not the server video id). */
   id: string;
   /** The picked file (held in memory for the session — a reload loses it). */
@@ -44,19 +44,6 @@ export interface BatchItem {
   /** Editable per-file title, prefilled from the filename. */
   title: string;
   status: BatchItemStatus;
-  /** Bytes transferred so far (server-driven, chunk-accurate). */
-  loaded: number;
-  /** Total bytes to send (the file size). */
-  total: number;
-  /** Whole-number 0–100 progress. */
-  percent: number;
-  /**
-   * Which half of the upload the row is in. "processing" starts the moment the
-   * last chunk lands and the server takes over (assembly, storage, probe) — work
-   * that has no byte counter, so the row must say so instead of sitting at a
-   * stalled 100%. Absent until the first progress event.
-   */
-  phase?: UploadPhase;
   /** The finalised video id once done (for the "View" link). */
   videoId?: string;
   /** A safe, user-facing message for a failed row. */
@@ -112,14 +99,7 @@ export type QueueAction =
   | { type: "enqueue"; items: BatchItem[] }
   | { type: "setTitle"; id: string; title: string }
   | { type: "start"; id: string }
-  | {
-      type: "progress";
-      id: string;
-      loaded: number;
-      total: number;
-      percent: number;
-      phase?: UploadPhase;
-    }
+  | ({ type: "progress"; id: string } & UploadProgress)
   | { type: "succeed"; id: string; videoId: string }
   | { type: "fail"; id: string; error: string }
   // `requeue` returns an in-flight row to `queued` WITHOUT marking it failed —
@@ -161,6 +141,9 @@ export function queueReducer(state: BatchItem[], action: QueueAction): BatchItem
       if (!it || it.status !== "queued") return state;
       return update(state, action.id, {
         status: "uploading",
+        phase: "uploading",
+        bytesPerSecond: undefined,
+        remainingSeconds: undefined,
         percent: 0,
         loaded: 0,
         error: undefined,
@@ -174,6 +157,8 @@ export function queueReducer(state: BatchItem[], action: QueueAction): BatchItem
         total: action.total,
         percent: action.percent,
         phase: action.phase ?? "uploading",
+        bytesPerSecond: action.bytesPerSecond,
+        remainingSeconds: action.remainingSeconds,
       });
     }
     case "succeed": {

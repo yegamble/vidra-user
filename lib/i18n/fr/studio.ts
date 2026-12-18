@@ -356,6 +356,7 @@ export const studio = {
   "studio.upload.ready": "Envoi prêt — enregistrez vos informations avec Publier pour démarrer le traitement.",
   "studio.upload.completeProcessing": "Envoi terminé — votre vidéo est en cours de traitement. Cela peut prendre quelques minutes pour un fichier volumineux ; vous pouvez continuer à remplir les informations.",
   "studio.upload.bytes": "{loaded} sur {total} · en cas d’interruption, reprend après le dernier bloc terminé",
+  "studio.upload.estimate": "{rate} · Encore environ {time}",
   "studio.upload.channel": "Chaîne",
   "studio.upload.title": "Titre",
   "studio.upload.titleAria": "Titre de la vidéo",
