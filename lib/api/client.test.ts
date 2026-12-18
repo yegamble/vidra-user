@@ -371,6 +371,19 @@ describe("apiRequest 401 → silent refresh → retry", () => {
     expect(getAccessToken()).toBe("fresh");
   });
 
+  it("reuses a sibling chunk's completed refresh when a late 401 arrives", async () => {
+    const late = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(late.promise).mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(sessionJson("fresh")).mockResolvedValueOnce(jsonResponse({}))
+      .mockResolvedValueOnce(jsonResponse({}));
+    const first = apiRequest("/chunks/0");
+    await apiRequest("/chunks/1");
+    late.resolve(unauthorized());
+    await first;
+    expect(fetchMock.mock.calls.filter(([url]) => url === REFRESH_URL)).toHaveLength(1);
+    expect(fetchMock.mock.calls[4][1].headers.authorization).toBe("Bearer fresh");
+  });
+
   it("signs out and rethrows the original 401 when the refresh fails", async () => {
     fetchMock
       .mockResolvedValueOnce(unauthorized()) // original call

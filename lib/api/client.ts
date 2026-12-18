@@ -364,14 +364,15 @@ export function restoreSession(): Promise<AuthResponse | null> {
  */
 export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const session = captureAuthSession();
-  const usedStoredToken = opts.token === undefined && getAccessToken() !== null;
+  const token = opts.token ?? getAccessToken();
+  const usedStoredToken = opts.token === undefined && token !== null;
   const boundToSession = usedStoredToken || opts.credentials === "include";
   const accept = (response: T): T => {
     if (boundToSession && !session.isCurrent()) throw new Error("The signed-in account changed.");
     return response;
   };
   try {
-    return accept(await doRequest<T>(path, opts, opts.token ?? getAccessToken()));
+    return accept(await doRequest<T>(path, opts, token));
   } catch (err) {
     const retriable =
       err instanceof ApiError &&
@@ -380,7 +381,9 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
       opts.retryOn401 !== false;
     if (!retriable || !session.isCurrent()) throw err;
 
-    const restored = await restoreSession();
+    // Another PUT may already have rotated this session while our 401 was in transit.
+    const latest = getAccessToken();
+    const restored = latest && latest !== token ? { token: latest } : await restoreSession();
     if (!session.isCurrent()) throw err;
     if (!restored) {
       // The refresh cookie is gone/dead too — the session is over.
