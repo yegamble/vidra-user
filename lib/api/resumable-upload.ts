@@ -1,7 +1,7 @@
 // Resumable (chunked) upload orchestration for the studio's original-file upload.
 //
 // The flow: open a session (POST /videos/:id/upload-session), PUT each chunk of
-// the file sequentially (PUT /uploads/:id/chunks/:n) with per-chunk retry, then
+// the file in a bounded pair of workers (PUT /uploads/:id/chunks/:n), then
 // complete (POST /uploads/:id/complete) — which ACCEPTS the completion and
 // answers 202 — and poll GET /uploads/:id until the server has assembled and
 // finalised the file.
@@ -13,10 +13,9 @@
 // and past a CDN's origin-response cap besides. Uploads used to reach 100% and
 // then 5xx for exactly that reason.
 //
-// Progress is chunk-accurate during the transfer (driven by the server's
-// bytes_received) and switches to the "processing" phase for the poll, which has
-// no byte counter to report. Cancellation aborts the in-flight chunk and rejects
-// as a cancellation (the caller then DELETEs the session); an interruption (a
+// Progress combines browser upload events and confirmed chunks, then switches
+// to "processing" during the poll. Cancellation aborts both uploads and the
+// caller DELETEs the session. An interruption (a
 // browser refresh) leaves a resumable session recorded in localStorage so the
 // same file, re-picked, can resume from the chunks that already landed.
 
@@ -178,9 +177,9 @@ function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
 // --- orchestration -----------------------------------------------------------
 
 export interface ResumableUploadOptions {
-  /** Chunk-accurate progress (driven by the server's bytes_received). */
+  /** Byte progress across all workers, falling back to acknowledged chunks. */
   onProgress?: (progress: UploadProgress) => void;
-  /** Abort to cancel: the in-flight chunk aborts and the promise rejects as a cancellation. */
+  /** Abort to cancel all in-flight requests. */
   signal?: AbortSignal;
   /** Per-chunk transient-failure retries before failing honestly (default 3). */
   chunkRetries?: number;
@@ -246,7 +245,7 @@ function emit(
   phase: "uploading" | "processing" = "uploading",
 ): void {
   if (!onProgress) return;
-  const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((loaded / total) * 100))) : 0;
+  const percent = total > 0 ? Math.min(loaded < total ? 99 : 100, Math.round((loaded / total) * 100)) : 0;
   onProgress({ loaded, total, percent, phase });
 }
 
@@ -256,24 +255,33 @@ async function putChunkWithRetry(
   n: number,
   chunk: Blob,
   opts: ResumableUploadOptions,
+  throttle: { until: number },
+  onUploadProgress?: (loaded: number) => void,
 ): Promise<UploadStatusResponse> {
   const retries = opts.chunkRetries ?? 3;
   const base = opts.retryBaseMs ?? 500;
   let lastErr: unknown;
   for (let attempt = 0; attempt < retries; attempt++) {
+    // A 429 applies to this upload, including new work on the other worker.
+    while (throttle.until > Date.now()) await abortableDelay(throttle.until - Date.now(), opts.signal);
     if (opts.signal?.aborted) throw cancelledError();
     try {
       return await apiRequest<UploadStatusResponse>(`/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${n}`, {
         method: "PUT",
         body: chunk,
         signal: opts.signal,
+        onUploadProgress,
       });
     } catch (err) {
       if (opts.signal?.aborted) throw cancelledError();
       if (isCancelled(err)) throw err;
       if (!isRetriable(err)) throw err;
       lastErr = err;
-      if (attempt < retries - 1) await abortableDelay(uploadRetryDelay(err, base * 2 ** attempt), opts.signal);
+      if (attempt < retries - 1) {
+        const delay = uploadRetryDelay(err, base * 2 ** attempt);
+        if (err.status === 429) throttle.until = Math.max(throttle.until, Date.now() + delay);
+        else await abortableDelay(delay, opts.signal);
+      }
     }
   }
   // Retries exhausted: surface the last transient failure honestly. The session
@@ -477,15 +485,56 @@ export async function resumableUpload(
   // byte count for a resume) so the bar is accurate before the first chunk.
   emit(opts.onProgress, bytesReceived, file.size);
 
-  for (let n = 0; n < totalChunks; n++) {
-    if (opts.signal?.aborted) throw cancelledError();
-    if (received.has(n)) continue;
-    const start = n * chunkSize;
-    const end = Math.min(start + chunkSize, file.size);
-    const status = await putChunkWithRetry(uploadId, n, file.slice(start, end), opts);
-    received = new Set(status.received_chunks);
-    bytesReceived = status.bytes_received;
-    emit(opts.onProgress, bytesReceived, file.size);
+  const group = new AbortController();
+  const cancel = () => group.abort();
+  opts.signal?.addEventListener("abort", cancel, { once: true });
+  const workerOpts = { ...opts, signal: group.signal };
+  const throttle = { until: 0 };
+  const pending = new Map<number, number>();
+  function report() {
+    let loaded = bytesReceived;
+    for (const bytes of pending.values()) loaded += bytes;
+    // Sending the last byte to the network isn't a storage acknowledgement.
+    emit(opts.onProgress, bytesReceived < file.size ? Math.min(loaded, file.size - 1) : file.size, file.size);
+  }
+  let next = 0;
+  async function worker() {
+    while (next < totalChunks) {
+      if (group.signal.aborted || opts.signal?.aborted) throw cancelledError();
+      // Claim before yielding so the other worker never sends the same slice.
+      const n = next++;
+      if (received.has(n)) continue;
+      const start = n * chunkSize;
+      const chunk = file.slice(start, start + chunkSize);
+      const progress = (bytes: number) => {
+        // Keep each index's high-water mark across network and auth retries.
+        if (group.signal.aborted || received.has(n) || bytes <= (pending.get(n) ?? 0)) return;
+        pending.set(n, bytes);
+        report();
+      };
+      const status = await putChunkWithRetry(uploadId, n, chunk, workerOpts, throttle,
+        opts.onProgress ? progress : undefined);
+      if (group.signal.aborted) throw cancelledError();
+      // Snapshots may arrive out of order. Merge indices rather than letting
+      // an older bytes_received rewind progress or double count a retry.
+      for (const index of status.received_chunks) {
+        if (received.has(index)) continue;
+        received.add(index);
+        pending.delete(index);
+        bytesReceived += Math.min(chunkSize, file.size - index * chunkSize);
+      }
+      report();
+    }
+  }
+  try {
+    // Two requests per file overlap storage latency while bounding memory
+    // and request pressure even with two files active in the batch queue.
+    await Promise.all([worker(), worker()]);
+  } finally {
+    // Reject with the original failure. A cancellation error here would make
+    // Studio delete the session the user needs in order to resume.
+    group.abort();
+    opts.signal?.removeEventListener("abort", cancel);
   }
 
   if (opts.signal?.aborted) throw cancelledError();
