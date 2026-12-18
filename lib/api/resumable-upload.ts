@@ -259,16 +259,18 @@ async function putChunkWithRetry(
   n: number,
   chunk: Blob,
   opts: ResumableUploadOptions,
-  throttle: { until: number },
+  shared: { until: number; received: ReadonlySet<number> },
   onUploadProgress?: (loaded: number) => void,
-): Promise<UploadStatusResponse> {
+): Promise<UploadStatusResponse | undefined> {
   const retries = opts.chunkRetries ?? 3;
   const base = opts.retryBaseMs ?? 500;
   let lastErr: unknown;
   for (let attempt = 0; attempt < retries; attempt++) {
     // A 429 applies to this upload, including new work on the other worker.
-    while (throttle.until > Date.now()) await abortableDelay(throttle.until - Date.now(), opts.signal);
+    while (shared.until > Date.now()) await abortableDelay(shared.until - Date.now(), opts.signal);
     if (opts.signal?.aborted) throw cancelledError();
+    // The other response can confirm a PUT whose own reply was lost.
+    if (shared.received.has(n)) return;
     try {
       return await apiRequest<UploadStatusResponse>(`/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${n}`, {
         method: "PUT",
@@ -280,10 +282,11 @@ async function putChunkWithRetry(
       if (opts.signal?.aborted) throw cancelledError();
       if (isCancelled(err)) throw err;
       if (!isRetriable(err)) throw err;
+      if (shared.received.has(n)) return;
       lastErr = err;
       if (attempt < retries - 1) {
         const delay = uploadRetryDelay(err, base * 2 ** attempt);
-        if (err.status === 429) throttle.until = Math.max(throttle.until, Date.now() + delay);
+        if (err.status === 429) shared.until = Math.max(shared.until, Date.now() + delay);
         else await abortableDelay(delay, opts.signal);
       }
     }
@@ -493,7 +496,7 @@ export async function resumableUpload(
   const cancel = () => group.abort();
   opts.signal?.addEventListener("abort", cancel, { once: true });
   const workerOpts = { ...opts, signal: group.signal };
-  const throttle = { until: 0 };
+  const shared = { until: 0, received };
   const pending = new Map<number, number>();
   // Sample once per second, not per browser event. Keep five intervals so
   // ordinary acknowledgement gaps are smoothed and a stall clears the ETA.
@@ -529,9 +532,11 @@ export async function resumableUpload(
         if (group.signal.aborted || received.has(n) || bytes <= (pending.get(n) ?? 0)) return;
         pending.set(n, bytes);
       };
-      const status = await putChunkWithRetry(uploadId, n, chunk, workerOpts, throttle,
-        opts.onProgress ? progress : undefined);
+      const status = await putChunkWithRetry(
+        uploadId, n, chunk, workerOpts, shared, opts.onProgress ? progress : undefined,
+      );
       if (group.signal.aborted) throw cancelledError();
+      if (!status) continue;
       // Snapshots may arrive out of order. Merge indices rather than letting
       // an older bytes_received rewind progress or double count a retry.
       for (const index of status.received_chunks) {

@@ -210,6 +210,18 @@ describe("resumableUpload", () => {
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: 10, percent: 100 }));
   });
 
+  it("skips a retry when the other response confirms those bytes during backoff", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(chunkResponse(statusFor([0, 1, 2])))
+      .mockResolvedValueOnce(chunkResponse(statusFor([0, 1, 2])));
+    const result = resumableUpload("v1", makeFile(), { resume: statusFor([2]) });
+    await vi.advanceTimersByTimeAsync(1000);
+    await result;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(api.completeUploadSession).toHaveBeenCalledOnce();
+  });
+
   it("measures recent unique bytes from resume, expires stalled estimates and stops before Publish", async () => {
     vi.useFakeTimers();
     const puts = [Promise.withResolvers<UploadStatusResponse>(), Promise.withResolvers<UploadStatusResponse>()];
@@ -367,8 +379,8 @@ describe("resumableUpload", () => {
         return new Response(null, { status: 429, headers: { "Retry-After": retry } });
       }
       const complete = url.endsWith("/complete");
-      const n = complete ? 2 : Number(url.split("/").pop());
-      return chunkResponse(statusFor([0, 1, 2].slice(0, n + 1), complete ? "completed" : "active"));
+      const received = complete ? [0, 1, 2] : [Number(url.split("/").pop())];
+      return chunkResponse(statusFor(received, complete ? "completed" : "active"));
     });
     const result = resumableUpload("v1", makeFile()).catch((err: unknown) => err);
     // Computing the file fingerprint uses native crypto before the first PUT.
