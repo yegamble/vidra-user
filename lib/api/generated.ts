@@ -2739,7 +2739,7 @@ export interface paths {
         };
         /**
          * List the caller's active resumable uploads (server-side resume)
-         * @description Lists the caller's ACTIVE (unfinished, unexpired) resumable upload sessions, each with its received-chunk count — the server-side resume contract (UPLOAD-03). A client that lost its localStorage (a refresh, or a different device) reconstructs its in-progress uploads from here, then continues each with PUT /api/v1/uploads/{upload_id}/chunks/{n}. The optional fingerprint query narrows the list to sessions whose file_fingerprint matches, so a client can ask "am I already uploading this exact file?". Only the caller's own sessions are ever returned.
+         * @description Lists the caller's ACTIVE (unfinished, unexpired) resumable upload sessions, each with its received-chunk count — the server-side resume contract (UPLOAD-03). A client that lost its localStorage (a refresh, or a different device) reconstructs its in-progress uploads from here, then checks GET /api/v1/uploads/{upload_id} for the transport and missing parts. The optional fingerprint query narrows the list to sessions whose file_fingerprint matches, so a client can ask "am I already uploading this exact file?". Only the caller's own sessions are ever returned.
          */
         get: operations["listMyUploads"];
         put?: never;
@@ -2761,7 +2761,7 @@ export interface paths {
         put?: never;
         /**
          * Open a resumable (chunked) upload session
-         * @description Opens a chunked/resumable upload for a video's original file (owner only). The declared size, filename extension, and the caller's storage quota are validated UP FRONT: a non-video extension is 415, a size beyond UPLOAD_MAX_SIZE is 413, and a size that would exceed the caller's quota is 422 (code quota_exceeded; the rolling-24h daily upload quota answers code daily_quota_exceeded). Returns the upload id, the fixed chunk size to send (every chunk but the last must be exactly this many bytes), the total number of chunks, and the 24h session expiry. Upload each chunk with PUT /api/v1/uploads/{upload_id}/chunks/{n}, then POST /api/v1/uploads/{upload_id}/complete, which ACCEPTS the completion (202) and queues the assembly + the same pipeline a direct upload runs; poll GET /api/v1/uploads/{upload_id} until its state is completed or failed. Non-owner/unknown video → 404. Instances with the private upload processor can accept resumable inputs up to 21,474,836,480 bytes. Inputs over 2,147,483,645 bytes are reconstructed in isolation. After scanning, the processed MP4 supplies playback and downloads. The exact input remains in private staging until cleanup. Direct uploads, replacements, and URL imports retain the smaller whole-file limit on these instances.
+         * @description Opens a chunked/resumable upload for a video's original file (owner only). The declared size, filename extension, and the caller's storage quota are validated UP FRONT: a non-video extension is 415, a size beyond UPLOAD_MAX_SIZE is 413, and a size that would exceed the caller's quota is 422 (code quota_exceeded; the rolling-24h daily upload quota answers code daily_quota_exceeded). Returns the upload id, the fixed chunk size to send (every chunk but the last must be exactly this many bytes), the total number of chunks, and the 24h session expiry. Upload each chunk with PUT /api/v1/uploads/{upload_id}/chunks/{n} or, if the response has direct_upload=true, use signUploadPart for each chunk. Then POST /api/v1/uploads/{upload_id}/complete, which ACCEPTS the completion (202) and queues the assembly + the same pipeline a direct upload runs; poll GET /api/v1/uploads/{upload_id} until its state is completed or failed. Non-owner/unknown video → 404. Instances with the private upload processor can accept resumable inputs up to 21,474,836,480 bytes. Inputs over 2,147,483,645 bytes are reconstructed in isolation. After scanning, the processed MP4 supplies playback and downloads. The exact input remains in private staging until cleanup. Single-request uploads, replacements, and URL imports retain the smaller whole-file limit on these instances.
          *
          *     BATCH GUARD (UPLOAD-10): a caller may hold at most UPLOAD_MAX_ACTIVE_SESSIONS_PER_USER active (unfinished, unexpired) upload sessions at once (instance default 5; 0 disables the limit). Opening one past the cap is 429 with the stable code too_many_active_uploads — a batch-upload client should queue and retry once an in-flight session completes or is cancelled (either frees a slot). This is a fairness guard, not a security boundary; batching stays client-orchestrated over these per-video session endpoints (there is no /uploads/batch surface).
          */
@@ -2783,7 +2783,7 @@ export interface paths {
         put?: never;
         /**
          * Open a resumable (chunked) session that replaces a video's source
-         * @description Opens a chunked/resumable upload session whose completion REPLACES the source of an ALREADY PUBLISHED video (config-parity W14; owner, or a moderator/admin). Identical protocol to the plain upload session — upload chunks with PUT /api/v1/uploads/{upload_id}/chunks/{n}, then POST /api/v1/uploads/{upload_id}/complete, which answers 202 and queues the replacement flow instead of the publish pipeline; poll GET /api/v1/uploads/{upload_id} for the outcome. The video keeps serving its PREVIOUS source until the swap lands. GET/DELETE on the session work unchanged. The declared size, filename extension, and the video OWNER's storage + rolling-daily quotas are validated up front, and re-checked at completion. Gated by the video_replace_enabled admin setting (403 feature_disabled while off, default off); a video that is not published, still transcoding, or already being replaced answers 409 replace_conflict. The batch guard (429 too_many_active_uploads) applies as for plain sessions.
+         * @description Opens a chunked/resumable upload session whose completion REPLACES the source of an ALREADY PUBLISHED video (config-parity W14; owner, or a moderator/admin). Identical protocol to the plain upload session — upload chunks with PUT /api/v1/uploads/{upload_id}/chunks/{n} or use signUploadPart when the response has direct_upload=true, then POST /api/v1/uploads/{upload_id}/complete, which answers 202 and queues the replacement flow instead of the publish pipeline; poll GET /api/v1/uploads/{upload_id} for the outcome. The video keeps serving its PREVIOUS source until the swap lands. GET/DELETE on the session work unchanged. The declared size, filename extension, and the video OWNER's storage + rolling-daily quotas are validated up front, and re-checked at completion. Gated by the video_replace_enabled admin setting (403 feature_disabled while off, default off); a video that is not published, still transcoding, or already being replaced answers 409 replace_conflict. The batch guard (429 too_many_active_uploads) applies as for plain sessions.
          */
         post: operations["createReplaceSession"];
         delete?: never;
@@ -2813,6 +2813,26 @@ export interface paths {
          *     A session mid-finalize (`queued` or `processing`) is refused with 409: its completion has already been accepted and the pipeline will publish the video, so reporting it cancelled would be untrue — and dropping the chunk blobs under a running assembly would corrupt it. Cancel before completing, or delete the resulting video afterwards.
          */
         delete: operations["cancelUploadSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/{upload_id}/parts/{n}/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign a single part of a direct upload
+         * @description For an active direct upload owned by the caller, sign the zero-based chunk index, expected length and SHA-256. PUT the exact chunk bytes to the returned URL with x-amz-checksum-sha256 set to the same digest. Send no API token or cookies to storage. After all PUTs succeed, call completeUploadSession as usual.
+         */
+        post: operations["signUploadPart"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -12434,7 +12454,17 @@ export interface components {
         CaptionJobResponse: {
             caption_job: components["schemas"]["CaptionJob"];
         };
+        SignUploadPartRequest: {
+            /** @description Standard padded base64 encoding of the 32-byte SHA-256 digest. */
+            sha256: string;
+        };
+        SignUploadPartResponse: {
+            /** Format: uri */
+            url: string;
+        };
         CreateUploadSessionRequest: {
+            /** @description Request direct multipart transfer when available. Check the response before sending bytes. */
+            direct_upload?: boolean;
             /**
              * Format: int64
              * @description The total size of the file to upload, in bytes.
@@ -12454,6 +12484,8 @@ export interface components {
         };
         /** @description The opened resumable upload session. */
         UploadSessionResponse: {
+            /** @description When true, sign each part with signUploadPart. Otherwise PUT chunks to the API. */
+            direct_upload?: boolean;
             /** Format: uuid */
             upload_id: string;
             /** @description The fixed chunk size in bytes (8 MiB). Every chunk but the last must be exactly this many bytes. */
@@ -12473,6 +12505,8 @@ export interface components {
         };
         /** @description A resumable upload's received-chunk status (the resume contract) and its lifecycle state — which, since completion became asynchronous, is also the contract a client polls after the last chunk lands. */
         UploadStatusResponse: {
+            /** @description When true, resume with signUploadPart for each missing chunk. */
+            direct_upload?: boolean;
             /** Format: uuid */
             upload_id: string;
             /** Format: uuid */
@@ -20342,6 +20376,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Upload setup or scanning unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     createReplaceSession: {
@@ -20440,6 +20483,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Upload setup or scanning unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getUploadSession: {
@@ -20473,6 +20525,15 @@ export interface operations {
             };
             /** @description No such session, or not owned by the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A direct part has the wrong size. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20520,6 +20581,96 @@ export interface operations {
             };
             /** @description The session is being finalised (state `queued` or `processing`) and can no longer be cancelled. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    signUploadPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUploadPartRequest"];
+            };
+        };
+        responses: {
+            /** @description Short-lived PUT URL. Keep it private and do not cache it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUploadPartResponse"];
+                };
+            };
+            /** @description Invalid chunk index or malformed body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The instance disabled uploads, direct transfers or replacements. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Session or video unavailable to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The session is not an active direct upload. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chunk index out of range or invalid checksum. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Scanning or signing unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20582,7 +20733,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The session already completed or was cancelled. */
+            /** @description The session already completed, was cancelled or uses direct upload. */
             409: {
                 headers: {
                     [name: string]: unknown;

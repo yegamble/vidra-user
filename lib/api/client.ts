@@ -167,7 +167,7 @@ async function toApiError(res: Response): Promise<ApiError> {
 
 // Fetch has no upload events. Adapt XHR to the same response parser and
 // auth retry path so observing a chunk doesn't change error handling.
-async function sendBlob(
+export async function sendBlob(
   url: string, headers: Record<string, string>, body: Blob, opts: RequestOptions,
 ): Promise<Response> {
   const xhr = new XMLHttpRequest();
@@ -188,10 +188,12 @@ async function sendBlob(
   } finally {
     opts.signal?.removeEventListener("abort", abort);
   }
-  const retry = xhr.getResponseHeader("Retry-After");
-  return new Response(xhr.responseText || null, {
-    status: xhr.status, headers: retry ? { "Retry-After": retry } : undefined,
-  });
+  const responseHeaders = new Headers();
+  for (const name of ["Retry-After", "x-amz-checksum-sha256"]) {
+    const value = xhr.getResponseHeader(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  return new Response(xhr.responseText || null, { status: xhr.status, headers: responseHeaders });
 }
 
 // doRequest performs one HTTP round trip (no retry logic) with the given

@@ -21,7 +21,8 @@
 
 import { logger } from "@/lib/logger";
 
-import { ApiError, apiRequest } from "./client";
+import { ApiError, apiRequest, sendBlob } from "./client";
+import type { components } from "./generated";
 import { api } from "./endpoints";
 import { UploadWindow, withUploadWatchdog } from "./upload-transfer";
 import { computeFileFingerprint } from "./fingerprint";
@@ -254,15 +255,47 @@ function emit(
   onProgress({ loaded, total, percent, phase, ...estimate });
 }
 
+// Only the signing POST uses Vidra authentication. Do not log or store grants.
+async function putDirect(
+  id: string, n: number, chunk: Blob, signal: AbortSignal, onUploadProgress: (bytes: number) => void,
+) {
+  const hash = await crypto.subtle.digest("SHA-256", await chunk.arrayBuffer());
+  const sha256 = btoa(String.fromCharCode(...new Uint8Array(hash)));
+  signal.throwIfAborted();
+  const body: components["schemas"]["SignUploadPartRequest"] = { sha256 };
+  const { url } = await apiRequest<components["schemas"]["SignUploadPartResponse"]>(
+    `/api/v1/uploads/${encodeURIComponent(id)}/parts/${n}/sign`, { method: "POST", body, signal },
+  );
+  const target = URL.parse(url);
+  if (!target || target.username || target.password || target.origin === globalThis.location?.origin ||
+      !(target.protocol === "https:" || (target.protocol === "http:" && ["localhost", "127.0.0.1"].includes(target.hostname)))) {
+    throw new ApiError({ status: 400, code: "invalid_upload_url", message: "Invalid storage endpoint" });
+  }
+  const header = "x-amz-checksum-sha256";
+  const res = await sendBlob(url, { [header]: sha256 }, chunk, {
+    method: "PUT", credentials: "omit", signal, onUploadProgress,
+  }).catch(() => null);
+  if (!res?.ok) {
+    // A storage 403 can be an expired signature. Retry with a fresh grant.
+    const status = !res || res.status === 403 || res.status === 408 ? 0 : res.status;
+    throw new ApiError({ status, code: "upload_part_failed", message: "Storage did not accept the part",
+      retryAfter: res?.headers.get("Retry-After") ?? undefined });
+  }
+  if (res.headers.get(header) !== sha256) {
+    throw new ApiError({ status: 422, code: "upload_checksum_mismatch", message: "Could not verify the uploaded part" });
+  }
+  return { received_chunks: [n] };
+}
+
 // putChunkWithRetry sends one chunk, retrying transient failures with backoff.
 async function putChunkWithRetry(
   uploadId: string,
   n: number,
   chunk: Blob,
   opts: ResumableUploadOptions,
-  shared: { window: UploadWindow; until: number; halt?: ApiError; received: ReadonlySet<number> },
+  shared: { direct?: boolean; window: UploadWindow; until: number; halt?: ApiError; received: ReadonlySet<number> },
   onUploadProgress?: (loaded: number) => void,
-): Promise<UploadStatusResponse | undefined> {
+): Promise<Pick<UploadStatusResponse, "received_chunks"> | undefined> {
   const retries = opts.chunkRetries ?? 3;
   const base = opts.retryBaseMs ?? 500;
   let lastErr: unknown;
@@ -281,7 +314,7 @@ async function putChunkWithRetry(
         const start = performance.now();
         const path = `/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${n}`;
         try {
-          const status = await apiRequest<UploadStatusResponse>(path, {
+          const status = shared.direct ? await putDirect(uploadId, n, chunk, signal, progress) : await apiRequest<UploadStatusResponse>(path, {
             method: "PUT", body: chunk, signal, onUploadProgress: progress,
           });
           if (!signal.aborted) shared.window.acknowledge(chunk.size, performance.now() - start);
@@ -468,6 +501,7 @@ export async function resumableUpload(
   if (opts.signal?.aborted) throw cancelledError();
 
   let uploadId: string;
+  let direct = opts.resume?.direct_upload;
   let chunkSize: number;
   let totalChunks: number;
   let received: Set<number>;
@@ -489,7 +523,9 @@ export async function resumableUpload(
       size: file.size,
       filename: file.name,
       file_fingerprint: fileFingerprint,
+      direct_upload: typeof XMLHttpRequest !== "undefined" && !!globalThis.crypto?.subtle,
     });
+    direct = session.direct_upload;
     uploadId = session.upload_id;
     chunkSize = session.chunk_size;
     totalChunks = session.total_chunks;
@@ -517,7 +553,7 @@ export async function resumableUpload(
   const cancel = () => group.abort();
   opts.signal?.addEventListener("abort", cancel, { once: true });
   const workerOpts = { ...opts, signal: group.signal };
-  const shared = { until: 0, received, window: new UploadWindow() };
+  const shared = { direct, until: 0, received, window: new UploadWindow() };
   const pending = new Map<number, number>();
   // Sample once per second, not per browser event. Keep five intervals so
   // ordinary acknowledgement gaps are smoothed and a stall clears the ETA.

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setAccessToken } from "./auth-store";
@@ -99,6 +100,86 @@ describe("resumableUpload", () => {
     setAccessToken(null);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  function bucket(replies: (number | "corrupt" | "stall")[]) {
+    const sent: BucketPut[] = [];
+    class BucketPut {
+      upload = { onprogress: vi.fn<(event: { loaded: number }) => void>() };
+      headers = new Headers();
+      withCredentials = true;
+      status = 0;
+      onload!: () => void;
+      onabort!: () => void;
+      abort = vi.fn(() => this.onabort());
+      body!: Blob;
+      url!: string;
+      open(method: string, url: string) { expect(method).toBe("PUT"); this.url = url; }
+      setRequestHeader(name: string, value: string) { this.headers.set(name, value); }
+      getResponseHeader(name: string) { return this.headers.get(name); }
+      send(body: Blob) {
+        this.body = body;
+        sent.push(this);
+        this.upload.onprogress({ loaded: body.size });
+        const reply = replies.shift();
+        if (reply === "stall") return;
+        if (reply === "corrupt") this.headers.set("x-amz-checksum-sha256", "wrong");
+        this.status = typeof reply === "number" ? reply : 200;
+        this.onload();
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", BucketPut);
+    fetchMock.mockImplementation(async () => Response.json({ url: "https://bucket.example.test/part?sig=" + fetchMock.mock.calls.length }));
+    return sent;
+  }
+
+  it("signs original bytes and sends no Vidra credentials to the bucket", async () => {
+    setAccessToken("studio-token");
+    const sent = bucket([]);
+    vi.mocked(api.createUploadSession).mockResolvedValue({ ...session(), direct_upload: true });
+    await resumableUpload("v1", new File(["abcdefghij"], "clip.mp4"));
+    expect(api.createUploadSession).toHaveBeenCalledWith("v1", expect.objectContaining({ direct_upload: true }));
+    expect(sent).toHaveLength(3);
+    for (const [i, [path, request]] of fetchMock.mock.calls.entries()) {
+      const index = Number(/\/parts\/(\d+)\/sign$/.exec(path)![1]);
+      const bytes = ["abcd", "efgh", "ij"][index];
+      const sha256 = createHash("sha256").update(bytes).digest("base64");
+      expect(request.method).toBe("POST");
+      expect(JSON.parse(request.body)).toEqual({ sha256 });
+      const put = sent.find(p => p.url.endsWith("sig=" + (i + 1)))!;
+      expect(put.withCredentials).toBe(false);
+      expect(Object.fromEntries(put.headers)).toEqual({ "x-amz-checksum-sha256": sha256 });
+      expect(await put.body.text()).toBe(bytes);
+    }
+  });
+  const directResume = { ...statusFor([0, 1]), direct_upload: true };
+  it("renews a rejected URL on resume and retries only the missing part", async () => {
+    const sent = bucket([403, 200]);
+    await resumableUpload("v1", makeFile(), { resume: directResume, retryBaseMs: 0 });
+    expect(sent).toHaveLength(2);
+    expect(sent[0].url).not.toBe(sent[1].url);
+    expect(fetchMock.mock.calls.every(([path]) => path.endsWith("/parts/2/sign"))).toBe(true);
+    expect(api.completeUploadSession).toHaveBeenCalledOnce();
+  });
+
+  it("does not complete a mismatched part or expose its URL", async () => {
+    const sent = bucket(["corrupt"]);
+    await expect(resumableUpload("v1", makeFile(), { resume: directResume }))
+      .rejects.toMatchObject({ code: "upload_checksum_mismatch", message: expect.not.stringContaining("sig=") });
+    expect(sent).toHaveLength(1);
+    expect(api.completeUploadSession).not.toHaveBeenCalled();
+  });
+
+  it("aborts and signs again when storage stalls after sending the last byte", async () => {
+    vi.useFakeTimers();
+    const sent = bucket(["stall", 200]);
+    const upload = resumableUpload("v1", makeFile(), { resume: directResume });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(61_000);
+    await upload;
+    expect(sent[0].abort).toHaveBeenCalledOnce();
+    expect(sent).toHaveLength(2);
+    expect(api.completeUploadSession).toHaveBeenCalledOnce();
   });
 
   // fetchMock that accumulates received chunks from the PUT URL's index.
