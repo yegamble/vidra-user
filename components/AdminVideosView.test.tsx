@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getAdminVideos: vi.fn(),
+  getVideoMoveTargets: vi.fn(),
+  updateVideo: vi.fn(),
+  giveVideoOwnership: vi.fn(),
+  cancelVideoOwnership: vi.fn(),
   runVideoTranscoding: vi.fn(),
   requestAutoCaption: vi.fn(),
   blockVideo: vi.fn(),
@@ -28,6 +32,10 @@ vi.mock("@/components/RoleGate", () => ({
 vi.mock("@/lib/api", () => ({
   api: {
     getAdminVideos: mocks.getAdminVideos,
+    getVideoMoveTargets: mocks.getVideoMoveTargets,
+    updateVideo: mocks.updateVideo,
+    giveVideoOwnership: mocks.giveVideoOwnership,
+    cancelVideoOwnership: mocks.cancelVideoOwnership,
     runVideoTranscoding: mocks.runVideoTranscoding,
     requestAutoCaption: mocks.requestAutoCaption,
     blockVideo: mocks.blockVideo,
@@ -155,6 +163,8 @@ describe("AdminVideosView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Local film" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Manage",
+      "Move to another channel",
+      "Transfer ownership",
       "Block",
       "Delete",
       "Run HLS transcoding",
@@ -165,6 +175,60 @@ describe("AdminVideosView", () => {
     await waitFor(() =>
       expect(mocks.runVideoTranscoding).toHaveBeenCalledWith(local.id, "web_video"),
     );
+  });
+
+  it("moves a local video between the owner's channels and reloads the filtered inventory", async () => {
+    navigation.reset("/moderation/videos", "channel=ada");
+    const source = { id: "a", owner_id: "owner", handle: "ada", display_name: "Ada Films" };
+    const target = { ...source, id: "b", handle: "shorts", display_name: "Shorts" };
+    mocks.getVideoMoveTargets.mockResolvedValue({ channel_id: "a", channels: [source, target] });
+    mocks.updateVideo.mockResolvedValue({ id: local.id, channel_id: "b" });
+    render(<ToastProvider><AdminVideosView /></ToastProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Actions for Local film" }));
+    expect(mocks.getVideoMoveTargets).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to another channel" }));
+    const picker = await screen.findByLabelText("Destination channel");
+    expect(mocks.getVideoMoveTargets).toHaveBeenCalledWith(local.id, expect.any(AbortSignal));
+    fireEvent.change(picker, { target: { value: "b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move video" }));
+    await waitFor(() => expect(mocks.getAdminVideos).toHaveBeenCalledTimes(2));
+    expect(mocks.getAdminVideos.mock.calls[1][0].channel).toEqual("ada");
+    expect(mocks.updateVideo).toHaveBeenCalledWith(local.id, { channel_id: "b" });
+  });
+
+  it("retries a failed lookup and offers a transfer when the owner has only one channel", async () => {
+    mocks.getVideoMoveTargets.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ channel_id: "a", channels: [{ id: "a", owner_id: "owner" }] });
+    render(<ToastProvider><AdminVideosView /></ToastProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Actions for Local film" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to another channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/No other channels/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Transfer ownership" }));
+    expect(screen.getByLabelText("Recipient's username")).toBeTruthy();
+    expect(mocks.updateVideo).not.toHaveBeenCalled();
+  });
+
+  it("lets staff offer a local video for transfer and withdraw the offer", async () => {
+    render(<ToastProvider><AdminVideosView /></ToastProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Actions for Local film" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Transfer ownership" }));
+    expect(within(screen.getByRole("dialog")).getByText(local.title)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Recipient's username"), { target: { value: "@bob" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText(/current owner/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw offer" }));
+    expect(await screen.findByText(/Offer withdrawn/)).toBeTruthy();
+    expect(mocks.giveVideoOwnership).toHaveBeenCalledWith(local.id, "bob");
+    expect(mocks.cancelVideoOwnership).toHaveBeenCalledWith(local.id);
+    expect(mocks.updateVideo).not.toHaveBeenCalled();
+  });
+
+  it("keeps move and transfer out of federated rows", async () => {
+    render(<ToastProvider><AdminVideosView /></ToastProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Actions for Federated film" }));
+    expect(screen.queryByRole("menuitem", { name: /Move|Transfer/ })).toBeNull();
   });
 
   it("counts the instance, not the page — the reported bug", async () => {
