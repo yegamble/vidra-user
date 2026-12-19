@@ -57,6 +57,7 @@ import type {
   StorageMigrationPreview,
   SystemStatus,
   AdminVideoListResponse,
+  VideoMoveTargets,
   AdminVideoScope,
   AdminVideoSort,
   BlockedRemoteVideoListResponse,
@@ -1605,8 +1606,8 @@ export const api = {
     }),
 
   /**
-   * POST /api/v1/videos/{id}/give-ownership — offer the caller's video to
-   * another local user, who must accept it (204; owner only).
+   * POST /api/v1/videos/{id}/give-ownership — an owner or staff member asks
+   * another local user to take the video. The recipient must accept.
    */
   giveVideoOwnership: (videoId: string, username: string) =>
     apiRequest<void>(`/api/v1/videos/${encodeURIComponent(videoId)}/give-ownership`, {
@@ -1615,8 +1616,8 @@ export const api = {
     }),
 
   /**
-   * DELETE /api/v1/videos/{id}/give-ownership — withdraw the caller's pending
-   * offer of the video (204; 404 when there is none).
+   * DELETE /api/v1/videos/{id}/give-ownership — withdraw a pending
+   * offer of the video (owner or staff, 204).
    */
   cancelVideoOwnership: (videoId: string) =>
     apiRequest<void>(`/api/v1/videos/${encodeURIComponent(videoId)}/give-ownership`, {
@@ -3222,6 +3223,12 @@ export const api = {
       },
       signal,
     }),
+
+  getVideoMoveTargets: (id: string, signal?: AbortSignal) =>
+    apiRequest<VideoMoveTargets>(
+      `/api/v1/admin/videos/${encodeURIComponent(id)}/move-targets`,
+      { signal },
+    ),
 
   /** POST /admin/videos/{id}/transcoding — moderator/admin recovery transcode from the retained original. */
   runVideoTranscoding: (id: string, type: "hls" | "web_video") =>

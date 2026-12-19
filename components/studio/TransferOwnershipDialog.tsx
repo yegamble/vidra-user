@@ -15,12 +15,8 @@ function isPendingConflict(err: unknown): boolean {
   return err instanceof ApiError && err.status === 409 && /already pending/i.test(err.message);
 }
 
-// TransferOwnershipDialog offers one of the caller's videos to another member
-// of this instance (core 0165, PeerTube's "give ownership"). Two steps on
-// purpose: handing a video away is not undone by the giver once accepted, so
-// the confirm step says what happens — nothing until the recipient accepts,
-// then the video leaves the caller's channel for good. Until then the offer can
-// be withdrawn (DELETE /videos/{id}/give-ownership), from here.
+// Owners and staff can send offers. The recipient chooses the destination
+// channel, and until they accept the offer can still be withdrawn.
 export function TransferOwnershipDialog({
   videoId,
   videoTitle,
@@ -89,6 +85,7 @@ export function TransferOwnershipDialog({
             }
           }}
         >
+          <p className="text-sm font-semibold wrap-anywhere text-fg">{videoTitle}</p>
           {notice ? (
             <p role="status" className="text-sm text-fg">
               {notice}
@@ -135,7 +132,7 @@ export function TransferOwnershipDialog({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <p className="text-sm font-semibold text-fg">
+          <p className="text-sm font-semibold wrap-anywhere text-fg">
             {t("studio.transfer.offer", { title: videoTitle, name })}
           </p>
           <p className="text-sm text-fg-muted">{t("studio.transfer.confirmBody")}</p>
