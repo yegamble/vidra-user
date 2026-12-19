@@ -3,22 +3,28 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { AdminPagination } from "@/components/admin/AdminControls";
 import { AdminTable, type AdminTableColumn } from "@/components/admin/AdminTable";
 import { ListBoundary } from "@/components/admin/ListBoundary";
 import { ListSearch, ListToolbar, type SortOption } from "@/components/admin/ListToolbar";
+import { useT } from "@/components/I18nProvider";
 import {
   CaptionsIcon,
   ExternalLinkIcon,
   MoreHorizontalIcon,
   SettingsIcon,
+  ShuffleIcon,
   SlashCircleIcon,
   TrashIcon,
+  UsersIcon,
   VideoIcon,
 } from "@/components/icons";
 import { RoleGate } from "@/components/RoleGate";
-import { Dropdown, useToast, type DropdownItem } from "@/components/ui";
+import { MoveVideoDialog } from "@/components/studio/MoveVideoDialog";
+import { TransferOwnershipDialog } from "@/components/studio/TransferOwnershipDialog";
+import { Dropdown, ErrorState, Modal, Spinner, useToast, type DropdownItem } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import {
@@ -43,6 +49,7 @@ import {
   type VideoState,
 } from "@/lib/api";
 import { formatBytes, formatCount, formatDateTime, formatDuration, pluralize } from "@/lib/format";
+import { useApiResource } from "@/lib/use-api-resource";
 import { usePagedList } from "@/lib/use-paged-list";
 
 /**
@@ -188,7 +195,7 @@ function VideosList() {
     },
   });
 
-  const { filters, setFilter, setFilters, patch, drop } = list;
+  const { filters, setFilter, setFilters, patch, drop, reload } = list;
   const states = useMemo(
     () => listOf(filters.state, STATE_OPTIONS.map((o) => o.value)),
     [filters.state],
@@ -252,6 +259,7 @@ function VideosList() {
           <ModerationActions
             video={video}
             onChanged={onChanged}
+            onMoved={reload}
             onRemoved={() =>
               drop((v) => v.id !== video.id || v.is_local !== video.is_local)
             }
@@ -259,7 +267,7 @@ function VideosList() {
         ),
       },
     ],
-    [drop, onChanged],
+    [drop, onChanged, reload],
   );
 
   return (
@@ -587,14 +595,19 @@ function ActionLabel({ icon, children }: { icon: ReactNode; children: ReactNode 
   return <span className="flex items-center gap-3"><span className="flex w-5 justify-center text-fg-muted">{icon}</span>{children}</span>;
 }
 
-function ModerationActions({ video, onChanged, onRemoved }: {
+function ModerationActions({ video, onChanged, onRemoved, onMoved }: {
   video: AdminVideo;
   onChanged: (video: AdminVideo) => void;
   onRemoved: () => void;
+  onMoved: () => void;
 }) {
+  const t = useT();
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<"move" | "transfer" | null>(null);
+  const canTransfer = video.state !== "draft" && video.state !== "processing";
+  const close = () => setDialog(null);
 
   const run = (label: string, operation: () => Promise<unknown>, after?: () => void) => {
     if (busy) return;
@@ -622,6 +635,14 @@ function ModerationActions({ video, onChanged, onRemoved }: {
       label: <ActionLabel icon={<VideoIcon size={18} />}>Manage</ActionLabel>,
       onSelect: () => router.push(`/studio?video=${encodeURIComponent(video.id)}`),
       disabled: busy,
+    }, {
+      label: <ActionLabel icon={<ShuffleIcon size={18} />}>{t("studio.move.title")}</ActionLabel>,
+      onSelect: () => setDialog("move"),
+      disabled: busy,
+    }, {
+      label: <ActionLabel icon={<UsersIcon size={18} />}>{t("studio.transfer.title")}</ActionLabel>,
+      onSelect: () => setDialog("transfer"),
+      disabled: busy || !canTransfer,
     });
   } else if (video.watch_url) {
     items.push({
@@ -665,13 +686,62 @@ function ModerationActions({ video, onChanged, onRemoved }: {
   }
 
   return (
-    <Dropdown
-      trigger={<MoreHorizontalIcon size={24} />}
-      triggerLabel={`Actions for ${video.title}`}
-      items={items}
-      align="end"
-      triggerVariant="icon"
-      triggerClassName="h-10 w-10"
-    />
+    <>
+      <Dropdown
+        trigger={<MoreHorizontalIcon size={24} />}
+        triggerLabel={`Actions for ${video.title}`}
+        items={items}
+        align="end"
+        triggerVariant="icon"
+        triggerClassName="h-10 w-10"
+      />
+      {dialog && createPortal(
+        dialog === "move" ? (
+          <StaffMoveDialog
+            video={video}
+            onMoved={onMoved}
+            onClose={close}
+            onTransfer={canTransfer ? () => setDialog("transfer") : undefined}
+          />
+        ) : (
+          <TransferOwnershipDialog videoId={video.id} videoTitle={video.title} onClose={close} />
+        ),
+        document.body,
+      )}
+    </>
+  );
+}
+
+// Only fetch the owner's channels when staff open the picker. Reload after a
+// move because a channel filter can remove the video from the current page.
+function StaffMoveDialog({ video, onMoved, onClose, onTransfer }: {
+  video: AdminVideo;
+  onMoved: () => void;
+  onClose: () => void;
+  onTransfer?: () => void;
+}) {
+  const t = useT();
+  const { data, status, retry } = useApiResource(
+    (signal) => api.getVideoMoveTargets(video.id, signal), [video.id],
+  );
+  if (data && data.channels.length > 1) {
+    return (
+      <MoveVideoDialog video={{ ...video, channel_id: data.channel_id }}
+        channels={data.channels} onMoved={onMoved} onClose={onClose} />
+    );
+  }
+  return (
+    <Modal title={t("studio.move.title")} onClose={onClose}>
+      {status === "loading" ? (
+        <Spinner label={t("studio.manage.loadingChannels")} />
+      ) : status === "error" ? (
+        <ErrorState message={t("studio.manage.channelError")} onRetry={retry} />
+      ) : (
+        <div className="flex flex-col items-start gap-4">
+          <p className="text-sm text-fg">{t("studio.move.empty")}</p>
+          {onTransfer && <Button onClick={onTransfer}>{t("studio.transfer.title")}</Button>}
+        </div>
+      )}
+    </Modal>
   );
 }
