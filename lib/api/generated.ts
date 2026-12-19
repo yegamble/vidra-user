@@ -2082,7 +2082,7 @@ export interface paths {
         head?: never;
         /**
          * Update a video
-         * @description Partial update of a video's metadata (title, description, privacy and the other fields in UpdateVideoRequest). The owner may update their own video; moderators and admins may manage any local video. An ordinary non-owner or unknown id is reported as 404 so a private video's existence is not leaked. The handle is immutable. Setting channel_id moves the video to another channel with the same owner that the caller manages; a missing, unmanaged or differently-owned target is reported as 404 (these are indistinguishable).
+         * @description Partial update of a video's metadata (title, description, privacy and the other fields in UpdateVideoRequest). Owners and editors may update a video; moderators and admins may manage any local video. An ordinary non-owner or unknown id is reported as 404 so a private video's existence is not leaked. The handle is immutable. Setting channel_id moves the video between channels of the same owner. Moderators and admins can do this for any user. Other callers must manage both channels.
          */
         patch: operations["updateVideo"];
         trace?: never;
@@ -3357,12 +3357,12 @@ export interface paths {
         put?: never;
         /**
          * Offer a video to another local user
-         * @description Starts an ownership change (PeerTube's "give ownership"): the named local account is asked to take over the video and answers from GET /me/video-ownership-changes. Only the video's owner may give it — not a channel editor, not staff (a deliberate departure from PeerTube, where staff may give on an owner's behalf). The recipient is notified (video_ownership_request) unless they muted the caller; the request stands either way. Nothing moves until the recipient accepts, and the giver can withdraw it meanwhile (DELETE). A pending request expires after 30 days, or as soon as the giver no longer owns the video. The checks that do not depend on the recipient (ownership, upload state, a pending request) are answered before the username is looked at. Rate limited like every other API write.
+         * @description Starts an ownership change (PeerTube's "give ownership"): the named local account is asked to take over the video and answers from GET /me/video-ownership-changes. The video owner, a moderator or an administrator may send or withdraw the offer. The request identifies the current owner as initiator. The notification names the actual sender and is suppressed if the recipient muted the sender or owner. Nothing moves until the recipient accepts. A pending request expires after 30 days, or as soon as the giver no longer owns the video. The checks that do not depend on the recipient (ownership, upload state, a pending request) are answered before the username is looked at. Rate limited like every other API write.
          */
         post: operations["giveVideoOwnership"];
         /**
-         * Withdraw your pending offer of a video
-         * @description Cancels the caller's pending ownership change for this video; the recipient's list shows it as no longer available (expired). Only the giver may cancel, and only while it is pending. Like a refusal, a withdrawal starts the 24-hour cooldown before the caller can offer the same recipient another video. Anything else — an unknown video, someone else's offer, nothing pending — is the same 404.
+         * Withdraw a pending offer of a video
+         * @description The video owner, a moderator or an administrator can cancel a pending offer. It appears expired to the recipient. The same owner cannot offer that recipient another video for 24 hours, including via staff.
          */
         delete: operations["cancelVideoOwnershipChange"];
         options?: never;
@@ -4275,6 +4275,26 @@ export interface paths {
          *     Two PeerTube filters are deliberately absent because vidra has no data behind them. `storage`: `object_storage` here is derived from the instance-wide storage backend, not per-file truth, so every local video reports the same value and filtering on it would be meaningless (PeerTube records a per-file storage enum; vidra does not). `isLive`: vidra keeps live streams in a separate table that this inventory does not include, and a stream recorded to VOD becomes an ordinary video with no structural marker, so there is no column to filter on.
          */
         get: operations["listAdminVideos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos/{id}/move-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List channels owned by a local video's owner
+         * @description Includes the current channel. Only moderators and administrators may list these channels.
+         */
+        get: operations["getVideoMoveTargets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8531,7 +8551,7 @@ export interface components {
             publish_after_transcode?: boolean;
             /**
              * Format: uuid
-             * @description Move the video to this channel (omit to leave it where it is). Both channels must have the SAME owner and the caller must manage both (owner or editor member); no role is exempt. The channel the video is already on is a no-op. Allowed in any video state, including mid-transcode. Search is reindexed; federation sends an Update naming the target channel and a Delete to followers of the old channel.
+             * @description Move the video to this channel (omit to leave it where it is). Both channels must have the SAME owner and the caller must manage both (owner, editor, moderator or admin). The channel the video is already on is a no-op. Allowed in any video state, including mid-transcode. Search is reindexed; federation sends an Update naming the target channel and a Delete to followers of the old channel.
              */
             channel_id?: string;
         };
@@ -8626,7 +8646,7 @@ export interface components {
                 /** @description The title when the video was offered. It does not follow later renames, so an answered request never shows what the video has become since. */
                 title: string;
             };
-            /** @description The account that offered the video (its owner when it did). */
+            /** @description The account that owned the video when the request was sent, including offers sent by staff. */
             initiator: {
                 username: string;
                 display_name: string;
@@ -9181,7 +9201,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description What happened. follow = someone followed your channel; comment = someone commented on your video (addressed to the video's OWNER); comment_held = a comment on a requires_approval video you manage (as its channel owner or an editor) awaits your approval (actor = the commenter, absent for a federated one; video_id/video_title/comment_id carry which; one per comment, re-surfaced unread when an edit sends an approved comment back for review); comment_reply = someone replied to a comment you wrote (addressed to the comment's AUTHOR, who is usually not the video's owner; actor = the replier, video_id/video_title = the video the thread lives on, comment_id = the reply). A reply to a comment written by the video's own owner delivers comment_reply only, never both; message = someone sent you a direct message; new_video = a channel you follow published a new public video (actor = the channel owner, channel_handle/channel_display_name = the channel, video_id/video_title = the video; sent only while your bell for that channel is "all"); new_report = a user filed an abuse report (delivered only to admins/moderators; actor = the reporter, report_id/report_status/report_target_type carry the report); new_registration_request = a registration request awaits approval (delivered only to admins/moderators; no actor, the applicant has no account yet); upload_quarantined = an upload entered the quarantine review queue (delivered only to admins/moderators; actor = the uploader, video_id/video_title/channel_handle carry which one); federation_follower_request = a remote actor asked to follow a channel while follower approval is on (delivered only to admins; channel_handle/channel_display_name = the followed channel) — or, with no channel, a remote INSTANCE asked to follow this instance (at most one unread; decided at /admin/federation/instance-followers); report_resolved = a moderator resolved an abuse report you filed; report_message = a new message on an abuse report's thread (the reporter is told when staff write, with no actor — the moderator is never named; staff who receive new_report are told when the reporter writes, actor = the reporter; report_id/report_status/report_target_type carry the report, and the message body is never included); video_rejected = a moderator rejected your quarantined upload (video_id/video_title carry which one, moderation_note carries the moderator's written reason when they gave one; the moderator's identity is never included); video_blocked = a moderator blocked one of your PUBLISHED videos, so it is no longer available to viewers (video_id/video_title carry which one; distinct from video_rejected, which is the quarantine outcome for an upload that never published — a block takes down live content and is reversible). The moderator's identity is never included, but moderation_note carries their block reason while the block stands (the A16 ruling made it creator-facing) and is absent once the block is lifted; video_unblocked = a moderator LIFTED the block on one of your videos, so it is available again (video_id/video_title carry which one; no moderator identity and no prose — there is nothing to explain about a restoration). It closes the loop video_blocked opens, and a repeated unblock of the same video delivers only one; caption_ready = an auto-generated caption track finished for your video (video_id/video_title carry which one). video_ownership_request = another local user offered you one of their videos (actor = the giver; the title is on the request, not on the notification); answer it from GET /me/video-ownership-changes.
+             * @description What happened. follow = someone followed your channel; comment = someone commented on your video (addressed to the video's OWNER); comment_held = a comment on a requires_approval video you manage (as its channel owner or an editor) awaits your approval (actor = the commenter, absent for a federated one; video_id/video_title/comment_id carry which; one per comment, re-surfaced unread when an edit sends an approved comment back for review); comment_reply = someone replied to a comment you wrote (addressed to the comment's AUTHOR, who is usually not the video's owner; actor = the replier, video_id/video_title = the video the thread lives on, comment_id = the reply). A reply to a comment written by the video's own owner delivers comment_reply only, never both; message = someone sent you a direct message; new_video = a channel you follow published a new public video (actor = the channel owner, channel_handle/channel_display_name = the channel, video_id/video_title = the video; sent only while your bell for that channel is "all"); new_report = a user filed an abuse report (delivered only to admins/moderators; actor = the reporter, report_id/report_status/report_target_type carry the report); new_registration_request = a registration request awaits approval (delivered only to admins/moderators; no actor, the applicant has no account yet); upload_quarantined = an upload entered the quarantine review queue (delivered only to admins/moderators; actor = the uploader, video_id/video_title/channel_handle carry which one); federation_follower_request = a remote actor asked to follow a channel while follower approval is on (delivered only to admins; channel_handle/channel_display_name = the followed channel) — or, with no channel, a remote INSTANCE asked to follow this instance (at most one unread; decided at /admin/federation/instance-followers); report_resolved = a moderator resolved an abuse report you filed; report_message = a new message on an abuse report's thread (the reporter is told when staff write, with no actor — the moderator is never named; staff who receive new_report are told when the reporter writes, actor = the reporter; report_id/report_status/report_target_type carry the report, and the message body is never included); video_rejected = a moderator rejected your quarantined upload (video_id/video_title carry which one, moderation_note carries the moderator's written reason when they gave one; the moderator's identity is never included); video_blocked = a moderator blocked one of your PUBLISHED videos, so it is no longer available to viewers (video_id/video_title carry which one; distinct from video_rejected, which is the quarantine outcome for an upload that never published — a block takes down live content and is reversible). The moderator's identity is never included, but moderation_note carries their block reason while the block stands (the A16 ruling made it creator-facing) and is absent once the block is lifted; video_unblocked = a moderator LIFTED the block on one of your videos, so it is available again (video_id/video_title carry which one; no moderator identity and no prose — there is nothing to explain about a restoration). It closes the loop video_blocked opens, and a repeated unblock of the same video delivers only one; caption_ready = an auto-generated caption track finished for your video (video_id/video_title carry which one). video_ownership_request = a local owner or staff member offered you a video (actor = the sender; the title is on the request, not on the notification); answer it from GET /me/video-ownership-changes.
              * @enum {string}
              */
             type: "follow" | "comment" | "comment_held" | "comment_reply" | "comment_mention" | "message" | "new_video" | "new_report" | "new_registration_request" | "upload_quarantined" | "federation_follower_request" | "report_resolved" | "report_message" | "video_rejected" | "video_blocked" | "video_unblocked" | "caption_ready" | "video_ownership_request";
@@ -9716,6 +9736,18 @@ export interface components {
         };
         BlockedRemoteVideoListResponse: components["schemas"]["PageMeta"] & {
             videos: components["schemas"]["BlockedRemoteVideo"][];
+        };
+        VideoMoveTargets: {
+            /** Format: uuid */
+            channel_id: string;
+            channels: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                owner_id: string;
+                handle: string;
+                display_name: string;
+            }[];
         };
         /** @description A local or federated video in the moderator inventory, with media/storage facts. */
         AdminVideo: {
@@ -18375,7 +18407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description No such video, or the caller is neither its owner nor a moderator/admin; or channel_id names a channel that does not exist or that the caller does not manage, or whose owner differs from the current channel's. */
+            /** @description Missing or inaccessible video or channel, a different owner on the target channel, or the video moved during the request. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22503,7 +22535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The video does not exist or the caller does not own it ("video not found"), or no eligible recipient has that username ("user not found" — one answer for an unknown, banned or deleted account, a block in either direction, and the caller themselves). */
+            /** @description Missing video or insufficient permission ("video not found"), or no eligible recipient ("user not found"). The recipient must be active, distinct from both owner and sender and free of blocks in either direction with either of them. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22512,7 +22544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description A request for this video is already pending; the video is still uploading or processing (state draft or processing, or any upload, replacement, import or transcode of it unfinished); or an offer from the caller to the same recipient ended — refused, or withdrawn by the caller — in the last 24 hours. */
+            /** @description A request for this video is already pending; the video is still uploading or processing (state draft or processing, or any upload, replacement, import or transcode of it unfinished); or an offer from this owner to the same recipient was refused or withdrawn in the last 24 hours. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22568,7 +22600,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description No pending offer of this video by the caller. */
+            /** @description No pending offer of this video that the caller can withdraw. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -25426,6 +25458,49 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    getVideoMoveTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current channel ID and all of the owner's channels. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoMoveTargets"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires a moderator or administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Local video not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

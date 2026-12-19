@@ -407,6 +407,7 @@ export type BlockedRemoteVideoListResponse = Schemas["BlockedRemoteVideoListResp
 export type ReportStatusFilter = NonNullable<
   NonNullable<operations["listReports"]["parameters"]["query"]>["status"]
 >;
+export type VideoMoveTargets = Schemas["VideoMoveTargets"];
 export type AdminVideo = Schemas["AdminVideo"];
 export type AdminVideoListResponse = Schemas["AdminVideoListResponse"];
 /** The 18-key ordering enum GET /admin/videos accepts (`published_at` aliases `created_at`). */

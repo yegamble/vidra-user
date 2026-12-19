@@ -282,11 +282,24 @@ export function VideoRow({
   if (mode === "edit") {
     return (
       <li className="flex flex-col gap-3 px-4 py-4">
-        {transferable ? (
-          <Button className="self-end" variant="secondary" aria-haspopup="dialog" disabled={busy}
-            onClick={() => setTransferring(true)}>
-            {t("studio.transfer.title")}
-          </Button>
+        {canMove || transferable ? (
+          <div className="flex flex-wrap items-end justify-end gap-3">
+            {canMove ? (
+              <div className="min-w-0 flex-[1_1_14rem]">
+                <Select label={t("studio.edit.channel")} value={channelId} disabled={busy}
+                  onChange={(e) => setChannelId(e.target.value)} aria-label={t("studio.edit.channelLabel")}>
+                  {moveTargets.map((c) => (
+                    <option key={c.id} value={c.id}>{c.display_name || c.handle} (@{c.handle})</option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
+            {transferable ? (
+              <Button variant="secondary" aria-haspopup="dialog" disabled={busy} onClick={() => setTransferring(true)}>
+                {t("studio.transfer.title")}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {transferDialog}
         <Input
@@ -345,20 +358,6 @@ export function VideoRow({
             {t("studio.edit.passwordProtected")}
           </option>
         </Select>
-        {canMove ? (
-          <Select
-            label={t("studio.edit.channel")}
-            value={channelId}
-            onChange={(e) => setChannelId(e.target.value)}
-            aria-label={t("studio.edit.channelLabel")}
-          >
-            {moveTargets.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.display_name || c.handle} (@{c.handle})
-              </option>
-            ))}
-          </Select>
-        ) : null}
         {/* Password management (CORE-17) appears when privacy is password; it
             reports its count up so the Save guard can block an empty set. */}
         {!basicOnly && privacy === "password" ? (

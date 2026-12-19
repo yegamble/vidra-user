@@ -1681,6 +1681,11 @@ describe("api endpoints", () => {
     });
   });
 
+  it("loads the owner’s channels for a local video through the staff route", async () => {
+    await api.getVideoMoveTargets("v 1");
+    expect(calledUrl()).toContain("/api/v1/admin/videos/v%201/move-targets");
+  });
+
   it("runVideoTranscoding POSTs the selected recovery target", async () => {
     await api.runVideoTranscoding("v 1", "web_video");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

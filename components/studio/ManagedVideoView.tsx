@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
 import { useSession } from "@/components/auth/AuthProvider";
@@ -9,55 +9,32 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 import { api } from "@/lib/api";
-import type { Video, VideoConfigResponse } from "@/lib/api";
+import { useApiResource } from "@/lib/use-api-resource";
 
-import { type Status } from "./shared";
+import { useStudio } from "./StudioContext";
 import { VideoRow } from "./VideoRow";
 
 // ManagedVideoView is the full-page single-video management surface reached via
 // `/studio?video=<id>` — the moderator deep link (and an owner's "Manage" link
 // from the dashboard). The studio nav is hidden in this mode (the layout gates
 // on the video param). An owner sees the full edit surface; a privileged
-// moderator managing someone else's video edits metadata only (basicOnly).
+// moderator can move and transfer videos without getting owner media tools.
 export function ManagedVideoView({ videoId }: { videoId: string }) {
   const t = useT();
   const { user } = useSession();
   const privileged = user?.role === "admin" || user?.role === "moderator";
-  const [status, setStatus] = useState<Status>("loading");
-  const [video, setVideo] = useState<Video | null>(null);
-  const [config, setConfig] = useState<VideoConfigResponse | null>(null);
-  const [basicOnly, setBasicOnly] = useState(false);
+  const { channels, status: studioStatus } = useStudio();
+  const { data: video, status, setData: setVideo } = useApiResource(
+    (signal) => api.getVideo(videoId, undefined, signal), [videoId],
+  );
+  const { data: config } = useApiResource((signal) => api.getVideoConfig(signal));
+  const targets = useApiResource(
+    (signal) => privileged ? api.getVideoMoveTargets(videoId, signal) : Promise.resolve(null),
+    [privileged, videoId],
+  );
   const [deleted, setDeleted] = useState(false);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([
-      api.getVideo(videoId, undefined, controller.signal),
-      api.getVideoConfig(controller.signal).catch(() => null),
-      api.getMyChannels(controller.signal).catch((err: unknown) => {
-        if (privileged) return { channels: [] };
-        throw err;
-      }),
-    ])
-      .then(([detail, videoConfig, channels]) => {
-        const owned = channels.channels.some((channel) => channel.id === detail.channel_id);
-        if (!owned && !privileged) {
-          setStatus("error");
-          return;
-        }
-        setVideo(detail);
-        setConfig(videoConfig);
-        setBasicOnly(privileged && !owned);
-        setStatus("ready");
-      })
-      .catch((err: unknown) => {
-        void err;
-        if (!controller.signal.aborted) setStatus("error");
-      });
-    return () => controller.abort();
-  }, [privileged, videoId]);
-
-  if (status === "loading") {
+  if (status === "loading" || studioStatus === "loading") {
     return (
       <div className="flex justify-center py-24">
         <Spinner label={t("studio.manage.loading")} />
@@ -76,7 +53,8 @@ export function ManagedVideoView({ videoId }: { videoId: string }) {
       />
     );
   }
-  if (status === "error" || !video) {
+  const managed = channels.find((channel) => channel.id === video?.channel_id);
+  if (!video || (!managed && !privileged)) {
     return <ErrorState message={t("studio.manage.unavailable")} />;
   }
 
@@ -96,12 +74,17 @@ export function ManagedVideoView({ videoId }: { videoId: string }) {
           {t("studio.manage.fullStudio")}
         </Link>
       </div>
+      {targets.status === "error" ? (
+        <ErrorState message={t("studio.manage.channelError")} onRetry={targets.retry} />
+      ) : null}
       <ul className="overflow-hidden rounded-2xl bg-surface-muted">
         <VideoRow
           video={video}
           config={config}
+          channels={targets.data?.channels ?? channels}
+          canTransfer={privileged || Boolean(user && managed?.owner_id === user.id)}
           initiallyEditing
-          basicOnly={basicOnly}
+          basicOnly={!managed}
           onUpdated={setVideo}
           onDeleted={() => setDeleted(true)}
         />
