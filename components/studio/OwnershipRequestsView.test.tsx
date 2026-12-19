@@ -62,7 +62,7 @@ describe("OwnershipRequestsView", () => {
     render(<OwnershipRequestsView channels={mine} />);
 
     const row = (await screen.findByText("Gift Clip")).closest("li")!;
-    expect(within(row).getByText(/Ada/)).toBeTruthy();
+    expect(within(row).getByText(/Owner at time of request · Ada/)).toBeTruthy();
     fireEvent.change(within(row).getByLabelText("Accept into channel"), { target: { value: "c2" } });
     fireEvent.click(within(row).getByRole("button", { name: "Accept" }));
 

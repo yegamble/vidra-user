@@ -30,6 +30,7 @@ vi.mock("@/components/ThumbnailManager", () => ({
 }));
 
 import { VideoRow } from "@/components/studio/VideoRow";
+import { ToastProvider } from "@/components/ui/Toast";
 import type { Channel, Video } from "@/lib/api";
 
 afterEach(cleanup);
@@ -139,6 +140,55 @@ describe("VideoRow — move to another channel", () => {
   const B = channel("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "beta");
   // A channel the caller edits for SOMEONE ELSE: never a move target.
   const C = channel("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "gamma", "owner-2");
+
+  it("moves from the list without overwriting metadata, and keeps the new channel on the next edit", async () => {
+    const video = row({ channel_id: A.id });
+    const moved = row({ channel_id: B.id });
+    const onUpdated = vi.fn();
+    const item = (v: Video) => (
+      <ToastProvider>
+        <VideoRow video={v} config={null} channels={[A, B, C]} basicOnly canTransfer
+          onUpdated={onUpdated} onDeleted={() => {}} />
+      </ToastProvider>
+    );
+    updateVideo.mockReset().mockResolvedValue(moved);
+    getVideo.mockReset().mockResolvedValue(moved);
+    const { rerender } = render(item(video));
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    const target = screen.getByLabelText("Destination channel") as HTMLSelectElement;
+    expect(Array.from(target.options, (option) => option.value)).toEqual([B.id]);
+    fireEvent.click(screen.getByRole("button", { name: "Move video" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(moved));
+    expect(updateVideo).toHaveBeenCalledWith(video.id, { channel_id: B.id });
+    expect(getVideo).not.toHaveBeenCalled();
+    expect(screen.getByText("Moved to @beta.")).toBeTruthy();
+    rerender(item(moved));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect((await screen.findByLabelText("Edit channel") as HTMLSelectElement).value).toBe(B.id);
+    fireEvent.click(screen.getByRole("button", { name: "Transfer ownership" }));
+    expect(screen.getByLabelText("Recipient's username")).toBeTruthy();
+  });
+
+  it("keeps the chosen destination on a failed move and lets the user cancel", async () => {
+    const D = channel("d", "delta");
+    const onUpdated = vi.fn();
+    updateVideo.mockReset().mockRejectedValue(new Error("offline"));
+    render(
+      <ToastProvider>
+        <VideoRow video={row({ channel_id: A.id })} config={null} channels={[A, B, D]}
+          onUpdated={onUpdated} onDeleted={() => {}} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    const target = screen.getByLabelText("Destination channel") as HTMLSelectElement;
+    fireEvent.change(target, { target: { value: D.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Move video" }));
+    await screen.findByRole("alert");
+    expect(target.value).toBe(D.id);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
 
   function renderEditing(channels: Channel[] | undefined, onUpdated = vi.fn()) {
     render(

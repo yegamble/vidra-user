@@ -26,14 +26,17 @@ vi.mock("./VideoRow", () => ({
     video,
     leading,
     canTransfer,
+    onUpdated,
   }: {
-    video: { title: string };
+    video: { title: string; channel_id?: string };
     leading?: React.ReactNode;
     canTransfer?: boolean;
+    onUpdated: (v: typeof video) => void;
   }) => (
-    <li data-transfer={canTransfer ? "yes" : "no"}>
+    <li data-transfer={canTransfer ? "yes" : "no"} data-channel={video.channel_id}>
       {leading}
-      {video.title}
+      <span>{video.title}</span>
+      <button onClick={() => onUpdated({ ...video, channel_id: "c2" })}>Move to Ada Two</button>
     </li>
   ),
 }));
@@ -134,6 +137,24 @@ describe("MyVideosManager filters", () => {
 
 describe("MyVideosManager channel scope", () => {
   const [c1] = channels as unknown as { id: string; handle: string }[];
+
+  it("drops moved videos and their selection from a scoped list and links to incoming requests", async () => {
+    render(<MyVideosManager config={null} channels={channels} defaultChannel={c1 as never} />);
+    const item = (await screen.findByText("Clip 0")).closest("li")!;
+    fireEvent.click(within(item).getByRole("checkbox"));
+    fireEvent.click(within(item).getByText("Move to Ada Two"));
+    expect(screen.queryByText("Clip 0")).toBeNull();
+    expect(screen.getByText("2 videos")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ownership requests" }).getAttribute("href")).toBe("/studio/ownership");
+  });
+
+  it("keeps a moved video in All channels with the new channel", async () => {
+    nav.params = new URLSearchParams("mv_channel=all");
+    render(<MyVideosManager config={null} channels={channels} />);
+    const item = (await screen.findByText("Clip 0")).closest("li")!;
+    fireEvent.click(within(item).getByText("Move to Ada Two"));
+    expect(screen.getByText("Clip 0").closest("li")?.dataset.channel).toBe("c2");
+  });
 
   it("lists the studio's current channel through the per-channel endpoint until a filter is set", async () => {
     render(<MyVideosManager config={null} channels={channels} defaultChannel={c1 as never} />);

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
 import { PlaylistIcon, SearchIcon, TrashIcon } from "@/components/icons";
-import { Alert, Button, Dropdown, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "@/components/ui";
+import { Alert, Button, Dropdown, EmptyState, ErrorState, Input, LinkButton, Modal, Select, Spinner } from "@/components/ui";
 import { ListTail } from "@/components/ui/ListTail";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import type { Channel, Video, VideoConfigResponse, VideoPrivacy, VideoState } from "@/lib/api";
@@ -169,6 +169,11 @@ export function MyVideosManager({
   const titles = useMemo(() => new Map(videos.map((v) => [v.id, v.title])), [videos]);
   const chosen = videos.filter((v) => selected.has(v.id));
 
+  function removeRow(id: string) {
+    list.drop((v) => v.id !== id);
+    if (selected.has(id)) toggle(id);
+  }
+
   async function runBulk(
     body: { action: "delete" } | { action: "set_privacy"; privacy: VideoPrivacy },
         verb: "deleted" | "updated",
@@ -229,11 +234,13 @@ export function MyVideosManager({
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-bold tracking-tight">{t("studio.list.title")}</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto text-[15px] font-bold tracking-tight">{t("studio.list.title")}</h2>
+        <LinkButton href="/studio/ownership" variant="ghost" size="sm">
+          {t("studio.own.heading")}
+        </LinkButton>
         <Button variant="secondary" size="sm" onClick={list.reload}>
-                    {t("studio.list.refresh")}
-
+          {t("studio.list.refresh")}
         </Button>
       </div>
 
@@ -377,8 +384,12 @@ export function MyVideosManager({
                   onChange={() => toggle(v.id)}
                 />
               }
-              onUpdated={(u) => list.patch((rows) => rows.map((x) => (x.id === u.id ? u : x)))}
-              onDeleted={() => list.drop((x) => x.id !== v.id)}
+              onUpdated={(u) =>
+                channelId && u.channel_id && channelId !== u.channel_id
+                  ? removeRow(u.id)
+                  : list.patch((rows) => rows.map((x) => (x.id === u.id ? u : x)))
+              }
+              onDeleted={() => removeRow(v.id)}
             />
           ))}
         </ul>
