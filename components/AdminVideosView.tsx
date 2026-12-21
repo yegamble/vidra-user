@@ -6,6 +6,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { AdminPagination } from "@/components/admin/AdminControls";
+import { DirectMoveDialog } from "@/components/admin/DirectMoveDialog";
 import { AdminTable, type AdminTableColumn } from "@/components/admin/AdminTable";
 import { ListBoundary } from "@/components/admin/ListBoundary";
 import { ListSearch, ListToolbar, type SortOption } from "@/components/admin/ListToolbar";
@@ -37,6 +38,7 @@ import {
 } from "@/components/ui/FilterChips";
 import { FilterField, FilterPanel } from "@/components/ui/FilterPanel";
 import { Input } from "@/components/ui/Input";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   api,
   errorMessage,
@@ -721,13 +723,30 @@ function StaffMoveDialog({ video, onMoved, onClose, onTransfer }: {
   onTransfer?: () => void;
 }) {
   const t = useT();
+  const [owner, setOwner] = useState<"current" | "other">("current");
   const { data, status, retry } = useApiResource(
     (signal) => api.getVideoMoveTargets(video.id, signal), [video.id],
   );
+  const ownerPicker = (busy: boolean) => onTransfer && (
+    <SegmentedControl fullWidth label={t("studio.move.owner")} value={owner}
+      disabled={busy} onChange={setOwner}
+      options={[
+        { value: "current", label: t("studio.move.current") },
+        { value: "other", label: t("studio.move.other") },
+      ]} />
+  );
+  if (data && onTransfer && owner === "other") {
+    const source = data.channels.find((channel) => channel.id === data.channel_id);
+    return (
+      <DirectMoveDialog video={{ ...video, channel_handle: source?.handle ?? video.channel_handle }}
+        fromChannelId={data.channel_id} ownerPicker={ownerPicker}
+        onMoved={onMoved} onClose={onClose} />
+    );
+  }
   if (data && data.channels.length > 1) {
     return (
       <MoveVideoDialog video={{ ...video, channel_id: data.channel_id }}
-        channels={data.channels} onMoved={onMoved} onClose={onClose} />
+        channels={data.channels} ownerPicker={ownerPicker} onMoved={onMoved} onClose={onClose} />
     );
   }
   return (
@@ -738,6 +757,8 @@ function StaffMoveDialog({ video, onMoved, onClose, onTransfer }: {
         <ErrorState message={t("studio.manage.channelError")} onRetry={retry} />
       ) : (
         <div className="flex flex-col items-start gap-4">
+          <p className="text-sm font-semibold wrap-anywhere text-fg">{video.title}</p>
+          {ownerPicker(false)}
           <p className="text-sm text-fg">{t("studio.move.empty")}</p>
           {onTransfer && <Button onClick={onTransfer}>{t("studio.transfer.title")}</Button>}
         </div>

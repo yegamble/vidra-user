@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useT } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
@@ -11,20 +11,21 @@ import { api, errorMessage, type Channel, type Video } from "@/lib/api";
 
 export type MoveChannel = Pick<Channel, "id" | "owner_id" | "display_name" | "handle">;
 
-// Moving a video preserves ownership. Even editors of both channels must
-// use an ownership request to cross accounts.
+// A normal video edit can only move between the same owner's channels,
+// even if the editor can manage channels on multiple accounts.
 export function moveChannels(channelId: string | undefined, channels: MoveChannel[] = []) {
   const owner = channels.find((c) => c.id === channelId)?.owner_id;
   return owner ? channels.filter((c) => c.owner_id === owner) : [];
 }
 
 export function MoveVideoDialog({
-  video, channels, onMoved, onClose,
+  video, channels, onMoved, onClose, ownerPicker,
 }: {
   video: Pick<Video, "id" | "title" | "channel_id">;
   channels: MoveChannel[];
   onMoved: (updated: Video) => void;
   onClose: () => void;
+  ownerPicker?: (busy: boolean) => ReactNode;
 }) {
   const t = useT();
   const { toast } = useToast();
@@ -58,6 +59,7 @@ export function MoveVideoDialog({
           <p className="font-semibold text-fg">{video.title}</p>
           {source ? <p className="text-fg-muted">@{source.handle}</p> : null}
         </div>
+        {ownerPicker?.(busy)}
         {targets.length ? (
           <Select label={t("studio.move.destination")} value={target?.id ?? ""} disabled={busy}
             onChange={(e) => { setSelected(e.target.value); setError(null); }}
