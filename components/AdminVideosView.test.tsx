@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getAdminVideos: vi.fn(),
   getVideoMoveTargets: vi.fn(),
+  moveVideoDirectly: vi.fn(),
   updateVideo: vi.fn(),
   giveVideoOwnership: vi.fn(),
   cancelVideoOwnership: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock("@/lib/api", () => ({
   api: {
     getAdminVideos: mocks.getAdminVideos,
     getVideoMoveTargets: mocks.getVideoMoveTargets,
+    moveVideoDirectly: mocks.moveVideoDirectly,
     updateVideo: mocks.updateVideo,
     giveVideoOwnership: mocks.giveVideoOwnership,
     cancelVideoOwnership: mocks.cancelVideoOwnership,
@@ -223,6 +225,90 @@ describe("AdminVideosView", () => {
     expect(mocks.giveVideoOwnership).toHaveBeenCalledWith(local.id, "bob");
     expect(mocks.cancelVideoOwnership).toHaveBeenCalledWith(local.id);
     expect(mocks.updateVideo).not.toHaveBeenCalled();
+  });
+
+  const source = { id: "a", owner_id: "owner", handle: "ada", display_name: "Ada Films" };
+  const target = { id: "b", owner_id: "bob-id", handle: "shorts", display_name: "Shorts" };
+
+  async function openDirectMove(channels = [source]) {
+    mocks.getVideoMoveTargets.mockResolvedValueOnce({ channel_id: "a", channels });
+    render(<ToastProvider><AdminVideosView /></ToastProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Actions for Local film" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to another channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Another user" }));
+    return screen.getByLabelText("Recipient's username");
+  }
+
+  it("directly moves a single-channel owner's video after reviewing the new owner and channel", async () => {
+    const input = await openDirectMove();
+    mocks.getVideoMoveTargets.mockResolvedValueOnce({
+      channel_id: "a", channels: [{ ...target, id: "c", handle: "films" }, target],
+    });
+    fireEvent.change(input, { target: { value: " @bob " } });
+    fireEvent.click(screen.getByRole("button", { name: "Find channels" }));
+    const picker = await screen.findByLabelText("Destination channel");
+    expect(mocks.getVideoMoveTargets).toHaveBeenLastCalledWith(local.id, expect.any(AbortSignal), "bob");
+    fireEvent.change(picker, { target: { value: "b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/@bob/).textContent).toContain("@shorts");
+    expect(dialog.getByText(/without approval/)).toBeTruthy();
+    expect(mocks.moveVideoDirectly).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Move now" }));
+    await waitFor(() => expect(mocks.getAdminVideos).toHaveBeenCalledTimes(2));
+    expect(mocks.moveVideoDirectly).toHaveBeenCalledWith(local.id, {
+      from_channel_id: "a", channel_id: "b", username: "bob",
+    });
+    expect(mocks.giveVideoOwnership).not.toHaveBeenCalled();
+    expect(mocks.updateVideo).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("drops the destination when the username changes and refuses a stale source", async () => {
+    const input = await openDirectMove([source, { ...source, id: "d" }]);
+    mocks.getVideoMoveTargets.mockResolvedValueOnce({ channel_id: "a", channels: [target] })
+      .mockResolvedValueOnce({ channel_id: "moved", channels: [target] });
+    fireEvent.change(input, { target: { value: "bob" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find channels" }));
+    expect(await screen.findByLabelText("Destination channel")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "eve" } });
+    expect(screen.queryByLabelText("Destination channel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Find channels" }));
+    expect(await screen.findByText(/video has moved/i)).toBeTruthy();
+    expect(screen.queryByLabelText("Destination channel")).toBeNull();
+    expect(mocks.moveVideoDirectly).not.toHaveBeenCalled();
+  });
+
+  it("aborts an outdated lookup and keeps a failed move open for correction", async () => {
+    const input = await openDirectMove();
+    mocks.getVideoMoveTargets.mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce({ channel_id: "a", channels: [target] });
+    mocks.moveVideoDirectly.mockRejectedValueOnce(new Error("quota"));
+    fireEvent.change(input, { target: { value: "eve" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find channels" }));
+    await waitFor(() => expect(mocks.getVideoMoveTargets).toHaveBeenCalledTimes(2));
+    const lookup = mocks.getVideoMoveTargets.mock.calls[1][1] as AbortSignal;
+    fireEvent.change(input, { target: { value: "bob" } });
+    expect(lookup.aborted).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Find channels" }));
+    await screen.findByLabelText("Destination channel");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move now" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/could not move/i);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect((screen.getByLabelText("Recipient's username") as HTMLInputElement).value).toBe("bob");
+    expect(mocks.getAdminVideos).toHaveBeenCalledTimes(1);
+    expect(mocks.moveVideoDirectly).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["draft", "processing"])("hides direct moves for a %s video", async (state) => {
+    mocks.getAdminVideos.mockResolvedValueOnce({ videos: [{ ...local, state }], total: 1 });
+    mocks.getVideoMoveTargets.mockResolvedValueOnce({ channel_id: "a", channels: [source] });
+    render(<ToastProvider><AdminVideosView /></ToastProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Actions for Local film" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to another channel" }));
+    expect(await screen.findByText(/No other channels/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Another user" })).toBeNull();
   });
 
   it("keeps move and transfer out of federated rows", async () => {
