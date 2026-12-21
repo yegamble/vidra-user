@@ -4291,12 +4291,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List channels owned by a local video's owner
-         * @description Includes the current channel. Only moderators and administrators may list these channels.
+         * List a local video's possible destination channels
+         * @description Moderators and administrators can list the current owner's channels or supply another local username to list that recipient's channels. channel_id always identifies the video's current source channel.
          */
         get: operations["getVideoMoveTargets"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a video directly to a different user's channel
+         * @description Administrators and moderators can change ownership immediately without recipient approval. Pending offers expire. The destination channel must belong to the named active local account. The recipient's storage limits apply. Use PATCH /videos/{id} for moves within one account.
+         */
+        post: operations["moveVideoDirectly"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25463,7 +25483,10 @@ export interface operations {
     };
     getVideoMoveTargets: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Exact local username of the new owner, case-insensitive. */
+                username?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -25472,7 +25495,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The current channel ID and all of the owner's channels. */
+            /** @description The source channel ID and channels owned by the selected account. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -25495,8 +25518,94 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Local video not found. */
+            /** @description Local video or eligible recipient not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ownership changes are unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    moveVideoDirectly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Destination account username. */
+                    username: string;
+                    /**
+                     * Format: uuid
+                     * @description Source returned by move-targets.
+                     */
+                    from_channel_id: string;
+                    /**
+                     * Format: uuid
+                     * @description Channel receiving the video.
+                     */
+                    channel_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The video has moved and the destination account now owns it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires a moderator or administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Video, eligible recipient or destination channel not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The source changed or media work is still in progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request fields or insufficient recipient quota. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ownership changes are unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

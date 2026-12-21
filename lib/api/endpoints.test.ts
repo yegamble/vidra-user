@@ -1683,7 +1683,21 @@ describe("api endpoints", () => {
 
   it("loads the owner’s channels for a local video through the staff route", async () => {
     await api.getVideoMoveTargets("v 1");
-    expect(calledUrl()).toContain("/api/v1/admin/videos/v%201/move-targets");
+    expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/videos/v%201/move-targets");
+  });
+
+  it("looks up another local user's channels for a direct move", async () => {
+    await api.getVideoMoveTargets("v 1", undefined, "alex");
+    expect(calledUrl()).toContain("/api/v1/admin/videos/v%201/move-targets?username=alex");
+  });
+
+  it("sends the selected recipient, source and destination to the staff move route", async () => {
+    const move = { username: "alex", from_channel_id: "before", channel_id: "after" };
+    await api.moveVideoDirectly("v 1", move);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/admin/videos/v%201/move");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(move);
   });
 
   it("runVideoTranscoding POSTs the selected recovery target", async () => {

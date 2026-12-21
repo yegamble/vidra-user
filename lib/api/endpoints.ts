@@ -58,6 +58,7 @@ import type {
   SystemStatus,
   AdminVideoListResponse,
   VideoMoveTargets,
+  DirectVideoMove,
   AdminVideoScope,
   AdminVideoSort,
   BlockedRemoteVideoListResponse,
@@ -3224,10 +3225,16 @@ export const api = {
       signal,
     }),
 
-  getVideoMoveTargets: (id: string, signal?: AbortSignal) =>
+  getVideoMoveTargets: (id: string, signal?: AbortSignal, username?: string) =>
     apiRequest<VideoMoveTargets>(
       `/api/v1/admin/videos/${encodeURIComponent(id)}/move-targets`,
-      { signal },
+      { signal, query: { username } },
+    ),
+
+  moveVideoDirectly: (id: string, body: DirectVideoMove) =>
+    apiRequest<void>(
+      `/api/v1/admin/videos/${encodeURIComponent(id)}/move`,
+      { method: "POST", body },
     ),
 
   /** POST /admin/videos/{id}/transcoding — moderator/admin recovery transcode from the retained original. */
