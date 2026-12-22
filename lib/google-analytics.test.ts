@@ -127,3 +127,14 @@ describe("GA4 transport", () => {
     expect(views()).toEqual([]);
   });
 });
+
+it("allows bounded content return stages on watch pages", () => {
+  history.replaceState(null, "", "/videos/one");
+  syncGoogleAnalytics("G-PLAY123", location.pathname, "nonce");
+  for (const stage of ["handoff", "frame_5s", "retry_manual", "recovered_manual", "resume_unsafe"]) {
+    sendVastMetric("pre", stage);
+  }
+  expect(views().map(row => row[1])).toEqual([
+    "vast_pre_handoff", "vast_pre_frame_5s", "vast_pre_retry_manual", "vast_pre_recovered_manual",
+  ]);
+});

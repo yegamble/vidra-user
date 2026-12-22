@@ -43,6 +43,8 @@ const vastStages = new Set([
   "playable", "ad_playing", "impression_attempt", "impression_missing", "impression_error",
   "ten_seconds", "skip", "complete", "media_error", "media_fallback", "play_blocked",
   "resume", "resume_error", "too_short",
+  "handoff", "frame_5s", "no_frame_5s", "frame_late", "handoff_left", "handoff_paused",
+  "resume_aborted", "resume_blocked", "resume_other", "retry_auto", "retry_manual", "recovered_auto", "recovered_manual",
 ]);
 
 /** Only the existing consent-gated tag can collect events. Its queue is ready
