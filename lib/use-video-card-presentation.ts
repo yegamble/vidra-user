@@ -27,7 +27,7 @@ export type VideoCardPresentation = {
   restrictedHidden: boolean;
   /** Instance/user policy is `blur`: blur + badge the poster (and suppress the preview). */
   blurSensitive: boolean;
-  /** Policy is `blur` or `warn`: show the "Sensitive" badge. */
+  /** Flag gated content, including a stale result now subject to `hide`. */
   markSensitive: boolean;
   /** Hover-preview policy for this card (see below). */
   previewEligible: boolean;
@@ -72,8 +72,8 @@ export type VideoCardPresentationOptions = {
  *
  * Sensitive presentation: under the effective `blur` policy a sensitive video's
  * poster is blurred and badged; under `warn` it is badged only; `display` (and
- * `hide`, which is enforced server-side, or an unknown policy) applies no client
- * treatment. Restricted Mode hides the tile outright.
+ * an unknown policy) applies no badge. Only an explicit display policy permits
+ * autoplay of sensitive content. Restricted Mode hides the tile outright.
  *
  * The preview is deliberately local-only: a federated stream_url may be HLS and
  * requires the remote hls.js pipeline rather than a raw media src, and
@@ -104,7 +104,7 @@ export function useVideoCardPresentation(
   const signInRequired = video.sign_in_required === true;
   const sensitive = isSensitiveVideo(video);
   const blurSensitive = sensitive && policy === "blur";
-  const markSensitive = sensitive && (policy === "blur" || policy === "warn");
+  const markSensitive = sensitive && (policy === "blur" || policy === "warn" || policy === "hide");
 
   const previewEligible =
     previewFeatureEnabled &&
@@ -115,7 +115,7 @@ export function useVideoCardPresentation(
     video.privacy !== "password" &&
     video.privacy !== "internal" &&
     !signInRequired &&
-    !blurSensitive;
+    (!sensitive || (policy === "display" && !restrictedMode));
 
   // > 0 guard: a sub-second clip probes to 0 whole seconds, and a "0:00" badge is
   // noise rather than information.

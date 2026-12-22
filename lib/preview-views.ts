@@ -9,7 +9,12 @@ const PROGRESS_INTERVAL = 10;
  * evidence: accumulate visible playback for this activation only. The normal
  * view endpoint deduplicates a subsequent watch-page play for the same viewer.
  */
-export function observePreviewView(media: HTMLVideoElement, videoId: string, saveHistory: boolean) {
+export function observePreviewView(
+  media: HTMLVideoElement,
+  videoId: string,
+  mode: "inline" | "resume" | "clip",
+  stopPreview: () => void,
+) {
   const controller = new AbortController();
   const { signal } = controller;
   let visible = typeof IntersectionObserver === "undefined";
@@ -22,7 +27,7 @@ export function observePreviewView(media: HTMLVideoElement, videoId: string, sav
   let savedAt = 0;
 
   function save() {
-    if (!saveHistory || !qualified || savedPosition === position) return;
+    if (mode !== "resume" || !qualified || savedPosition === position) return;
     savedPosition = position;
     savedAt = watched;
     void api.recordWatchProgress(videoId, position).catch(() => {});
@@ -53,11 +58,15 @@ export function observePreviewView(media: HTMLVideoElement, videoId: string, sav
     }
   }
 
-  const observer = visible ? null : new IntersectionObserver(([entry]) => {
+  const observer = visible ? null : new IntersectionObserver((entries) => {
+    const entry = entries[entries.length - 1];
+    // Keyboard focus can stay behind on a card after scrolling away.
+    if (entry.isIntersecting === false) return stopPreview();
     visible = entry.intersectionRatio >= 0.5;
     baseline();
-  }, { threshold: 0.5 });
+  }, { threshold: [0, 0.5] });
   observer?.observe(media);
+  if (mode === "clip") return () => observer?.disconnect();
   document.addEventListener("visibilitychange", baseline, { signal });
   media.addEventListener("playing", () => { playing = true; baseline(); }, { signal });
   for (const event of ["pause", "waiting", "seeking"]) {
