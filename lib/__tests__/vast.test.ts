@@ -28,6 +28,20 @@ describe("parseVast", () => {
       });
     } finally { probe.mockRestore(); }
   });
+  it("probes the declared codec and normalizes the MIME type without corrupting codec parameters", () => {
+    const files = '<MediaFile type="video/mp4" codec="av01.0.08M.08">/unsupported.mp4</MediaFile>'
+      + '<MediaFile type="Video/MP4; codecs=&quot;avc1.4D401F&quot;" codec="ignored">/supported.mp4</MediaFile>'
+      + '<MediaFile type="video/mp4" codec="avc1.42E01E">/other.mp4</MediaFile>';
+    const probe = vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation(type =>
+      type === 'video/mp4; codecs="avc1.4D401F"' ? "probably" : type === 'video/mp4; codecs="avc1.42E01E"' ? "maybe" : "");
+    try {
+      expect(parseVast(inline(linear(undefined, "", files)), base)).toMatchObject({
+        mediaUrl: "https://ads.example/supported.mp4", mediaFallbackUrl: "https://ads.example/other.mp4",
+      });
+      expect(probe).toHaveBeenCalledWith('video/mp4; codecs="av01.0.08M.08"');
+    } finally { probe.mockRestore(); }
+  });
+
   it("keeps progress beacons with their offset, even on a wrapper that has no duration", () => {
     const events = `<TrackingEvents>
       <Tracking event="progress" offset="00:00:10.000">/view</Tracking>

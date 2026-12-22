@@ -39,6 +39,9 @@ function pageFields(page: string) {
 
 const vastStages = new Set([
   "opportunity", "policy", "hidden", "cooldown", "request", "no_fill", "invalid_vast",
+  "tag_bad_url", "tag_fetch_failed", "tag_http_4xx", "tag_http_5xx", "tag_http_other", "tag_body_failed", "tag_internal",
+  "xml_oversize", "xml_empty", "xml_unsafe", "xml_malformed", "xml_not_vast",
+  "invalid_wrapper", "unsupported_creative", "invalid_duration", "no_compatible_media",
   "tag_error", "tag_timeout", "wrapper_exhausted", "wrapper_recovered", "cancelled",
   "playable", "ad_playing", "impression_attempt", "impression_missing", "impression_error",
   "ten_seconds", "skip", "complete", "media_error", "media_fallback", "play_blocked",
