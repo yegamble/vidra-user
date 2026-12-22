@@ -42,7 +42,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { VideoCardPreview, type VideoCardPreviewProps } from "./VideoCardPreview";
-import { VIDEO_CARD_PREVIEW_AUDIO_KEY } from "@/lib/video-card-preview-session";
+import { resetVideoCardPreviewSession, VIDEO_CARD_PREVIEW_AUDIO_KEY } from "@/lib/video-card-preview-session";
 import { installIntersectionObserver, observers } from "@/lib/test-intersection-observer";
 
 const BASE_PROPS: VideoCardPreviewProps = {
@@ -112,9 +112,54 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  resetVideoCardPreviewSession();
 });
 
 describe("VideoCardPreview", () => {
+  it("does not play a pending hover after the tab becomes hidden", () => {
+    renderPreview();
+    fireEvent.pointerEnter(screen.getByTestId("video-card-preview"), { pointerType: "mouse" });
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => vi.advanceTimersByTime(50));
+    expect(screen.queryByTestId("video-card-preview-media")).toBeNull();
+  });
+
+  it("does not activate on focus from a touch tap", () => {
+    renderPreview();
+    const link = screen.getByRole("link");
+    fireEvent.pointerDown(link, { pointerType: "touch" });
+    act(() => link.focus());
+    expect(screen.queryByTestId("video-card-preview-media")).toBeNull();
+  });
+
+  it.each(["resume", "clip"] as const)("stops a focused %s card when scrolled out of view", (mode) => {
+    installIntersectionObserver();
+    renderPreview({ mode });
+    act(() => screen.getByRole("link").focus());
+    expect(screen.getByTestId("video-card-preview-media")).toBeTruthy();
+    act(() => observers.at(-1)!.callback(
+      [{ intersectionRatio: 0, isIntersecting: false } as IntersectionObserverEntry], {} as IntersectionObserver,
+    ));
+    expect(screen.queryByTestId("video-card-preview-media")).toBeNull();
+  });
+
+  it("honors mute and CC changes when readable session storage runs out of space", () => {
+    window.sessionStorage.setItem(VIDEO_CARD_PREVIEW_AUDIO_KEY, "audible");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    const captions = [{ language: "en", label: "English", src: "/captions/en.vtt" }];
+    const first = renderPreview({ captions });
+    const media = hoverUntilActive();
+    fireEvent.click(screen.getByRole("button", { name: "Show preview captions" }));
+    expect(screen.getByRole("button", { name: "Hide preview captions" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mute preview" }));
+    expect(media.muted).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Hide preview captions" }));
+    first.unmount();
+    renderPreview({ captions, videoId: "v2" });
+    expect(hoverUntilActive().muted).toBe(true);
+    expect(screen.getByRole("button", { name: "Show preview captions" })).toBeTruthy();
+  });
+
   function playSeconds(media: HTMLVideoElement, seconds: number) {
     for (let i = 0; i < seconds; i++) {
       media.currentTime++;

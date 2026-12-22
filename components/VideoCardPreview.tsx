@@ -113,6 +113,7 @@ export function VideoCardPreview({
   const muted = useVideoCardPreviewMuted() || clip || soundBlocked;
   const captionsOn = useVideoCardPreviewCaptions() ?? muted;
   const scrubbed = useRef(false);
+  const touchTap = useRef(false);
   const storyboard = useStoryboard(videoId, hasStoryboard);
   // Hover previews are optional egress. Respect Save-Data and 2G/3G signals;
   // the normal thumbnail link remains unchanged on those connections.
@@ -156,14 +157,14 @@ export function VideoCardPreview({
       if (!allowed || active || hoverTimerRef.current !== null) return;
       hoverTimerRef.current = setTimeout(() => {
         hoverTimerRef.current = null;
-        setHoverActive(true);
+        if (document.visibilityState !== "hidden") setHoverActive(true);
       }, Math.max(0, hoverDelayMs));
     },
     [active, allowed, hoverDelayMs],
   );
 
   const beginFocus = useCallback(() => {
-    if (!allowed) return;
+    if (!allowed || touchTap.current || document.visibilityState === "hidden") return;
     clearHoverTimer();
     setHoverActive(true);
   }, [allowed, clearHoverTimer]);
@@ -194,8 +195,8 @@ export function VideoCardPreview({
 
   useEffect(() => {
     const media = videoRef.current;
-    if (active && !clip && media) return observePreviewView(media, videoId, mode === "resume");
-  }, [active, clip, mode, videoId]);
+    if (active && media) return observePreviewView(media, videoId, mode, stopPreview);
+  }, [active, mode, videoId, stopPreview]);
 
   useEffect(() => {
     const media = videoRef.current;
@@ -285,6 +286,9 @@ export function VideoCardPreview({
       data-preview-active={active ? "true" : "false"}
       onPointerEnter={beginHover}
       onPointerLeave={leaveSurface}
+      onPointerDownCapture={(event) => { touchTap.current = event.pointerType === "touch"; }}
+      onPointerCancel={() => { touchTap.current = false; }}
+      onClickCapture={() => { touchTap.current = false; }}
       onFocusCapture={beginFocus}
       onBlurCapture={leaveFocus}
       className={cn(
@@ -349,7 +353,7 @@ export function VideoCardPreview({
         href={watchHref}
         prefetch={false}
         aria-label={title}
-        className="focus-ring absolute inset-0 z-10 rounded-[inherit]"
+        className="absolute inset-0 z-10 rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--focus)]"
       >
         <span className="sr-only">{title}</span>
       </Link>
