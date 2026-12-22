@@ -551,7 +551,7 @@ function VideoCardPreviewTimeline({
         event.stopPropagation();
         onSeek(next);
       }}
-      className="focus-ring group/timeline relative flex h-9 w-full cursor-pointer touch-none select-none items-end pb-2"
+      className="focus-ring group/timeline relative flex h-9 w-full cursor-pointer touch-none select-none items-end pb-1"
     >
       <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-white/35 shadow-sm transition-[height] group-hover/timeline:h-2 group-focus/timeline:h-2">
         <div
@@ -563,10 +563,19 @@ function VideoCardPreviewTimeline({
       <div
         aria-hidden="true"
         data-testid="video-card-preview-playhead"
-        className="pointer-events-none absolute bottom-[5px] h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-white opacity-0 shadow-[0_1px_5px_rgba(0,0,0,0.65)] transition-opacity group-hover/timeline:opacity-100 group-focus/timeline:opacity-100"
+        className="pointer-events-none absolute bottom-px h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-white opacity-0 shadow-[0_1px_5px_rgba(0,0,0,0.65)] transition-opacity group-hover/timeline:opacity-100 group-focus/timeline:opacity-100"
         style={{ left: `${playedFraction * 100}%` }}
       />
 
+      {hasDuration && hoverFraction === null ? (
+        <span
+          aria-hidden="true"
+          data-testid="preview-remaining"
+          className="pointer-events-none absolute bottom-2 right-0 rounded bg-black/65 px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums text-white"
+        >
+          {formatDuration(Math.max(0, Math.ceil(duration - currentTime)))}
+        </span>
+      ) : null}
       {hoverFraction !== null ? (
         <div
           aria-hidden="true"

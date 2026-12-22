@@ -141,7 +141,7 @@ export function VideoCard({
               {/* Thumbnail badges remain theme-invariant media overlays. */}
               {video.ipfs_pinned === true ? (
                 <span
-                  className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-[3px] text-[10.5px] font-semibold leading-none tracking-[0.03em] text-white/90 backdrop-blur lg:left-auto lg:right-2"
+                  className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-[3px] text-[10.5px] font-semibold leading-none tracking-[0.03em] text-white/90 backdrop-blur lg:group-data-[preview-active=false]/preview:left-auto lg:group-data-[preview-active=false]/preview:right-2"
                   title="Mirrored to IPFS"
                 >
                   <IpfsIcon size={11} className="shrink-0 lg:hidden" />
@@ -157,7 +157,7 @@ export function VideoCard({
                 </span>
               ) : null}
               {duration !== null ? (
-                <span className="absolute bottom-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-white group-data-[preview-active=true]/preview:bottom-10">
+                <span className="absolute bottom-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-white group-data-[preview-active=true]/preview:hidden">
                   {formatDuration(duration)}
                 </span>
               ) : null}

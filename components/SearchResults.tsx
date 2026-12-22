@@ -240,7 +240,7 @@ function SearchResultRow({
                 </span>
               ) : null}
               {duration !== null ? (
-                <span className="absolute bottom-3 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-caption font-semibold tabular-nums text-white">
+                <span className="absolute bottom-3 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-caption font-semibold tabular-nums text-white group-data-[preview-active=true]/preview:hidden">
                   {formatDuration(duration)}
                 </span>
               ) : null}
