@@ -98,6 +98,9 @@ async function mockPreviewBrowse(page: Page) {
       },
     }),
   );
+  await page.route(/\/api\/v1\/videos\/v[12]$/, (route) =>
+    route.fulfill({ json: video(route.request().url().split("/").at(-1)!, "Progressive preview") }),
+  );
   await page.route(ORIGINAL, (route) =>
     route.fulfill({
       status: 200,
