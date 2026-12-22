@@ -9,7 +9,7 @@ import {
   hydratePlayerSettings,
   resetPlayerSettings,
 } from "@/lib/player-settings";
-import { resetVideoCardPreviewAudio } from "@/lib/video-card-preview-session";
+import { resetVideoCardPreviewSession } from "@/lib/video-card-preview-session";
 
 /**
  * Hydrate playback preferences once for the whole signed-in browsing session.
@@ -25,7 +25,7 @@ export function PlayerSettingsBootstrap() {
     if (status === "restoring") return;
     if (status !== "authed") {
       resetPlayerSettings();
-      resetVideoCardPreviewAudio();
+      resetVideoCardPreviewSession();
       return;
     }
 

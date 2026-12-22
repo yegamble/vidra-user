@@ -269,6 +269,7 @@ describe("SearchResults inline preview integration", () => {
     await screen.findByRole("heading", { name: "Search match" });
 
     expect(previewMocks.props.get("v1")?.previewEnabled).toBe(true);
+    expect(previewMocks.props.get("v1")?.mode).toBe("resume");
     expect(previewMocks.props.get("v1")?.src).toBe("/videos/v1/original");
     // Eligibility is a policy answer, not evidence a storyboard was generated;
     // a search hit carries no has_storyboard flag, so the row claims nothing.

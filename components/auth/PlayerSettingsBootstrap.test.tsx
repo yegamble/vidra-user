@@ -31,7 +31,9 @@ import {
 import {
   VIDEO_CARD_PREVIEW_AUDIO_KEY,
   readVideoCardPreviewMuted,
-  resetVideoCardPreviewAudio,
+  readVideoCardPreviewCaptions,
+  setVideoCardPreviewCaptions,
+  resetVideoCardPreviewSession,
   setVideoCardPreviewMuted,
 } from "@/lib/video-card-preview-session";
 
@@ -41,7 +43,7 @@ afterEach(() => {
   mocks.session.status = "restoring";
   mocks.session.user = null;
   unsettlePlayerSettingsForTests();
-  resetVideoCardPreviewAudio();
+  resetVideoCardPreviewSession();
 });
 
 describe("PlayerSettingsBootstrap", () => {
@@ -81,14 +83,16 @@ describe("PlayerSettingsBootstrap", () => {
     expect(arePlayerSettingsSettled()).toBe(true);
   });
 
-  it("returns preview audio to muted when the account session ends", () => {
+  it("resets preview sound and captions when the account session ends", () => {
     setVideoCardPreviewMuted(false);
+    setVideoCardPreviewCaptions(false);
     expect(readVideoCardPreviewMuted()).toBe(false);
     mocks.session.status = "anon";
 
     render(<PlayerSettingsBootstrap />);
 
     expect(readVideoCardPreviewMuted()).toBe(true);
+    expect(readVideoCardPreviewCaptions()).toBeNull();
     expect(window.sessionStorage.getItem(VIDEO_CARD_PREVIEW_AUDIO_KEY)).toBeNull();
   });
 });

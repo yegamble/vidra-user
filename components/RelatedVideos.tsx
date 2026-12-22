@@ -221,6 +221,7 @@ function RelatedRow({ video, onDeleted }: { video: Video; onDeleted: () => void 
           duration={duration}
           hasStoryboard={false}
           previewEnabled={previewEligible}
+          mode="clip"
           className="rounded-lg"
           posterClassName={cn(
             "transition-transform group-hover/preview:scale-[1.02]",
@@ -236,13 +237,13 @@ function RelatedRow({ video, onDeleted }: { video: Video; onDeleted: () => void 
               {markSensitive ? (
                 <span
                   title={video.sensitive_reason || undefined}
-                  className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-white group-data-[preview-active=true]/preview:bottom-10"
+                  className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-white"
                 >
                   Sensitive
                 </span>
               ) : null}
               {duration !== null ? (
-                <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-white group-data-[preview-active=true]/preview:bottom-10">
+                <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-white">
                   {formatDuration(duration)}
                 </span>
               ) : null}

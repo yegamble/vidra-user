@@ -106,6 +106,9 @@ async function mockPreviewBrowse(page: Page) {
       body: TINY_MP4,
     }),
   );
+  await page.route(/\/api\/v1\/videos\/v[12]\/watch-progress$/, (route) =>
+    route.fulfill({ json: { position_seconds: 0 } }),
+  );
   await page.route(CAPTION_LIST, (route) =>
     route.fulfill({
       json: {
@@ -174,11 +177,13 @@ test("inline card playback is hover-intent driven, captioned, seekable, and keep
   expect(storyboardHits).toEqual([]);
   await page.mouse.click(box.x + box.width * 0.7, box.y + box.height / 2);
   await expect.poll(() => firstMedia.evaluate((node: HTMLVideoElement) => node.currentTime)).toBeGreaterThan(6);
+  await expect(first.getByRole("link")).toHaveAttribute("href", /\?t=[6-9]$/);
 
   await first.getByRole("button", { name: "Unmute preview" }).click();
   await expect.poll(() => firstMedia.evaluate((node: HTMLVideoElement) => node.muted)).toBe(false);
 
   await second.hover();
+  await expect(firstMedia).not.toBeAttached();
   const secondMedia = second.getByTestId("video-card-preview-media");
   await expect(secondMedia).toBeAttached();
   await expect.poll(() => secondMedia.evaluate((node: HTMLVideoElement) => node.muted)).toBe(false);
