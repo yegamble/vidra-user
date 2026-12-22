@@ -2342,8 +2342,8 @@ export const api = {
   /**
    * POST /api/v1/videos/{id}/view — count a view for a video (optional auth;
    * always 204). The server owns the policy: it dedups per viewer and no-ops for
-   * a non-published video, so there is no client-side threshold. Fired once per
-   * watched video from the player's first play signal (see WatchView); it is
+   * a non-published video. WatchView fires on the first play signal, while a
+   * hover preview must meet the playback threshold in preview-views. It is
    * best-effort telemetry, so callers swallow failures.
    */
   recordVideoView: (id: string) =>

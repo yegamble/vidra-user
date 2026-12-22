@@ -149,7 +149,7 @@ export const settings = {
   "settings.playback.autoplay.title": "Autoplay next",
   "settings.playback.autoplay.desc": "Automatically play the next related video when one ends.",
   "settings.playback.previews.title": "Inline video previews",
-  "settings.playback.previews.desc": "Play videos inside cards when you hover. Previews start muted with captions and only work when enabled by the instance administrator. Until you choose, the administrator's instance default applies.",
+  "settings.playback.previews.desc": "Hover to play. This tab remembers your sound and caption choices. Watching 30 seconds or 95% of a shorter video counts as a view and may add it to your watch history. Silent looping clips never count. Your administrator must enable previews and sets the default until you choose.",
   "settings.playback.speed.title": "Default speed",
   "settings.playback.speed.desc": "The speed new videos start playing at.",
   "settings.playback.quality.title": "Default quality",

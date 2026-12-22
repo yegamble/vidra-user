@@ -152,7 +152,7 @@ export const settings = {
   "settings.playback.autoplay.title": "Lecture automatique de la suivante",
   "settings.playback.autoplay.desc": "Lire automatiquement la prochaine vidéo associée à la fin d’une vidéo.",
   "settings.playback.previews.title": "Aperçus vidéo dans les vignettes",
-  "settings.playback.previews.desc": "Lisez les vidéos dans les cartes au survol. Les aperçus démarrent sans son avec des sous-titres et nécessitent l’activation par l’administrateur de l’instance. Tant que vous n’avez pas choisi, le réglage par défaut de l’instance s’applique.",
+  "settings.playback.previews.desc": "Survolez une vidéo pour la lire. Cet onglet mémorise vos choix de son et de sous-titres. Regarder 30 secondes ou 95 % d’une vidéo plus courte compte comme une vue et peut l’ajouter à votre historique. Les extraits muets en boucle ne comptent jamais. L’administrateur doit activer les aperçus et définit le réglage par défaut tant que vous n’avez pas choisi.",
   "settings.playback.speed.title": "Vitesse par défaut",
   "settings.playback.speed.desc": "Vitesse utilisée au début de la lecture des nouvelles vidéos.",
   "settings.playback.quality.title": "Qualité par défaut",
