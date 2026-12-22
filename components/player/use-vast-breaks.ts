@@ -7,6 +7,8 @@ import { canPlayVast } from "@/lib/vast-cooldown";
 import { beginHandoff, stopHandoff } from "./content-handoff";
 import { dueBreakSlot } from "@/lib/vast-schedule";
 
+const MID_RETRY_DELAY_MS = 5 * 60_000;
+
 /** Mid/post-rolls retain the content element and its engine at the held position. */
 export function useVastBreaks(
   videoRef: RefObject<HTMLVideoElement | null>, id: string,
@@ -30,6 +32,7 @@ export function useVastBreaks(
     let heldAt = 0;
     let endSent = false;
     let lastSlot = -1;
+    let lastMidMiss: number | null = null;
     let shortReported = false;
     let postPlayed = false;
     let resume = true;
@@ -65,8 +68,11 @@ export function useVastBreaks(
       el.pause();
       void requestAd(kind, surface, url, controller.signal).then(ad => {
         if (controller.signal.aborted) return;
-        if (!ad) finish();
-        else setState({ id, active: true, placement: kind, ad });
+        if (!ad) {
+          // Suppress repeated pauses on this video without marking an ad played.
+          if (kind === "mid") lastMidMiss = Date.now();
+          finish();
+        } else setState({ id, active: true, placement: kind, ad });
       });
     };
     const hold = (event: Event) => {
@@ -87,9 +93,17 @@ export function useVastBreaks(
       // Clip boundaries stay with the embed's ordinary timeupdate listener: no slot at or past stopAt.
       const slot = dueBreakSlot({ first, interval: intervalSeconds, duration: el.duration, time: el.currentTime, stopAt, lastSlot });
       if (slot === null) return;
-      // Consumed before the cooldown check: a break inside the cooldown is skipped, not deferred.
+      // Consume the slot even when a time limit skips it, including after a seek.
       lastSlot = slot;
       if (!allowBreak("mid", surface)) return;
+      if (lastMidMiss !== null) {
+        const elapsed = Date.now() - lastMidMiss;
+        if (elapsed >= 0 && elapsed < MID_RETRY_DELAY_MS) {
+          reportBreak("mid", surface, "retry_delay");
+          return;
+        }
+        lastMidMiss = null;
+      }
       if (canPlayVast(cooldown)) start("mid", midrollUrl);
       else reportBreak("mid", surface, "cooldown");
     };

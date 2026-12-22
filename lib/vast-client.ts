@@ -1,7 +1,15 @@
-import { parseVastResponse, type VastChoice, type VastDocument } from "./vast";
+import { parseVastResponse, type VastChoice, type VastDocument, type VastRejection } from "./vast";
 export type { VastDocument } from "./vast";
-export type VastLoadEvent = "no_fill" | "invalid_vast" | "tag_error" | "tag_timeout" | "wrapper_exhausted" | "wrapper_recovered";
-type Resolution = { ad: VastDocument; event?: "wrapper_recovered" } | Exclude<VastLoadEvent, "wrapper_recovered">;
+
+type TagFailure = "tag_bad_url" | "tag_fetch_failed" | "tag_http_4xx" | "tag_http_5xx"
+  | "tag_http_other" | "tag_body_failed" | "tag_internal";
+type InvalidResponse = VastRejection | "xml_oversize";
+type Resolution =
+  | { ad: VastDocument; event?: "wrapper_recovered" }
+  | { event: "tag_error"; detail: TagFailure }
+  | { event: "invalid_vast"; detail: InvalidResponse }
+  | { event: "no_fill" | "tag_timeout" | "wrapper_exhausted" };
+export type VastLoadEvent = NonNullable<Resolution["event"]> | TagFailure | InvalidResponse;
 
 const MAX_XML_BYTES = 1024 * 1024;
 const MAX_WRAPPERS = 3;
@@ -18,7 +26,8 @@ function httpUrl(value: string, base?: string): string | null {
 }
 
 async function readXml(response: Response, signal: AbortSignal): Promise<string | null> {
-  if (Number(response.headers.get("Content-Length")) > MAX_XML_BYTES || !response.body) return null;
+  if (Number(response.headers.get("Content-Length")) > MAX_XML_BYTES) return null;
+  if (!response.body) return "";
   const reader = response.body.getReader();
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
@@ -61,34 +70,43 @@ function merge(wrappers: VastDocument[], inline: VastDocument): VastDocument {
 
 async function resolveTag(tagUrl: string, signal: AbortSignal): Promise<Resolution> {
   let url = httpUrl(tagUrl);
-  if (!url) return "tag_error";
+  if (!url) return { event: "tag_error", detail: "tag_bad_url" };
   const seen = new Set<string>();
   const wrappers: VastChoice[] = [];
   for (let depth = 0; url && depth <= MAX_WRAPPERS && !signal.aborted; depth++) {
-    if (seen.has(url)) return "wrapper_exhausted";
+    if (seen.has(url)) return { event: "wrapper_exhausted" };
     seen.add(url);
     // Ad servers never receive application cookies, bearer tokens or referrers.
-    const response: Response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!response.ok || signal.aborted) return "tag_error";
+    let response: Response;
+    try { response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" }); }
+    catch { return { event: "tag_error", detail: "tag_fetch_failed" }; }
+    if (!response.ok) {
+      const group = Math.floor(response.status / 100);
+      return { event: "tag_error", detail: group === 4 ? "tag_http_4xx" : group === 5 ? "tag_http_5xx" : "tag_http_other" };
+    }
+    if (signal.aborted) return { event: "tag_timeout" };
     const base = httpUrl(response.url || url);
-    if (!base || (base !== url && seen.has(base))) return "wrapper_exhausted";
+    if (!base || (base !== url && seen.has(base))) return { event: "wrapper_exhausted" };
     seen.add(base);
-    const xml = response.status === 204 ? "" : await readXml(response, signal);
-    if (xml === null || signal.aborted) return "invalid_vast";
+    let xml: string | null;
+    try { xml = response.status === 204 ? "" : await readXml(response, signal); }
+    catch { return { event: "tag_error", detail: "tag_body_failed" }; }
+    if (signal.aborted) return { event: "tag_timeout" };
+    if (xml === null) return { event: "invalid_vast", detail: "xml_oversize" };
     const parent = wrappers.at(-1);
-    const document: VastChoice | "no_fill" | null = response.status === 204 ? "no_fill" : parseVastResponse(xml, base, parent);
+    const document: VastChoice | "no_fill" | VastRejection = response.status === 204 ? "no_fill" : parseVastResponse(xml, base, parent);
     if (document === "no_fill") {
       // Only substitute an inline sibling from the same response. The failed
       // wrapper owns no impression, but its ancestors still wrap the ad.
-      if (!parent?.noFillFallback) return "no_fill";
+      if (!parent?.noFillFallback) return { event: "no_fill" };
       return { ad: merge(wrappers.slice(0, -1), parent.noFillFallback), event: "wrapper_recovered" };
     }
-    if (!document) return "invalid_vast";
+    if (typeof document === "string") return { event: "invalid_vast", detail: document };
     if (document.mediaUrl) return { ad: merge(wrappers, document) };
     wrappers.push(document);
     url = document.wrapperUrl ? httpUrl(document.wrapperUrl, base) : null;
   }
-  return "wrapper_exhausted";
+  return { event: "wrapper_exhausted" };
 }
 
 /** One deadline covers fetches, streamed bodies and every wrapper. Ads fail open. */
@@ -96,15 +114,18 @@ export async function loadVast(tagUrl: string, signal: AbortSignal, report?: (ev
   if (signal.aborted) return null;
   const controller = new AbortController();
   let stop!: () => void;
-  const stopped = new Promise<null>(resolve => { stop = () => { controller.abort(); resolve(null); }; });
+  const stopped = new Promise<Resolution>(resolve => { stop = () => { resolve({ event: "tag_timeout" }); controller.abort(); }; });
   const timer = setTimeout(stop, DEADLINE_MS);
   signal.addEventListener("abort", stop, { once: true });
   try {
-    const result = await Promise.race([resolveTag(tagUrl, controller.signal).catch(() => "tag_error" as const), stopped]);
+    const pending = resolveTag(tagUrl, controller.signal).catch((): Resolution => ({ event: "tag_error", detail: "tag_internal" }));
+    const result = await Promise.race([pending, stopped]);
     if (signal.aborted) return null;
-    const event = result === null ? "tag_timeout" : typeof result === "string" ? result : result.event;
-    try { if (event) report?.(event); } catch { /* Diagnostics must not affect playback. */ }
-    return result && typeof result !== "string" ? result.ad : null;
+    try {
+      if (result.event) report?.(result.event);
+      if ("detail" in result) report?.(result.detail);
+    } catch { /* Diagnostics must not affect playback. */ }
+    return "ad" in result ? result.ad : null;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);

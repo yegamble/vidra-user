@@ -49,6 +49,15 @@ describe("VAST metrics", () => {
     expect(JSON.stringify(commands())).not.toMatch(/abcdefghijk|secret|fragment/);
   });
 
+  it("allows fixed response diagnostics and excludes dynamic values", () => {
+    history.replaceState(null, "", "/videos/one");
+    syncGoogleAnalytics("G-VAST321", location.pathname, "nonce");
+    for (const stage of ["tag_http_4xx", "xml_malformed", "no_compatible_media", "tag_http_403", "tag_fetch_failed:private"]) {
+      sendVastMetric("pre", stage);
+    }
+    expect(views().map(row => row[1])).toEqual(["vast_pre_tag_http_4xx", "vast_pre_xml_malformed", "vast_pre_no_compatible_media"]);
+  });
+
   it("requires consent and an active, enabled tag, including after revocation", () => {
     history.replaceState(null, "", "/videos/one");
     sendVastMetric("pre", "request");
