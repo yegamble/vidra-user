@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/PageShell";
 import { SearchResults } from "@/components/SearchResults";
 import { getInstanceConfig } from "@/lib/instance-config.server";
 import {
@@ -32,16 +33,14 @@ export default async function SearchPage({
   // Absent on an older backend / when the fetch fails — every feature then stays
   // dark.
   const search = (await getInstanceConfig())?.search;
-  // max-w-4xl: search results are a dense list (thumbnail-left rows), so the
-  // page keeps a comfortable reading measure instead of the grid pages' 7xl.
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-4 sm:py-6">
+    <PageShell className="py-4 sm:py-6">
       {/* There is no inline search field: the app header owns the single site
           search box (it reflects this page's `q` and threads these filters onto
           every navigation). The page title stays for the accessibility tree
           only. */}
       <h1 className="sr-only">{query ? `Search results for “${query}”` : "Search"}</h1>
       <SearchResults query={query} filters={filters} type={type} remoteSearch={search} />
-    </main>
+    </PageShell>
   );
 }
