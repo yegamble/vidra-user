@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Video } from "@/lib/api";
 import { readLastPosition, writeLastPosition } from "@/lib/last-position";
+import { navigation } from "@/lib/test-navigation";
 
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -24,6 +25,7 @@ vi.mock("@/components/auth/AuthProvider", () => ({
 // file asserts (which requests go out, and when) — stub them so jsdom has no
 // media, HLS or IntersectionObserver work to do.
 const playerProps = vi.hoisted(() => ({ last: null as null | {
+  startAt: number | null;
   videoRef: { current: HTMLVideoElement | null }; onPause?: () => void;
 } }));
 vi.mock("@/components/player/VideoPlayer", () => ({ VideoPlayer: (props: NonNullable<typeof playerProps.last>) => {
@@ -113,6 +115,8 @@ function video(): Video {
 }
 
 beforeEach(() => {
+  navigation.reset();
+  playerProps.last = null;
   sessionStatus = "anon";
   sessionUser = null;
   for (const fn of Object.values(mocks)) fn.mockReset();
@@ -258,6 +262,25 @@ describe("WatchView support text", () => {
     await act(async () => {});
     expect(supportButton).toHaveBeenCalled();
     expect(supportButton.mock.calls.every(([p]) => !p.text)).toBe(true);
+  });
+});
+
+describe("WatchView preview handoff", () => {
+  it.each([
+    { path: "/v/abcdefghijk", subject: { code: "abcdefghijk" }, query: "t=42", seconds: 42 },
+    { path: "/videos/v1", subject: { id: "v1" }, query: "src=search&t=1m5s", seconds: 65 },
+  ])("starts $path at the destination timestamp before the browser URL changes", async ({
+    path, subject, query, seconds,
+  }) => {
+    sessionStatus = "authed";
+    sessionUser = { id: "u-1" };
+    navigation.reset(path, query);
+    const seed = { ...video(), short_code: "abcdefghijk" };
+    mocks.getVideoByCode.mockResolvedValue(seed);
+    render(<WatchView {...subject} initialVideo={seed} />);
+    await act(async () => {});
+    expect(playerProps.last?.startAt).toBe(seconds);
+    expect(mocks.getWatchProgress).not.toHaveBeenCalled();
   });
 });
 

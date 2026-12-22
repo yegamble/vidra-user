@@ -2,6 +2,7 @@
 
 import { usePlaylistNext } from "@/lib/use-playlist-next";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -169,19 +170,17 @@ export function WatchView({
     el.currentTime = seconds;
     void el.play?.().catch(() => {});
   }, []);
-  // An explicit ?t=<seconds> start position from the URL, parsed once. The
-  // <video> only renders after the client-side fetch resolves, so reading
-  // window here cannot cause a hydration mismatch.
-  const [startAt] = useState<number | null>(() =>
-    typeof window === "undefined" ? null : parseStartTime(window.location.search),
-  );
+  // During a client navigation the browser URL can still point to the feed.
+  // Snapshot the destination query once so an inline preview's timestamp
+  // reaches the first player render, even with a server-seeded video.
+  const searchParams = useSearchParams();
+  const [startAt] = useState(() => parseStartTime(searchParams?.toString() ?? ""));
   // The discovery context this watch page was opened from (search-service W4):
   // a rail/result appends ?src=<home|related|search> so the play_started event
   // can report where the play came from. A non-PII marker parsed once (no query
   // text ever rides the URL); defaults to "watch" (a direct/bare visit).
   const [playSource] = useState<string>(() => {
-    if (typeof window === "undefined") return "watch";
-    const src = new URLSearchParams(window.location.search).get("src");
+    const src = searchParams?.get("src");
     return src && /^[a-z_]{1,16}$/.test(src) ? src : "watch";
   });
   const playStartedForRef = useRef<string | null>(null);
