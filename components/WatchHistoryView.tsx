@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { forgetPositions } from "@/lib/tab-position";
 import { useSession } from "@/components/auth/AuthProvider";
 import { ClockIcon } from "@/components/icons";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -51,6 +52,7 @@ function History() {
     list.drop((it) => it.id !== id); // optimistic
     try {
       await api.deleteHistoryEntry(id);
+      forgetPositions(id);
     } catch {
       list.reload(); // re-read the truth rather than guess the page window back
     }
@@ -62,6 +64,7 @@ function History() {
     list.patch(() => []); // optimistic
     try {
       await api.clearWatchHistory();
+      forgetPositions();
     } catch {
       list.reload();
     } finally {

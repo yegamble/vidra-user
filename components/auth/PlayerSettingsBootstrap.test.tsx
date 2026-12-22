@@ -19,6 +19,7 @@ vi.mock("@/lib/api", () => ({
   api: { getPlayerSettings: mocks.getPlayerSettings },
 }));
 
+import { rememberPosition, tabPosition } from "@/lib/tab-position";
 import { PlayerSettingsBootstrap } from "./PlayerSettingsBootstrap";
 import {
   DEFAULT_PLAYER_SETTINGS,
@@ -84,6 +85,7 @@ describe("PlayerSettingsBootstrap", () => {
   });
 
   it("resets preview sound and captions when the account session ends", () => {
+    rememberPosition("user-1", "v1", 2, 0);
     setVideoCardPreviewMuted(false);
     setVideoCardPreviewCaptions(false);
     expect(readVideoCardPreviewMuted()).toBe(false);
@@ -91,6 +93,7 @@ describe("PlayerSettingsBootstrap", () => {
 
     render(<PlayerSettingsBootstrap />);
 
+    expect(tabPosition("user-1", "v1")).toBeNull();
     expect(readVideoCardPreviewMuted()).toBe(true);
     expect(readVideoCardPreviewCaptions()).toBeNull();
     expect(window.sessionStorage.getItem(VIDEO_CARD_PREVIEW_AUDIO_KEY)).toBeNull();

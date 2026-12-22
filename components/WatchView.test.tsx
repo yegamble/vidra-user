@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Video } from "@/lib/api";
 import { readLastPosition, writeLastPosition } from "@/lib/last-position";
+import { rememberPosition, tabPosition, forgetPositions } from "@/lib/tab-position";
 import { navigation } from "@/lib/test-navigation";
 
 vi.mock("next/link", () => ({
@@ -30,7 +31,7 @@ const playerProps = vi.hoisted(() => ({ last: null as null | {
 } }));
 vi.mock("@/components/player/VideoPlayer", () => ({ VideoPlayer: (props: NonNullable<typeof playerProps.last>) => {
   playerProps.last = props;
-  return <div />;
+  return <video ref={props.videoRef} />;
 } }));
 // The props the comments section was last rendered with (reviewer gating).
 const commentsProps = vi.hoisted(() => ({ last: null as null | { canManageComments?: boolean } }));
@@ -115,6 +116,7 @@ function video(): Video {
 }
 
 beforeEach(() => {
+  forgetPositions();
   navigation.reset();
   playerProps.last = null;
   sessionStatus = "anon";
@@ -130,6 +132,7 @@ beforeEach(() => {
   mocks.getCaptions.mockResolvedValue({ captions: [] });
   mocks.getWatchProgress.mockResolvedValue({ position_seconds: 0 });
   mocks.recordVideoView.mockResolvedValue(undefined);
+  mocks.recordWatchProgress.mockResolvedValue(undefined);
   mocks.getMyChannels.mockResolvedValue({ channels: [] });
   commentsProps.last = null;
   invalidateVideoActionPermissionCache();
@@ -266,6 +269,24 @@ describe("WatchView support text", () => {
 });
 
 describe("WatchView preview handoff", () => {
+  it("starts a plain watch link at the recent preview and returns its own position", async () => {
+    sessionStatus = "authed";
+    sessionUser = { id: "u-1" };
+    rememberPosition("u-1", "v1", 3.5, 0);
+    const view = render(<WatchView id="v1" initialVideo={video()} />);
+    await act(async () => {});
+    expect(playerProps.last?.startAt).toBe(3.5);
+    const el = playerProps.last!.videoRef.current!;
+    Object.defineProperty(el, "played", { value: { length: 1 } });
+    el.currentTime = 11.75;
+    await act(async () => { playerProps.last!.onPause?.(); });
+    expect(tabPosition("u-1", "v1", 11)).toBe(11.75);
+    expect(playerProps.last?.startAt).toBe(3.5);
+    el.currentTime = 13.25;
+    view.unmount();
+    expect(tabPosition("u-1", "v1", 11)).toBe(13.25);
+  });
+
   it.each([
     { path: "/v/abcdefghijk", subject: { code: "abcdefghijk" }, query: "t=42", seconds: 42 },
     { path: "/videos/v1", subject: { id: "v1" }, query: "src=search&t=1m5s", seconds: 65 },
@@ -274,6 +295,7 @@ describe("WatchView preview handoff", () => {
   }) => {
     sessionStatus = "authed";
     sessionUser = { id: "u-1" };
+    rememberPosition("u-1", "v1", 3.5, 0);
     navigation.reset(path, query);
     const seed = { ...video(), short_code: "abcdefghijk" };
     mocks.getVideoByCode.mockResolvedValue(seed);
