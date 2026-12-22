@@ -30,7 +30,7 @@
     "ci": "npm run quality && npm run test && NEXT_PUBLIC_API_BASE_URL=http://localhost:8080 npm run build && npm run e2e"
   },
   "dependencies": {
-    "@helia/http": "4.1.0",
+    "@helia/http": "4.1.1",
     "@helia/verified-fetch": "8.1.2",
     "@matrix-org/olm": "^3.2.15",
     "@multiformats/dns": "1.0.15",
