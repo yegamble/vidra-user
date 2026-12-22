@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
 import { browserNetworkInformation, shouldConserveData } from "@/lib/hls-bandwidth";
 import { fractionAt, fractionOfTime, timeAtFraction } from "@/lib/player-ui";
+import { attachPreviewSource } from "@/lib/preview-source";
 import { observePreviewView } from "@/lib/preview-views";
 import { resumeFraction } from "@/lib/resume-progress";
 import { useStoryboard, type SeekStoryboard } from "@/lib/use-storyboard";
@@ -37,7 +38,7 @@ export interface VideoCardPreviewProps {
   videoId: string;
   title: string;
   href: string;
-  /** A browser-playable progressive source. null keeps the poster-only card. */
+  /** Progressive fallback when the video has no playable HLS ladder. null keeps the poster-only card. */
   src: string | null | undefined;
   poster?: string | null;
   /** Eager/high-priority poster for an above-the-fold card. */
@@ -112,7 +113,7 @@ export function VideoCardPreview({
   const [soundBlocked, setSoundBlocked] = useState(false);
   const muted = useVideoCardPreviewMuted() || clip || soundBlocked;
   const captionsOn = useVideoCardPreviewCaptions() ?? muted;
-  const scrubbed = useRef(false);
+  const scrubbed = useRef<number | null>(null);
   const touchTap = useRef(false);
   const storyboard = useStoryboard(videoId, hasStoryboard);
   // Hover previews are optional egress. Respect Save-Data and 2G/3G signals;
@@ -200,7 +201,7 @@ export function VideoCardPreview({
 
   useEffect(() => {
     const media = videoRef.current;
-    if (!active || !media) return;
+    if (!active || !media || !src) return;
     const controller = new AbortController();
     const { signal } = controller;
     // A focused card can outlive pointer leave. Two cards must never accrue
@@ -210,7 +211,11 @@ export function VideoCardPreview({
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") stopPreview();
     }, { signal });
-    scrubbed.current = false;
+    scrubbed.current = null;
+    // Resolving the stream can reset a seek made during the lookup.
+    media.addEventListener("loadedmetadata", () => {
+      if (scrubbed.current !== null) media.currentTime = scrubbed.current;
+    }, { once: true, signal });
     const play = () => {
       if (signal.aborted) return;
       void media.play()?.catch((error) => {
@@ -221,8 +226,12 @@ export function VideoCardPreview({
         void media.play()?.catch(() => {});
       });
     };
+    attachPreviewSource(media, videoId, src, signal, stopPreview);
     if (mode !== "resume") {
-      play();
+      // MSE attaches asynchronously. Wait for its media rather than playing
+      // an empty element. A direct progressive source can start immediately.
+      if (media.hasAttribute("src")) play();
+      else media.addEventListener("loadedmetadata", play, { signal });
       return () => controller.abort();
     }
 
@@ -243,18 +252,20 @@ export function VideoCardPreview({
     void Promise.all([progress, ready]).then(([position]) => {
       clearTimeout(timeout);
       if (signal.aborted) return;
-      if (!scrubbed.current && Number.isFinite(media.duration) && resumeFraction(position, media.duration) !== null) {
+      if (scrubbed.current === null && Number.isFinite(media.duration) && resumeFraction(position, media.duration) !== null) {
         media.currentTime = position;
         setCurrentTime(position);
       }
       play();
+      // If HLS fails mid-play, the progressive fallback gets its own metadata.
+      media.addEventListener("loadedmetadata", play, { signal });
     });
     return () => {
       clearTimeout(timeout);
       controller.abort();
       history.abort();
     };
-  }, [active, mode, stopPreview, videoId]);
+  }, [active, mode, src, stopPreview, videoId]);
 
   useEffect(() => {
     const media = videoRef.current;
@@ -269,7 +280,7 @@ export function VideoCardPreview({
   const seekTo = useCallback((time: number) => {
     const media = videoRef.current;
     if (!media) return;
-    scrubbed.current = true;
+    scrubbed.current = time;
     media.currentTime = time;
     setCurrentTime(time);
   }, []);
@@ -315,7 +326,6 @@ export function VideoCardPreview({
           ref={videoRef}
           key={videoId}
           data-testid="video-card-preview-media"
-          src={src}
           poster={poster ?? undefined}
           muted={muted}
           loop={clip}
@@ -333,7 +343,6 @@ export function VideoCardPreview({
             if (media.currentTime >= start + CLIP_SECONDS) media.currentTime = start;
           }}
           onEnded={stopPreview}
-          onError={stopPreview}
         >
           {captionTracks.map((track, index) => (
             <track

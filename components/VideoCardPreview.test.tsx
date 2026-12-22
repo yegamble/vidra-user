@@ -13,6 +13,7 @@ const storyboardState = vi.hoisted(() => ({
 
 const apiMocks = vi.hoisted(() => ({
   getCaptions: vi.fn(),
+  getVideo: vi.fn(),
   getWatchProgress: vi.fn(),
   recordVideoView: vi.fn(),
   recordWatchProgress: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("@/lib/use-storyboard", () => ({
 
 vi.mock("@/lib/api", () => ({
   api: apiMocks,
+  videoHlsMasterUrl: (_id: string, _token: unknown, path: string) => path,
   videoCaptionUrl: (id: string, language: string) =>
     `http://api.test/api/v1/videos/${id}/captions/${language}`,
 }));
@@ -260,6 +262,42 @@ describe("VideoCardPreview", () => {
     expect(first.isConnected).toBe(false);
     playSeconds(first, 5);
     expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+  });
+
+  it.each(["resume", "clip"] as const)("plays an HLS-only %s card without probing its original", async (mode) => {
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+    apiMocks.getVideo.mockReset().mockResolvedValue({ hls_url: "/hls/master.m3u8?v=123" });
+    renderPreview({ mode });
+    expect(apiMocks.getVideo).not.toHaveBeenCalled();
+    const media = hoverUntilActive();
+    await act(async () => {});
+    expect(media.getAttribute("src")).toBe("/hls/master.m3u8?v=123");
+    Object.defineProperty(media, "duration", { value: 120 });
+    await act(async () => { fireEvent.loadedMetadata(media); });
+    expect(media.currentTime).toBe(mode === "resume" ? 42 : 30);
+    expect(media.play).toHaveBeenCalledTimes(1);
+    if (mode === "resume") {
+      media.currentTime = 50;
+      fireEvent.error(media);
+      expect(media.getAttribute("src")).toBe("/video.mp4");
+      media.currentTime = 0;
+      fireEvent.loadedMetadata(media);
+      expect(media.currentTime).toBe(50);
+      expect(media.play).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("keeps a manual seek made before the HLS source is attached", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+    apiMocks.getVideo.mockResolvedValue({ hls_url: "/hls/master.m3u8" });
+    renderPreview({ mode: "resume" });
+    const media = hoverUntilActive();
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowRight" });
+    await act(async () => {});
+    Object.defineProperty(media, "duration", { value: 120 });
+    media.currentTime = 0; // Simulate a fresh source resetting playback.
+    await act(async () => { fireEvent.loadedMetadata(media); });
+    expect(media.currentTime).toBe(5);
   });
 
   it("does not prefetch the watch page it links to", () => {
