@@ -280,5 +280,7 @@ On eligible watch pages, the existing analytics integration sends `vast_<placeme
 - Each non-cancelled request records the time spent resolving the tag and wrappers as `wait_lt_250ms`, `wait_250_999ms`, `wait_1000_2999ms` or `wait_ge_3s`. These timings exclude ad media startup.
 - Compare `opportunity` with `cooldown`, `hidden`, `policy` and `request`. Short videos report `too_short` outside the mid-roll opportunity count.
 - Compare `request` with `playable`, `no_fill`, `tag_error`, `tag_timeout`, `invalid_vast`, `wrapper_exhausted` and `cancelled`.
+  - `tag_error` also emits one of `tag_bad_url`, `tag_fetch_failed`, `tag_http_4xx`, `tag_http_5xx`, `tag_http_other`, `tag_body_failed` or `tag_internal`. A fetch rejection alone cannot identify a blocker.
+  - `invalid_vast` also emits one of `xml_oversize`, `xml_empty`, `xml_unsafe`, `xml_malformed`, `xml_not_vast`, `invalid_wrapper`, `unsupported_creative`, `invalid_duration` or `no_compatible_media`. Count each detail within its parent total.
 - Compare `playable` with `ad_playing`, then `impression_attempt` and `impression_missing`. A transport rejection can also emit `impression_error`. Only provider reporting establishes credit.
 - `resume` and `resume_error` cover content handoffs after requests, including empty responses. Recovery and playback signals can overlap.

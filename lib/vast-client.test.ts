@@ -30,12 +30,50 @@ it.each([withFallback.replace('fallbackOnNoAd="true"', 'fallbackOnNoAd="false"')
   expect(report.mock.calls).toEqual([["no_fill"]]);
 });
 
-it.each([[xml("<bad/>"), "invalid_vast"], [new Response(null, {status: 503}), "tag_error"],
-  [xml(wrapper("/tag")), "wrapper_exhausted"]] as const)("reports failures without substituting an unrelated ad", async (response, reason) => {
+it.each([[xml("<bad/>"), ["invalid_vast", "xml_not_vast"]], [new Response(null, {status: 503}), ["tag_error", "tag_http_5xx"]],
+  [xml(wrapper("/tag")), ["wrapper_exhausted"]]] as const)("reports failures without substituting an unrelated ad", async (response, events) => {
   const report = vi.fn();
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(xml(withFallback)).mockResolvedValueOnce(response));
   expect(await loadVast("https://ads.test/tag", signal(), report)).toBeNull();
-  expect(report.mock.calls).toEqual([[reason]]);
+  expect(report.mock.calls).toEqual(events.map(event => [event]));
+});
+
+it.each([
+  ["xml_empty", "  "],
+  ["xml_unsafe", "<!DOCTYPE VAST><VAST/>"],
+  ["xml_malformed", "<VAST><Ad></VAST>"],
+  ["invalid_wrapper", wrapper("javascript:void(0)")],
+  ["unsupported_creative", inline.replace("<Creative>", '<Creative apiFramework="VPAID">')],
+  ["invalid_duration", inline.replace("00:00:20", "invalid")],
+  ["no_compatible_media", inline.replace("video/mp4", "audio/mpeg")],
+])("reports a single %s detail alongside the existing rejection", async (reason, body) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(xml(body)));
+  const report = vi.fn();
+  expect(await loadVast("/tag", signal(), report)).toBeNull();
+  expect(report.mock.calls).toEqual([["invalid_vast"], [reason]]);
+});
+
+it("reports only the terminal outcome when a later creative is usable", async () => {
+  const body = inline.replace("<Creative>", "<Creative><Linear/></Creative><Creative>");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(xml(body)));
+  const report = vi.fn();
+  expect((await loadVast("/tag", signal(), report))?.duration).toBe(20);
+  expect(report).not.toHaveBeenCalled();
+});
+
+it("distinguishes URL, transport, HTTP and body failures without sending exception or URL data", async () => {
+  const error = new Error("private message");
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(error)
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(new Response(null, { status: 302 }))
+    .mockResolvedValueOnce(new Response(new ReadableStream({ start(c) { c.error(error); } }))));
+  const report = vi.fn();
+  for (const reason of ["tag_bad_url", "tag_fetch_failed", "tag_http_4xx", "tag_http_other", "tag_body_failed"]) {
+    const tag = reason === "tag_bad_url" ? "data:text/plain,secret" : "/tag?key=secret";
+    expect(await loadVast(tag, signal(), report)).toBeNull();
+    expect(report.mock.calls).toEqual([["tag_error"], [reason]]);
+    report.mockClear();
+  }
 });
 
 it("surfaces transport rejection without treating opaque beacon responses as failures", async () => {
@@ -94,7 +132,9 @@ it.each([3, 4])("bounds wrapper hops (%i)", async (hops) => {
 it.each(["declared", "streamed"])("rejects XML above 1 MiB (%s)", async (kind) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(kind === "declared"
     ? xml(inline, { "Content-Length": "1048577" }) : xml(" ".repeat(1048577))));
-  expect(await loadVast("https://ads.test/tag", signal())).toBeNull();
+  const report = vi.fn();
+  expect(await loadVast("https://ads.test/tag", signal(), report)).toBeNull();
+  expect(report.mock.calls).toEqual([["invalid_vast"], ["xml_oversize"]]);
 });
 
 it.each([new Response("no", { status: 503 }), xml("<not-vast/>"), new Error("CORS")])(
