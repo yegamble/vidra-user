@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
 import { browserNetworkInformation, shouldConserveData } from "@/lib/hls-bandwidth";
 import { fractionAt, fractionOfTime, timeAtFraction } from "@/lib/player-ui";
+import { observePreviewView } from "@/lib/preview-views";
 import { resumeFraction } from "@/lib/resume-progress";
 import { useStoryboard, type SeekStoryboard } from "@/lib/use-storyboard";
 import {
@@ -138,16 +139,9 @@ export function VideoCardPreview({
 
   const stopPreview = useCallback(() => {
     clearHoverTimer();
-    const media = videoRef.current;
-    if (media) {
-      media.pause();
-      try {
-        media.currentTime = 0;
-      } catch {
-        // A source can disappear between hover and teardown. Unmounting the
-        // media element below is sufficient even when the reset is rejected.
-      }
-    }
+    // The element unmounts on leave. Seeking it back to zero would also
+    // invalidate the last position of a qualifying preview.
+    videoRef.current?.pause();
     setCurrentTime(0);
     setSoundBlocked(false);
     setHoverActive(false);
@@ -200,9 +194,21 @@ export function VideoCardPreview({
 
   useEffect(() => {
     const media = videoRef.current;
+    if (active && !clip && media) return observePreviewView(media, videoId, mode === "resume");
+  }, [active, clip, mode, videoId]);
+
+  useEffect(() => {
+    const media = videoRef.current;
     if (!active || !media) return;
     const controller = new AbortController();
     const { signal } = controller;
+    // A focused card can outlive pointer leave. Two cards must never accrue
+    // watch time (or play audio) together.
+    document.dispatchEvent(new Event("video-card-preview-start"));
+    document.addEventListener("video-card-preview-start", stopPreview, { signal });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") stopPreview();
+    }, { signal });
     scrubbed.current = false;
     const play = () => {
       if (signal.aborted) return;
@@ -247,7 +253,7 @@ export function VideoCardPreview({
       controller.abort();
       history.abort();
     };
-  }, [active, mode, videoId]);
+  }, [active, mode, stopPreview, videoId]);
 
   useEffect(() => {
     const media = videoRef.current;

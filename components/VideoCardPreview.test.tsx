@@ -14,6 +14,8 @@ const storyboardState = vi.hoisted(() => ({
 const apiMocks = vi.hoisted(() => ({
   getCaptions: vi.fn(),
   getWatchProgress: vi.fn(),
+  recordVideoView: vi.fn(),
+  recordWatchProgress: vi.fn(),
 }));
 
 vi.mock("next/link", () => ({
@@ -41,6 +43,7 @@ vi.mock("@/lib/api", () => ({
 
 import { VideoCardPreview, type VideoCardPreviewProps } from "./VideoCardPreview";
 import { VIDEO_CARD_PREVIEW_AUDIO_KEY } from "@/lib/video-card-preview-session";
+import { installIntersectionObserver, observers } from "@/lib/test-intersection-observer";
 
 const BASE_PROPS: VideoCardPreviewProps = {
   videoId: "v1",
@@ -71,6 +74,8 @@ beforeEach(() => {
   apiMocks.getCaptions.mockReset();
   apiMocks.getCaptions.mockResolvedValue({ captions: [] });
   apiMocks.getWatchProgress.mockReset().mockResolvedValue({ position_seconds: 42 });
+  apiMocks.recordVideoView.mockReset().mockResolvedValue(undefined);
+  apiMocks.recordWatchProgress.mockReset().mockResolvedValue(undefined);
   Reflect.deleteProperty(navigator, "connection");
   Object.defineProperty(window.URL, "createObjectURL", {
     configurable: true,
@@ -110,6 +115,108 @@ afterEach(() => {
 });
 
 describe("VideoCardPreview", () => {
+  function playSeconds(media: HTMLVideoElement, seconds: number) {
+    for (let i = 0; i < seconds; i++) {
+      media.currentTime++;
+      fireEvent.timeUpdate(media);
+    }
+  }
+
+  it("counts a muted preview once after 30 seconds of playback, excluding resume and seeks", async () => {
+    renderPreview({ mode: "resume" });
+    const media = hoverUntilActive();
+    Object.defineProperty(media, "duration", { value: 180 });
+    await act(async () => { fireEvent.loadedMetadata(media); });
+    expect(media.currentTime).toBe(42);
+    fireEvent.playing(media);
+    playSeconds(media, 10);
+    fireEvent.seeking(media);
+    media.currentTime = 100;
+    fireEvent.seeked(media);
+    fireEvent.playing(media);
+    playSeconds(media, 19);
+    expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+    expect(apiMocks.recordWatchProgress).not.toHaveBeenCalled();
+    playSeconds(media, 1);
+    expect(apiMocks.recordVideoView).toHaveBeenCalledWith("v1");
+    expect(apiMocks.recordWatchProgress).toHaveBeenCalledWith("v1", 120);
+    playSeconds(media, 12);
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    expect(apiMocks.recordVideoView).toHaveBeenCalledTimes(1);
+    expect(apiMocks.recordWatchProgress).toHaveBeenLastCalledWith("v1", 132);
+  });
+
+  it("qualifies a shorter video at 95% of its duration", () => {
+    renderPreview();
+    const media = hoverUntilActive();
+    Object.defineProperty(media, "duration", { value: 20 });
+    fireEvent.playing(media);
+    playSeconds(media, 18);
+    expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+    playSeconds(media, 1);
+    expect(apiMocks.recordVideoView).toHaveBeenCalledTimes(1);
+    expect(apiMocks.recordWatchProgress).not.toHaveBeenCalled();
+  });
+
+  it("excludes offscreen time and small seeks, then releases the visibility observer", () => {
+    installIntersectionObserver();
+    renderPreview();
+    const media = hoverUntilActive();
+    const observer = observers.at(-1)!;
+    const show = (intersectionRatio: number) => observer.callback(
+      [{ intersectionRatio } as IntersectionObserverEntry], {} as IntersectionObserver,
+    );
+    show(0.1);
+    fireEvent.playing(media);
+    playSeconds(media, 35);
+    show(1);
+    playSeconds(media, 29);
+    fireEvent.seeking(media);
+    media.currentTime++;
+    fireEvent.timeUpdate(media);
+    fireEvent.seeked(media);
+    fireEvent.playing(media);
+    expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+    playSeconds(media, 1);
+    expect(apiMocks.recordVideoView).toHaveBeenCalledTimes(1);
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    expect(observer.disconnect).toHaveBeenCalled();
+  });
+
+  it("does not combine brief visits or count paused or background playback", () => {
+    renderPreview();
+    const first = hoverUntilActive();
+    fireEvent.playing(first);
+    playSeconds(first, 24);
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    const second = hoverUntilActive();
+    fireEvent.playing(second);
+    playSeconds(second, 12);
+    fireEvent.pause(second);
+    playSeconds(second, 32);
+    fireEvent.playing(second);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    playSeconds(second, 32);
+    expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("video-card-preview-media")).toBeNull();
+  });
+
+  it("stops a keyboard preview when another card activates so only one can accrue time", () => {
+    renderPreview();
+    renderPreview({ videoId: "v2", title: "Another" });
+    act(() => screen.getByRole("link", { name: BASE_PROPS.title }).focus());
+    const first = screen.getByTestId("video-card-preview-media") as HTMLVideoElement;
+    fireEvent.playing(first);
+    playSeconds(first, 25);
+    fireEvent.pointerEnter(screen.getAllByTestId("video-card-preview")[1], { pointerType: "mouse" });
+    act(() => vi.advanceTimersByTime(50));
+    expect(screen.getAllByTestId("video-card-preview-media")).toHaveLength(1);
+    expect(first.isConnected).toBe(false);
+    playSeconds(first, 5);
+    expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+  });
+
   it("does not prefetch the watch page it links to", () => {
     renderPreview();
     expect(screen.getByRole("link", { name: BASE_PROPS.title }).getAttribute("data-prefetch")).toBe("false");
@@ -235,6 +342,10 @@ describe("VideoCardPreview", () => {
     Object.defineProperty(media, "duration", { value: 120 });
     fireEvent.loadedMetadata(media);
     expect(media.currentTime).toBe(30);
+    fireEvent.playing(media);
+    playSeconds(media, 40);
+    expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+    expect(apiMocks.recordWatchProgress).not.toHaveBeenCalled();
     media.currentTime = 33.1;
     fireEvent.timeUpdate(media);
     expect(media.currentTime).toBe(30);

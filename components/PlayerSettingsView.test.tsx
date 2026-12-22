@@ -82,6 +82,7 @@ describe("PlayerSettingsView", () => {
     expect(
       screen.getByRole("switch", { name: "Inline video previews" }).getAttribute("aria-checked"),
     ).toBe("false");
+    expect(screen.getByText(/30 seconds.*watch history/)).toBeTruthy();
     expect(
       screen.getByRole("switch", { name: "Theater mode by default" }).getAttribute("aria-checked"),
     ).toBe("true");
