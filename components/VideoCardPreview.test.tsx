@@ -315,6 +315,20 @@ describe("VideoCardPreview", () => {
     expect(tile.style.backgroundPosition).toBe("-160px -90px");
   });
 
+  it("counts down the seconds remaining while playing and scrubbing", () => {
+    renderPreview();
+    const media = hoverUntilActive();
+    const remaining = screen.getByTestId("preview-remaining");
+    expect(remaining.textContent).toBe("2:00");
+    media.currentTime = 4.2;
+    fireEvent.timeUpdate(media);
+    expect(remaining.textContent).toBe("1:56");
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowRight" });
+    expect(remaining.textContent).toBe("1:51");
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    expect(screen.queryByTestId("preview-remaining")).toBeNull();
+  });
+
   it("supports keyboard seeking without bubbling a card activation", () => {
     const parentKeyDown = vi.fn();
     render(
