@@ -116,6 +116,7 @@ export function VideoCard({
           duration={duration}
           hasStoryboard={false}
           previewEnabled={previewEligible}
+          mode={video.privacy === "public" ? "resume" : "inline"}
           posterPriority={priority}
           className="rounded-xl"
           posterClassName={cn(

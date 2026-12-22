@@ -204,6 +204,7 @@ describe("RelatedVideos inline preview integration", () => {
     await screen.findByRole("heading", { name: "Related video" });
 
     expect(previewMocks.props.get("next")?.previewEnabled).toBe(true);
+    expect(previewMocks.props.get("next")?.mode).toBe("clip");
     expect(previewMocks.props.get("next")?.src).toBe("/videos/next/original");
     expect(previewMocks.props.get("next")?.href).toBe("/videos/next?src=related");
   });

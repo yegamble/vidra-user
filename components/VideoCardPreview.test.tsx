@@ -13,6 +13,7 @@ const storyboardState = vi.hoisted(() => ({
 
 const apiMocks = vi.hoisted(() => ({
   getCaptions: vi.fn(),
+  getWatchProgress: vi.fn(),
 }));
 
 vi.mock("next/link", () => ({
@@ -33,7 +34,7 @@ vi.mock("@/lib/use-storyboard", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
-  api: { getCaptions: apiMocks.getCaptions },
+  api: apiMocks,
   videoCaptionUrl: (id: string, language: string) =>
     `http://api.test/api/v1/videos/${id}/captions/${language}`,
 }));
@@ -69,6 +70,7 @@ beforeEach(() => {
   storyboardState.current = null;
   apiMocks.getCaptions.mockReset();
   apiMocks.getCaptions.mockResolvedValue({ captions: [] });
+  apiMocks.getWatchProgress.mockReset().mockResolvedValue({ position_seconds: 42 });
   Reflect.deleteProperty(navigator, "connection");
   Object.defineProperty(window.URL, "createObjectURL", {
     configurable: true,
@@ -200,9 +202,9 @@ describe("VideoCardPreview", () => {
     expect(screen.getByRole("button", { name: "Show preview captions" })).toBeTruthy();
   });
 
-  it("restores the caption default whenever the audio mode changes", () => {
+  it("keeps explicit CC choices across audio changes and different cards", () => {
     const captions = [{ language: "en", label: "English", src: "/captions/en.vtt" }];
-    renderPreview({ captions });
+    const first = renderPreview({ captions });
     hoverUntilActive();
 
     fireEvent.click(screen.getByRole("button", { name: "Hide preview captions" }));
@@ -210,7 +212,92 @@ describe("VideoCardPreview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unmute preview" }));
     expect(screen.getByRole("button", { name: "Show preview captions" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Mute preview" }));
+    first.unmount();
+    const second = renderPreview({ captions, videoId: "v2" });
+    hoverUntilActive();
+    fireEvent.click(screen.getByRole("button", { name: "Show preview captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unmute preview" }));
+    second.unmount();
+    renderPreview({ captions, videoId: "v3" });
+    expect(hoverUntilActive().muted).toBe(false);
     expect(screen.getByRole("button", { name: "Hide preview captions" })).toBeTruthy();
+  });
+
+  it("loops a silent three-second sample without controls, captions or history", () => {
+    window.sessionStorage.setItem(VIDEO_CARD_PREVIEW_AUDIO_KEY, "audible");
+    renderPreview({ mode: "clip", captions: undefined });
+    const media = hoverUntilActive();
+    expect(media.muted).toBe(true);
+    expect(media.loop).toBe(true);
+    expect(screen.queryByTestId("video-card-preview-controls")).toBeNull();
+    expect(apiMocks.getCaptions).not.toHaveBeenCalled();
+    expect(apiMocks.getWatchProgress).not.toHaveBeenCalled();
+    Object.defineProperty(media, "duration", { value: 120 });
+    fireEvent.loadedMetadata(media);
+    expect(media.currentTime).toBe(30);
+    media.currentTime = 33.1;
+    fireEvent.timeUpdate(media);
+    expect(media.currentTime).toBe(30);
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/videos/v1");
+    expect(window.sessionStorage.getItem(VIDEO_CARD_PREVIEW_AUDIO_KEY)).toBe("audible");
+  });
+
+  it("hands the preview position to the watch link and preserves its playlist", () => {
+    const href = "/videos/v1?playlist=a%2Fb";
+    renderPreview({ href });
+    const media = hoverUntilActive();
+    media.currentTime = 27.9;
+    fireEvent.timeUpdate(media);
+    expect(screen.getByRole("link").getAttribute("href")).toBe(href + "&t=27");
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    expect(screen.getByRole("link").getAttribute("href")).toBe(href);
+  });
+
+  it.each([[42, 42], [4, 0], [114, 0]])("starts a preview with saved progress %i at %i", async (saved, start) => {
+    apiMocks.getWatchProgress.mockResolvedValue({ position_seconds: saved });
+    renderPreview({ mode: "resume" });
+    expect(apiMocks.getWatchProgress).not.toHaveBeenCalled();
+    const media = hoverUntilActive();
+    expect(media.play).not.toHaveBeenCalled();
+    Object.defineProperty(media, "duration", { value: 120 });
+    await act(async () => { fireEvent.loadedMetadata(media); });
+    expect(apiMocks.getWatchProgress).toHaveBeenCalledWith("v1", expect.any(AbortSignal));
+    expect(media.currentTime).toBe(start);
+    expect(media.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts a pending resume on leave without starting the old card", async () => {
+    renderPreview({ mode: "resume" });
+    const media = hoverUntilActive();
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    await act(async () => {});
+    expect(apiMocks.getWatchProgress.mock.calls[0][1].aborted).toBe(true);
+    expect(media.play).not.toHaveBeenCalled();
+  });
+
+  it("plays from zero if history stalls and ignores a late response", async () => {
+    const pending = Promise.withResolvers<{ position_seconds: number }>();
+    apiMocks.getWatchProgress.mockReturnValue(pending.promise);
+    renderPreview({ mode: "resume" });
+    const media = hoverUntilActive();
+    fireEvent.loadedMetadata(media);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(media.play).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve({ position_seconds: 42 }));
+    expect(media.currentTime).toBe(0);
+  });
+
+  it("retries muted if the browser blocks sound without erasing the choice", async () => {
+    window.sessionStorage.setItem(VIDEO_CARD_PREVIEW_AUDIO_KEY, "audible");
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+    renderPreview();
+    const media = hoverUntilActive();
+    await act(async () => {});
+    expect(media.play).toHaveBeenCalledTimes(2);
+    expect(media.muted).toBe(true);
+    expect(window.sessionStorage.getItem(VIDEO_CARD_PREVIEW_AUDIO_KEY)).toBe("audible");
+    fireEvent.click(screen.getByRole("button", { name: "Unmute preview" }));
+    expect(media.muted).toBe(false);
   });
 
   it("discovers and blob-loads the first caption only after preview activation", async () => {
@@ -279,6 +366,7 @@ describe("VideoCardPreview", () => {
 
     fireEvent.pointerDown(timeline, { clientX: 160, pointerType: "mouse", button: 0 });
     expect(media.currentTime).toBe(90);
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/videos/v1?t=90");
     expect(timeline.getAttribute("aria-valuenow")).toBe("90");
     fireEvent.click(timeline);
     expect(parentClick).not.toHaveBeenCalled();

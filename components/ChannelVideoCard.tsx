@@ -66,6 +66,7 @@ export function ChannelVideoCard({
         duration={duration}
         hasStoryboard={false}
         previewEnabled={previewEligible}
+        mode="clip"
         className="rounded-[11px]"
         posterClassName={`transition-transform ${
           blurSensitive ? "scale-110 blur-2xl" : "group-hover/preview:scale-[1.02]"
@@ -80,13 +81,13 @@ export function ChannelVideoCard({
             {markSensitive ? (
               <span
                 title={video.sensitive_reason || undefined}
-                className="absolute bottom-1.5 left-1.5 rounded-[5px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-white group-data-[preview-active=true]/preview:bottom-10"
+                className="absolute bottom-1.5 left-1.5 rounded-[5px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-white"
               >
                 {t("panels.card.sensitive")}
               </span>
             ) : null}
             {duration !== null ? (
-              <span className="absolute bottom-1.5 right-1.5 rounded-[5px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-white group-data-[preview-active=true]/preview:bottom-10">
+              <span className="absolute bottom-1.5 right-1.5 rounded-[5px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-white">
                 {formatDuration(duration)}
               </span>
             ) : null}

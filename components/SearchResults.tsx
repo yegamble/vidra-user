@@ -217,6 +217,7 @@ function SearchResultRow({
           duration={duration}
           hasStoryboard={false}
           previewEnabled={previewEligible}
+          mode={video.privacy === "public" ? "resume" : "inline"}
           className="rounded-[10px]"
           posterClassName={cn(
             "transition-transform group-hover/preview:scale-[1.02]",
