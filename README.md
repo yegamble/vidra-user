@@ -276,6 +276,8 @@ Listen for `vidra:vast` on the window. Its detail has only placement (`pre`, `mi
 
 On eligible watch pages, the existing analytics integration sends `vast_<placement>_<stage>` using sanitized page fields. Embed diagnostics stay local. Compare event counts within the same placement, period and analytics cohort.
 
+- An empty or failed mid-roll request starts a five-minute delay for that player and video. Later slots inside the delay count as `retry_delay` and pass without pausing, including on seeks. The shared playback cooldown and other placements are unaffected.
+- Each non-cancelled request records the time spent resolving the tag and wrappers as `wait_lt_250ms`, `wait_250_999ms`, `wait_1000_2999ms` or `wait_ge_3s`. These timings exclude ad media startup.
 - Compare `opportunity` with `cooldown`, `hidden`, `policy` and `request`. Short videos report `too_short` outside the mid-roll opportunity count.
 - Compare `request` with `playable`, `no_fill`, `tag_error`, `tag_timeout`, `invalid_vast`, `wrapper_exhausted` and `cancelled`.
 - Compare `playable` with `ad_playing`, then `impression_attempt` and `impression_missing`. A transport rejection can also emit `impression_error`. Only provider reporting establishes credit.

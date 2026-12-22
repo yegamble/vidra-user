@@ -190,11 +190,15 @@ it("places the instance mid-roll by percentage, not by the seconds offset", asyn
 });
 
 it("repeats the instance mid-roll at the configured interval", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
   withInstanceAds({ ...MID, midroll_interval_seconds: 900 });
   const playTo = playContent(3600);
   await playTo(300); expect(mocks.loadVast).toHaveBeenCalledTimes(1);
+  // Let wall time pass after each empty response, as in uninterrupted playback.
+  clock.mockReturnValue(899_000);
   await playTo(1199); expect(mocks.loadVast).toHaveBeenCalledTimes(1);
   await playTo(1200); expect(mocks.loadVast).toHaveBeenCalledTimes(2);
+  clock.mockReturnValue(2_700_000);
   await playTo(3000); expect(mocks.loadVast).toHaveBeenCalledTimes(3);
 });
 

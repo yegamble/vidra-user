@@ -38,6 +38,7 @@ function pageFields(page: string) {
 }
 
 const vastStages = new Set([
+  "retry_delay", "wait_lt_250ms", "wait_250_999ms", "wait_1000_2999ms", "wait_ge_3s",
   "opportunity", "policy", "hidden", "cooldown", "request", "no_fill", "invalid_vast",
   "tag_error", "tag_timeout", "wrapper_exhausted", "wrapper_recovered", "cancelled",
   "playable", "ad_playing", "impression_attempt", "impression_missing", "impression_error",
