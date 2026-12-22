@@ -14,6 +14,7 @@ export function observePreviewView(
   videoId: string,
   mode: "inline" | "resume" | "clip",
   stopPreview: () => void,
+  submitted?: (seconds: number) => void,
 ) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -29,6 +30,7 @@ export function observePreviewView(
   function save() {
     if (mode !== "resume" || !qualified || savedPosition === position) return;
     savedPosition = position;
+    submitted?.(position);
     savedAt = watched;
     void api.recordWatchProgress(videoId, position).catch(() => {});
   }

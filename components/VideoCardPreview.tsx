@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useOptionalSession } from "@/components/auth/AuthProvider";
 import { CaptionLayer } from "@/components/player/CaptionLayer";
 import { api, videoCaptionUrl } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -20,6 +21,7 @@ import { fractionAt, fractionOfTime, timeAtFraction } from "@/lib/player-ui";
 import { attachPreviewSource } from "@/lib/preview-source";
 import { observePreviewView } from "@/lib/preview-views";
 import { resumeFraction } from "@/lib/resume-progress";
+import { rememberPosition, tabPosition } from "@/lib/tab-position";
 import { useStoryboard, type SeekStoryboard } from "@/lib/use-storyboard";
 import {
   setVideoCardPreviewCaptions,
@@ -110,6 +112,9 @@ export function VideoCardPreview({
   const [currentTime, setCurrentTime] = useState(0);
   const [mediaDuration, setMediaDuration] = useState(0);
   const clip = mode === "clip";
+  const viewer = useOptionalSession()?.user;
+  const viewerId = mode === "resume" && viewer?.history_enabled !== false ? viewer?.id : undefined;
+  const baseline = useRef<number | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
   const muted = useVideoCardPreviewMuted() || clip || soundBlocked;
   const captionsOn = useVideoCardPreviewCaptions() ?? muted;
@@ -196,8 +201,28 @@ export function VideoCardPreview({
 
   useEffect(() => {
     const media = videoRef.current;
-    if (active && media) return observePreviewView(media, videoId, mode, stopPreview);
-  }, [active, mode, videoId, stopPreview]);
+    if (!active || !media) return;
+    let pending: number | undefined;
+    const tracking = mode === "resume" && !viewerId ? "inline" : mode;
+    const stop = observePreviewView(media, videoId, tracking, stopPreview, (pos) => { pending = pos; });
+    baseline.current = null;
+    let played = false;
+    const playing = () => { played = true; };
+    media.addEventListener("playing", playing);
+    const save = () => {
+      if (viewerId && (played || scrubbed.current !== null)) {
+        const time = !played && scrubbed.current !== null ? scrubbed.current : media.currentTime;
+        rememberPosition(viewerId, videoId, media.ended ? 0 : time, baseline.current, pending);
+      }
+    };
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      media.removeEventListener("playing", playing);
+      stop();
+      save();
+    };
+  }, [active, mode, videoId, viewerId, stopPreview]);
 
   useEffect(() => {
     const media = videoRef.current;
@@ -239,10 +264,10 @@ export function VideoCardPreview({
     // If history stalls, start normally and ignore any late reply.
     const history = new AbortController();
     const timeout = setTimeout(() => history.abort(), 1000);
-    const progress = new Promise<number>((resolve) => {
-      history.signal.addEventListener("abort", () => resolve(0), { once: true });
+    const progress = new Promise<number | null>((resolve) => {
+      history.signal.addEventListener("abort", () => resolve(null), { once: true });
       void api.getWatchProgress(videoId, history.signal).then(
-        (p) => resolve(p.position_seconds), () => resolve(0),
+        (p) => resolve(p.position_seconds), () => resolve(null),
       );
     });
     const ready = new Promise<void>((resolve) => {
@@ -252,9 +277,12 @@ export function VideoCardPreview({
     void Promise.all([progress, ready]).then(([position]) => {
       clearTimeout(timeout);
       if (signal.aborted) return;
-      if (scrubbed.current === null && Number.isFinite(media.duration) && resumeFraction(position, media.duration) !== null) {
-        media.currentTime = position;
-        setCurrentTime(position);
+      baseline.current = position;
+      const local = tabPosition(viewerId, videoId, position);
+      const start = local ?? (resumeFraction(position, media.duration) !== null ? position : null);
+      if (scrubbed.current === null && start != null && start > 0 && start < media.duration && Number.isFinite(media.duration)) {
+        media.currentTime = start;
+        setCurrentTime(start);
       }
       play();
       // If HLS fails mid-play, the progressive fallback gets its own metadata.
@@ -265,7 +293,7 @@ export function VideoCardPreview({
       controller.abort();
       history.abort();
     };
-  }, [active, mode, src, stopPreview, videoId]);
+  }, [active, mode, src, stopPreview, videoId, viewerId]);
 
   useEffect(() => {
     const media = videoRef.current;

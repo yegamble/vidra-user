@@ -11,6 +11,9 @@ const storyboardState = vi.hoisted(() => ({
   },
 }));
 
+const viewer = vi.hoisted(() => ({ id: "u1", history_enabled: true }));
+vi.mock("@/components/auth/AuthProvider", () => ({ useOptionalSession: () => ({ user: viewer }) }));
+
 const apiMocks = vi.hoisted(() => ({
   getCaptions: vi.fn(),
   getVideo: vi.fn(),
@@ -71,6 +74,8 @@ function hoverUntilActive() {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  viewer.id = "u1";
+  viewer.history_enabled = true;
   window.sessionStorage.clear();
   storyboardState.current = null;
   apiMocks.getCaptions.mockReset();
@@ -458,6 +463,72 @@ describe("VideoCardPreview", () => {
     expect(apiMocks.getWatchProgress).toHaveBeenCalledWith("v1", expect.any(AbortSignal));
     expect(media.currentTime).toBe(start);
     expect(media.play).toHaveBeenCalledTimes(1);
+  });
+
+  async function startPreview() {
+    const media = hoverUntilActive();
+    Object.defineProperty(media, "duration", { value: 120 });
+    await act(async () => { fireEvent.loadedMetadata(media); });
+    return media;
+  }
+
+  it("keeps fractional playback on rehover and remount without adding history", async () => {
+    apiMocks.getWatchProgress.mockResolvedValue({ position_seconds: 0 });
+    const first = renderPreview({ mode: "resume" });
+    const media = await startPreview();
+    fireEvent.playing(media);
+    media.currentTime = 2.75;
+    fireEvent.timeUpdate(media);
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    first.unmount();
+    renderPreview({ mode: "resume" });
+    expect((await startPreview()).currentTime).toBe(2.75);
+    expect(apiMocks.recordWatchProgress).not.toHaveBeenCalled();
+    expect(apiMocks.recordVideoView).not.toHaveBeenCalled();
+  });
+
+  it("keeps an immediate seek on leave, but a changed server position wins", async () => {
+    renderPreview({ mode: "resume" });
+    await startPreview();
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowLeft" });
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    expect((await startPreview()).currentTime).toBe(37);
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    apiMocks.getWatchProgress.mockResolvedValue({ position_seconds: 15 });
+    expect((await startPreview()).currentTime).toBe(15);
+    expect(apiMocks.recordWatchProgress).not.toHaveBeenCalled();
+  });
+
+  it("keeps an explicit seek to zero even before the stream starts playing", async () => {
+    renderPreview({ mode: "resume" });
+    expect((await startPreview()).currentTime).toBe(42);
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "Home" });
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    expect((await startPreview()).currentTime).toBe(0);
+    expect(apiMocks.recordWatchProgress).not.toHaveBeenCalled();
+  });
+
+  it("keeps an immediate seek after a qualified preview saved its previous position", async () => {
+    renderPreview({ mode: "resume" });
+    const media = await startPreview();
+    fireEvent.playing(media);
+    playSeconds(media, 30);
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowLeft" });
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    apiMocks.getWatchProgress.mockResolvedValue({ position_seconds: 72 });
+    expect((await startPreview()).currentTime).toBe(67);
+  });
+
+  it("does not record disabled history, including temporary positions", async () => {
+    viewer.history_enabled = false;
+    renderPreview({ mode: "resume" });
+    const media = await startPreview();
+    fireEvent.playing(media);
+    playSeconds(media, 31);
+    fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
+    expect((await startPreview()).currentTime).toBe(42);
+    expect(apiMocks.recordWatchProgress).not.toHaveBeenCalled();
+    expect(apiMocks.recordVideoView).toHaveBeenCalledTimes(1);
   });
 
   it("aborts a pending resume on leave without starting the old card", async () => {
