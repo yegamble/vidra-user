@@ -330,3 +330,17 @@ it("does not pause or request ads in a hidden tab", () => {
   expect(loadVast).not.toHaveBeenCalled();
   expect(el.pause).not.toHaveBeenCalled();
 });
+
+it("tracks the return to content separately from the initial mid-roll play promise", async () => {
+  vi.mocked(loadVast).mockResolvedValue(null);
+  const { el, unmount } = setup();
+  const events: string[] = [];
+  const record = (e: Event) => events.push((e as CustomEvent).detail.stage);
+  window.addEventListener("vidra:vast", record);
+  try {
+    await act(async () => { el.currentTime = 31; el.dispatchEvent(new Event("timeupdate")); });
+    expect(events.slice(-2)).toEqual(["handoff", "resume"]);
+    el.dispatchEvent(new Event("playing"));
+    expect(events.at(-1)).toBe("frame_5s");
+  } finally { unmount(); window.removeEventListener("vidra:vast", record); }
+});

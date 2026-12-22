@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { allowBreak, reportBreak, requestAd, type AdSurface } from "@/lib/vast-metrics";
 import type { VastDocument } from "@/lib/vast-client";
 import { canPlayVast } from "@/lib/vast-cooldown";
+import { beginHandoff, manualPlay, stopHandoff } from "./content-handoff";
 
-type Run = { id: string; live: boolean; passed: boolean; intent: boolean; resume: boolean;
+type Run = { kick?: () => Promise<void>; id: string; live: boolean; passed: boolean; intent: boolean; resume: boolean;
   pauses: number; position: number | null; tag?: string | null; controller: AbortController | null; ad: VastDocument | null };
 const fresh = (id: string): Run => ({ id, live: true, passed: false, intent: false,
   resume: false, pauses: 0, position: null, controller: null, ad: null });
@@ -25,17 +26,18 @@ export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id:
     if (!run.live || !run.resume || !run.passed || !el
       || (!el.currentSrc && !el.getAttribute("src"))) return;
     run.resume = false; // loadstart/canplay may both arrive; attempt only once
-    void el.play()?.then(
-      () => { if (run.live && run.controller) reportBreak("pre", surface, "resume"); },
-      () => { if (run.live && run.controller) reportBreak("pre", surface, "resume_error"); },
-    );
-  }, [videoRef, surface]);
+    const kick = run.kick;
+    run.kick = undefined;
+    if (kick) void kick();
+    else void el.play()?.catch(() => {});
+  }, [videoRef]);
   const finish = useCallback(() => {
     const run = scope.current;
     if (run.id !== id || !run.live || run.passed) return;
     run.passed = true; run.ad = null; run.resume = run.intent; run.controller?.abort();
+    if (run.resume && run.controller && videoRef.current) run.kick = beginHandoff(videoRef.current, "pre", surface);
     publish(run); resume(run);
-  }, [id, publish, resume]);
+  }, [id, publish, resume, videoRef, surface]);
   const start = useCallback((run: Run, tag: string | null | undefined) => {
     if (!tag || run.controller || run.passed) return;
     if (!allowBreak("pre", surface)) { finish(); return; }
@@ -50,9 +52,12 @@ export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id:
       if (run.live && scope.current === run && !controller.signal.aborted && run.controller === controller) finish();
     });
   }, [finish, publish, cooldownSeconds, surface]);
-  const requestPlay = useCallback(() => {
+  const requestPlay = useCallback((explicit = true) => {
     const run = scope.current;
-    if (tagUrl === null || (tagUrl !== undefined && run.id === id && run.passed)) return false;
+    if (tagUrl === null || (tagUrl !== undefined && run.id === id && run.passed)) {
+      if (explicit) manualPlay(videoRef.current);
+      return false;
+    }
     if (run.id === id && run.live) {
       if (transport.current) { transport.current.play(); return true; }
       const position = videoRef.current?.currentTime;
@@ -65,8 +70,9 @@ export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id:
   useEffect(() => {
     const run = fresh(id);
     scope.current = run; publish(run);
-    return () => { run.live = false; run.resume = false; run.controller?.abort(); };
-  }, [id, publish]);
+    const el = videoRef.current;
+    return () => { run.live = false; run.resume = false; run.controller?.abort(); stopHandoff(el); };
+  }, [id, publish, videoRef]);
   useEffect(() => {
     const run = scope.current;
     if (run.tag !== tagUrl) {
@@ -81,7 +87,7 @@ export function useVastPreroll(videoRef: RefObject<HTMLVideoElement | null>, id:
     if (!el) return;
     const run = scope.current;
     const onPlay = (event: Event) => {
-      if (!requestPlay()) return;
+      if (!requestPlay(false)) return;
       event.stopImmediatePropagation();
       if (!el.paused) {
         run.pauses++; // pause dispatch is normally queued, not synchronous

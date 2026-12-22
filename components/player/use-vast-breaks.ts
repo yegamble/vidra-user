@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { allowBreak, reportBreak, requestAd, type AdSurface } from "@/lib/vast-metrics";
 import type { VastDocument } from "@/lib/vast";
 import { canPlayVast } from "@/lib/vast-cooldown";
+import { beginHandoff, stopHandoff } from "./content-handoff";
 import { dueBreakSlot } from "@/lib/vast-schedule";
 
 const MID_RETRY_DELAY_MS = 5 * 60_000;
@@ -53,14 +54,12 @@ export function useVastBreaks(
         el.currentTime = heldAt;
         // play() on ended content restarts it from 0: a break reached by seeking to the end hands on the end instead.
         if (!el.loop && heldAt >= el.duration) { endSent = true; el.dispatchEvent(new Event("ended")); }
-        else if (resume) void el.play()?.then(
-          () => { if (!controller.signal.aborted) reportBreak("mid", surface, "resume"); },
-          () => { if (!controller.signal.aborted) reportBreak("mid", surface, "resume_error"); },
-        );
+        else if (resume) void beginHandoff(el, "mid", surface)();
       }
     };
     finishRef.current = finish;
     const start = (kind: "mid" | "post", url: string) => {
+      stopHandoff(el);
       active = true;
       resume = true;
       placement = kind;
@@ -135,6 +134,7 @@ export function useVastBreaks(
     for (const [name, handler] of Object.entries(handlers)) el.addEventListener(name, handler, true);
     return () => {
       controller.abort();
+      stopHandoff(el);
       if (looping) el.loop = true;
       el.removeEventListener("vidra:pause-request", cancelResume);
       for (const [name, handler] of Object.entries(handlers)) el.removeEventListener(name, handler, true);
