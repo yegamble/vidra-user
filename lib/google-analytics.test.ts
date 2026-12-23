@@ -49,6 +49,15 @@ describe("VAST metrics", () => {
     expect(JSON.stringify(commands())).not.toMatch(/abcdefghijk|secret|fragment/);
   });
 
+  it("allows fixed response diagnostics and excludes dynamic values", () => {
+    history.replaceState(null, "", "/videos/one");
+    syncGoogleAnalytics("G-VAST321", location.pathname, "nonce");
+    for (const stage of ["tag_http_4xx", "xml_malformed", "no_compatible_media", "tag_http_403", "tag_fetch_failed:private"]) {
+      sendVastMetric("pre", stage);
+    }
+    expect(views().map(row => row[1])).toEqual(["vast_pre_tag_http_4xx", "vast_pre_xml_malformed", "vast_pre_no_compatible_media"]);
+  });
+
   it("requires consent and an active, enabled tag, including after revocation", () => {
     history.replaceState(null, "", "/videos/one");
     sendVastMetric("pre", "request");
@@ -126,4 +135,15 @@ describe("GA4 transport", () => {
     expect(window["ga-disable-G-OLD1234"]).toBe(true);
     expect(views()).toEqual([]);
   });
+});
+
+it("allows bounded content return stages on watch pages", () => {
+  history.replaceState(null, "", "/videos/one");
+  syncGoogleAnalytics("G-PLAY123", location.pathname, "nonce");
+  for (const stage of ["handoff", "frame_5s", "retry_manual", "recovered_manual", "resume_unsafe"]) {
+    sendVastMetric("pre", stage);
+  }
+  expect(views().map(row => row[1])).toEqual([
+    "vast_pre_handoff", "vast_pre_frame_5s", "vast_pre_retry_manual", "vast_pre_recovered_manual",
+  ]);
 });

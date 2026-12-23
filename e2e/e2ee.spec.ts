@@ -165,6 +165,13 @@ async function bootSignedIn(page: Page) {
 // Reflect registration in the directory so automatic setup can validate and
 // reuse the same device after navigation/reload.
 async function routeDeviceEndpoints(page: Page) {
+  // These fixtures model two accounts without encrypted backups. Let the
+  // sender look up that state before it posts the ordinary device envelopes.
+  await page.route(/\/api\/v1\/e2ee\/recovery$/, (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON().action).toBe("keys");
+    return route.fulfill({ json: { public_key: "" } });
+  });
   const calls = { reads: 0, registrations: 0 };
   let registered = false;
   const device = {
@@ -654,6 +661,33 @@ function historyEnvelope(n: number) {
     ciphertext: btoa(`message ${n}`),
   };
 }
+
+test("a late banner keeps the newest encrypted bubble in view when pinned", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await bootSignedIn(page);
+  await routeDeviceEndpoints(page);
+  await routePeerKeys(page, [{ id: "dev-bob", suffix: "bob" }]);
+  const envelopes = Array.from({ length: 12 }, (_, i) => historyEnvelope(12 - i));
+  await page.route(ENC_MESSAGES, (route) =>
+    route.fulfill({ json: { envelopes, limit: 100, offset: 0 } }),
+  );
+  await gotoEncryptedThread(page);
+  const latest = page.getByRole("listitem").filter({ hasText: "message 12" });
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("message 1", { exact: true })).not.toBeInViewport();
+
+  // Shrink the pane without changing the messages or scrolling it ourselves.
+  const panes = page.locator("[data-messaging-panes]");
+  const before = await panes.evaluate((el) => el.clientHeight);
+  await page.locator("[data-messaging-shell]").evaluate((shell) => {
+    const banner = document.createElement("aside");
+    banner.style.cssText = "height: 25dvh; flex-shrink: 0";
+    shell.before(banner);
+  });
+  await expect.poll(() => panes.evaluate((el) => el.clientHeight)).toBeLessThan(before);
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Write an encrypted message")).toBeInViewport({ ratio: 1 });
+});
 
 test("the encrypted thread pages back through history beyond the first 100", async ({ page }) => {
   await bootSignedIn(page);

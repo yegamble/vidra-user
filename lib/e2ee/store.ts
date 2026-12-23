@@ -21,6 +21,7 @@ export interface StoredDevice {
   pendingOneTimeKeys?: OneTimeKey[];
   /** Initial publication completed; background refill never disables this device. */
   activated?: boolean;
+  activatedAt?: number;
 }
 
 /**
@@ -42,8 +43,14 @@ export interface OwnMessageRecord {
   recipient_user_id?: string;
 }
 
+// A user-approved copy never participates in Olm decryption or delivery.
+export type TransferredMessage = Pick<OwnMessageRecord, "id" | "conversationId" | "text" | "created_at"> & { mine: boolean };
+
 /** The persistence boundary the engine depends on (fakeable in unit tests). */
 export interface E2EEStore {
+  saveHistory(deviceId: string, rows: TransferredMessage[], before?: string): Promise<void>;
+  readHistoryBefore(deviceId: string): Promise<string | null>;
+  readHistory(deviceId: string, conversationId: string): Promise<TransferredMessage[]>;
   load(): Promise<StoredDevice | null>;
   save(device: StoredDevice): Promise<void>;
   clear(): Promise<void>;
@@ -113,6 +120,28 @@ function openDb(name: string): Promise<IDBDatabase> {
 export class IndexedDBStore implements E2EEStore {
   constructor(private readonly databaseName = DB_NAME) {}
 
+  // Keep the draft key separate from tab storage and the Olm account. A single
+  // read/write transaction prevents simultaneous first edits from racing keys.
+  async draftKey(): Promise<Uint8Array> {
+    const db = await openDb(this.databaseName);
+    try {
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.get("draft-key-v1");
+        let key: Uint8Array;
+        request.onsuccess = () => {
+          key = request.result ?? crypto.getRandomValues(new Uint8Array(32));
+          if (!request.result) store.add(key, "draft-key-v1");
+        };
+        tx.oncomplete = () => resolve(key);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
   async load(): Promise<StoredDevice | null> {
     const db = await openDb(this.databaseName);
     try {
@@ -149,11 +178,64 @@ export class IndexedDBStore implements E2EEStore {
         // sent-message outbox: a fresh device can't decrypt old envelopes, so no
         // readable history — inbound or our own — may leak into it.
         const tx = db.transaction([STORE_NAME, PLAINTEXT_STORE, OUTBOX_STORE], "readwrite");
-        tx.objectStore(STORE_NAME).delete(RECORD_KEY);
+        tx.objectStore(STORE_NAME).clear();
         tx.objectStore(PLAINTEXT_STORE).clear();
         tx.objectStore(OUTBOX_STORE).clear();
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("failed to clear the E2EE device"));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async readHistoryBefore(deviceId: string): Promise<string | null> {
+    const db = await openDb(this.databaseName);
+    try {
+      return await new Promise<string | null>((resolve, reject) => {
+        const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get([deviceId]);
+        req.onsuccess = () => resolve(req.result ?? null);
+        req.onerror = () => reject(req.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async saveHistory(deviceId: string, rows: TransferredMessage[], before?: string): Promise<void> {
+    const db = await openDb(this.databaseName);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        // Check in the write transaction so a concurrent reset cannot resurrect a
+        // forgotten device's data. Array keys are disjoint from the "self" key.
+        const self = store.get(RECORD_KEY);
+        self.onsuccess = () => {
+          if (self.result?.deviceId !== deviceId) return tx.abort();
+          // Commit progress in the same transaction. A quota failure or reset
+          // must not leave a checkpoint for history that never reached disk.
+          if (before) store.put(before, [deviceId]);
+          for (const row of rows) store.put(row, [deviceId, row.conversationId, row.id]);
+        };
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error ?? new Error("Could not import history on this device"));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async readHistory(deviceId: string, conversationId: string): Promise<TransferredMessage[]> {
+    const db = await openDb(this.databaseName);
+    try {
+      return await new Promise<TransferredMessage[]>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const prefix = [deviceId, conversationId];
+        // IDB orders arrays after strings, so the upper bound includes all string ids.
+        const req = tx.objectStore(STORE_NAME).getAll(IDBKeyRange.bound(prefix, [...prefix, []]));
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
       });
     } finally {
       db.close();

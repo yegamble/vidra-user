@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { CheckIcon, LoaderIcon } from "@/components/icons";
+import { UploadEstimate } from "@/components/UploadEstimate";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import {
@@ -210,15 +211,7 @@ export function BatchUploadQueue({
         : undefined;
       const res = await resumableUpload(draftId, item.file, {
         resume,
-        onProgress: (p) =>
-          dispatch({
-            type: "progress",
-            id: item.id,
-            loaded: p.loaded,
-            total: p.total,
-            percent: p.percent,
-            phase: p.phase,
-          }),
+        onProgress: (p) => dispatch({ type: "progress", id: item.id, ...p }),
         signal: controller.signal,
         onSessionOpened: (sid) => {
           sessionId = sid;
@@ -469,6 +462,7 @@ function BatchRow({
           </span>
         </div>
       ) : null}
+      {item.status === "uploading" ? <UploadEstimate progress={item} /> : null}
       {item.status === "uploading" && item.phase === "processing" ? (
         <p className="text-xs text-fg-muted">Upload complete — processing on the server.</p>
       ) : null}

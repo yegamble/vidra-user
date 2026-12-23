@@ -12,6 +12,7 @@ vi.mock("@/components/VideoCard", () => ({
   VideoCard: ({ video }: { video: { title: string } }) => <span>{video.title}</span>,
 }));
 
+import { rememberPosition, tabPosition } from "@/lib/tab-position";
 import { WatchHistoryView } from "./WatchHistoryView";
 
 const rows = (from: number, n: number) =>
@@ -51,10 +52,12 @@ describe("WatchHistoryView paging", () => {
   it("asks for the next window from the rows still held after a removal", async () => {
     render(<WatchHistoryView />);
     await screen.findByText("Watched 0");
+    rememberPosition("u1", "v0", 2, 0);
     fireEvent.click(screen.getByRole("button", { name: "Remove Watched 0 from history" }));
     await vi.waitFor(() => expect(screen.queryByText("Watched 0")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await screen.findByText("Watched 21");
+    expect(tabPosition("u1", "v0")).toBeNull();
     expect(mocks.getWatchHistory).toHaveBeenLastCalledWith(
       expect.objectContaining({ offset: 19 }),
       expect.anything(),

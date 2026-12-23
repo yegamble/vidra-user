@@ -154,10 +154,10 @@ afterEach(() => {
 });
 
 describe("hls.js playback tuning", () => {
-  it("holds content sources and QoE until a preroll releases playback", async () => {
+  it.each([42, 82.338403])("holds content sources and QoE until preroll ends, starting at %f", async (at) => {
     const ref = { current: document.createElement("video") };
     const { result, rerender } = renderHook(({ suspended }) =>
-      useHlsPlayback(ref, { id: "video-1", hls_url: "/master.m3u8" }, 42, null, null, false, suspended),
+      useHlsPlayback(ref, { id: "video-1", hls_url: "/master.m3u8" }, at, null, null, false, suspended),
     { initialProps: { suspended: true } });
     await act(async () => {});
     expect(result.current.src).toBeUndefined();
@@ -167,7 +167,7 @@ describe("hls.js playback tuning", () => {
     expect(beaconed).toHaveLength(0);
     rerender({ suspended: false });
     await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
-    expect(hlsMock.instances[0].config.startPosition).toBe(42);
+    expect(hlsMock.instances[0].config.startPosition).toBe(at);
   });
 
   it("bounds the VOD back-buffer and caps ABR to player/decode capacity", async () => {

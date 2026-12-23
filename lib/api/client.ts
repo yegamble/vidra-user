@@ -67,6 +67,8 @@ export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
+  /** Bytes sent for this Blob attempt, starting at zero on each replay. */
+  onUploadProgress?: (loaded: number) => void;
   /** Bearer token for authenticated calls. Never logged. */
   token?: string;
   signal?: AbortSignal;
@@ -163,6 +165,37 @@ async function toApiError(res: Response): Promise<ApiError> {
   return apiErrorFromBody(res.status, text, res.headers.get("Retry-After") ?? undefined);
 }
 
+// Fetch has no upload events. Adapt XHR to the same response parser and
+// auth retry path so observing a chunk doesn't change error handling.
+export async function sendBlob(
+  url: string, headers: Record<string, string>, body: Blob, opts: RequestOptions,
+): Promise<Response> {
+  const xhr = new XMLHttpRequest();
+  xhr.upload.onprogress = (e) => opts.onUploadProgress?.(e.loaded);
+  xhr.open(opts.method ?? "GET", url);
+  xhr.withCredentials = opts.credentials === "include";
+  for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+  const abort = () => xhr.abort();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      xhr.onload = () => resolve();
+      xhr.onabort = xhr.onerror = xhr.ontimeout = () => reject(new Error("Upload interrupted"));
+      opts.onUploadProgress?.(0);
+      opts.signal?.throwIfAborted();
+      opts.signal?.addEventListener("abort", abort, { once: true });
+      xhr.send(body);
+    });
+  } finally {
+    opts.signal?.removeEventListener("abort", abort);
+  }
+  const responseHeaders = new Headers();
+  for (const name of ["Retry-After", "x-amz-checksum-sha256"]) {
+    const value = xhr.getResponseHeader(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  return new Response(xhr.responseText || null, { status: xhr.status, headers: responseHeaders });
+}
+
 // doRequest performs one HTTP round trip (no retry logic) with the given
 // bearer token (null = anonymous). See apiRequest for the public wrapper.
 async function doRequest<T>(
@@ -216,14 +249,18 @@ async function doRequest<T>(
 
   let res: Response;
   try {
-    res = await fetch(url, {
+    const init: RequestInit = {
       method,
       headers,
       body,
       signal: opts.signal,
       ...(opts.credentials ? { credentials: opts.credentials } : {}),
       ...(opts.keepalive ? { keepalive: true } : {}),
-    });
+    };
+    res = opts.onUploadProgress && typeof XMLHttpRequest !== "undefined" &&
+      body instanceof Blob && opts.credentials !== "omit" && !opts.keepalive
+      ? await sendBlob(url, headers, body, opts)
+      : await fetch(url, init);
   } catch (cause) {
     logger.error("api request network error", {
       method,
@@ -329,14 +366,15 @@ export function restoreSession(): Promise<AuthResponse | null> {
  */
 export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const session = captureAuthSession();
-  const usedStoredToken = opts.token === undefined && getAccessToken() !== null;
+  const token = opts.token ?? getAccessToken();
+  const usedStoredToken = opts.token === undefined && token !== null;
   const boundToSession = usedStoredToken || opts.credentials === "include";
   const accept = (response: T): T => {
     if (boundToSession && !session.isCurrent()) throw new Error("The signed-in account changed.");
     return response;
   };
   try {
-    return accept(await doRequest<T>(path, opts, opts.token ?? getAccessToken()));
+    return accept(await doRequest<T>(path, opts, token));
   } catch (err) {
     const retriable =
       err instanceof ApiError &&
@@ -345,7 +383,9 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
       opts.retryOn401 !== false;
     if (!retriable || !session.isCurrent()) throw err;
 
-    const restored = await restoreSession();
+    // Another PUT may already have rotated this session while our 401 was in transit.
+    const latest = getAccessToken();
+    const restored = latest && latest !== token ? { token: latest } : await restoreSession();
     if (!session.isCurrent()) throw err;
     if (!restored) {
       // The refresh cookie is gone/dead too — the session is over.

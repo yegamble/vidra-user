@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Video } from "@/lib/api";
 import { readLastPosition, writeLastPosition } from "@/lib/last-position";
+import { rememberPosition, tabPosition, forgetPositions } from "@/lib/tab-position";
+import { navigation } from "@/lib/test-navigation";
 
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -24,11 +26,12 @@ vi.mock("@/components/auth/AuthProvider", () => ({
 // file asserts (which requests go out, and when) — stub them so jsdom has no
 // media, HLS or IntersectionObserver work to do.
 const playerProps = vi.hoisted(() => ({ last: null as null | {
+  startAt: number | null;
   videoRef: { current: HTMLVideoElement | null }; onPause?: () => void;
 } }));
 vi.mock("@/components/player/VideoPlayer", () => ({ VideoPlayer: (props: NonNullable<typeof playerProps.last>) => {
   playerProps.last = props;
-  return <div />;
+  return <video ref={props.videoRef} />;
 } }));
 // The props the comments section was last rendered with (reviewer gating).
 const commentsProps = vi.hoisted(() => ({ last: null as null | { canManageComments?: boolean } }));
@@ -113,6 +116,9 @@ function video(): Video {
 }
 
 beforeEach(() => {
+  forgetPositions();
+  navigation.reset();
+  playerProps.last = null;
   sessionStatus = "anon";
   sessionUser = null;
   for (const fn of Object.values(mocks)) fn.mockReset();
@@ -126,6 +132,7 @@ beforeEach(() => {
   mocks.getCaptions.mockResolvedValue({ captions: [] });
   mocks.getWatchProgress.mockResolvedValue({ position_seconds: 0 });
   mocks.recordVideoView.mockResolvedValue(undefined);
+  mocks.recordWatchProgress.mockResolvedValue(undefined);
   mocks.getMyChannels.mockResolvedValue({ channels: [] });
   commentsProps.last = null;
   invalidateVideoActionPermissionCache();
@@ -258,6 +265,47 @@ describe("WatchView support text", () => {
     await act(async () => {});
     expect(supportButton).toHaveBeenCalled();
     expect(supportButton.mock.calls.every(([p]) => !p.text)).toBe(true);
+  });
+});
+
+describe("WatchView preview handoff", () => {
+  it("starts a plain watch link at the recent preview and returns its own position", async () => {
+    sessionStatus = "authed";
+    sessionUser = { id: "u-1" };
+    rememberPosition("u-1", "v1", 3.5, 0);
+    const view = render(<WatchView id="v1" initialVideo={video()} />);
+    await act(async () => {});
+    expect(playerProps.last?.startAt).toBe(3.5);
+    const el = playerProps.last!.videoRef.current!;
+    Object.defineProperty(el, "played", { value: { length: 1 } });
+    el.currentTime = 11.75;
+    await act(async () => { playerProps.last!.onPause?.(); });
+    expect(tabPosition("u-1", "v1", 11)).toBe(11.75);
+    expect(playerProps.last?.startAt).toBe(3.5);
+    el.currentTime = 13.25;
+    view.unmount();
+    expect(tabPosition("u-1", "v1", 11)).toBe(13.25);
+  });
+
+  it.each([
+    { path: "/videos/v1", subject: { id: "v1" }, query: "playlist=a%2Fb&t=0.125", seconds: 0.125 },
+    { path: "/videos/v1", subject: { id: "v1" }, query: "t=0", seconds: 0 },
+    { path: "/v/abcdefghijk", subject: { code: "abcdefghijk" }, query: "t=82.338403", seconds: 82.338403 },
+    { path: "/v/abcdefghijk", subject: { code: "abcdefghijk" }, query: "t=42", seconds: 42 },
+    { path: "/videos/v1", subject: { id: "v1" }, query: "src=search&t=1m5s", seconds: 65 },
+  ])("starts $path at the destination timestamp before the browser URL changes", async ({
+    path, subject, query, seconds,
+  }) => {
+    sessionStatus = "authed";
+    sessionUser = { id: "u-1" };
+    rememberPosition("u-1", "v1", 3.5, 0);
+    navigation.reset(path, query);
+    const seed = { ...video(), short_code: "abcdefghijk" };
+    mocks.getVideoByCode.mockResolvedValue(seed);
+    render(<WatchView {...subject} initialVideo={seed} />);
+    await act(async () => {});
+    expect(playerProps.last?.startAt).toBe(seconds);
+    expect(mocks.getWatchProgress).not.toHaveBeenCalled();
   });
 });
 

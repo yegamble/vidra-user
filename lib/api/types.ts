@@ -407,6 +407,8 @@ export type BlockedRemoteVideoListResponse = Schemas["BlockedRemoteVideoListResp
 export type ReportStatusFilter = NonNullable<
   NonNullable<operations["listReports"]["parameters"]["query"]>["status"]
 >;
+export type VideoMoveTargets = Schemas["VideoMoveTargets"];
+export type DirectVideoMove = operations["moveVideoDirectly"]["requestBody"]["content"]["application/json"];
 export type AdminVideo = Schemas["AdminVideo"];
 export type AdminVideoListResponse = Schemas["AdminVideoListResponse"];
 /** The 18-key ordering enum GET /admin/videos accepts (`published_at` aliases `created_at`). */
@@ -569,6 +571,13 @@ export type MessagingPrefs = Schemas["MessagingPrefs"];
 export type UpdateMessagingPrefsRequest = Schemas["UpdateMessagingPrefsRequest"];
 
 // --- End-to-end encrypted messaging (see .ralph/specs/e2ee.md) --------------
+export type RecoveryRequest = Schemas["RecoveryRequest"];
+export type RecoveryResponse = Schemas["RecoveryResponse"];
+export type HistorySyncRequest = Schemas["HistorySyncRequest"];
+export type HistorySyncResponse = Schemas["HistorySyncResponse"];
+export type HistoryTransfer = Schemas["HistoryTransfer"];
+export type HistoryTransferRequest = Schemas["HistoryTransferRequest"];
+export type HistoryTransferClaimRequest = Schemas["HistoryTransferClaimRequest"];
 export type E2EEDevice = Schemas["E2EEDevice"];
 export type E2EEDeviceListResponse = Schemas["E2EEDeviceListResponse"];
 export type RegisterE2EEDeviceRequest = Schemas["RegisterE2EEDeviceRequest"];

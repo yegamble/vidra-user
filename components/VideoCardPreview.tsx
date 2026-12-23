@@ -10,15 +10,24 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
+import { useOptionalSession } from "@/components/auth/AuthProvider";
+import { CaptionLayer } from "@/components/player/CaptionLayer";
 import { api, videoCaptionUrl } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
 import { browserNetworkInformation, shouldConserveData } from "@/lib/hls-bandwidth";
 import { fractionAt, fractionOfTime, timeAtFraction } from "@/lib/player-ui";
+import { attachPreviewSource } from "@/lib/preview-source";
+import { observePreviewView } from "@/lib/preview-views";
+import { resumeFraction } from "@/lib/resume-progress";
+import { rememberPosition, tabPosition } from "@/lib/tab-position";
 import { useStoryboard, type SeekStoryboard } from "@/lib/use-storyboard";
 import {
+  setVideoCardPreviewCaptions,
   setVideoCardPreviewMuted,
+  useVideoCardPreviewCaptions,
   useVideoCardPreviewMuted,
 } from "@/lib/video-card-preview-session";
 
@@ -32,7 +41,7 @@ export interface VideoCardPreviewProps {
   videoId: string;
   title: string;
   href: string;
-  /** A browser-playable progressive source. null keeps the poster-only card. */
+  /** Progressive fallback when the video has no playable HLS ladder. null keeps the poster-only card. */
   src: string | null | undefined;
   poster?: string | null;
   /** Eager/high-priority poster for an above-the-fold card. */
@@ -51,6 +60,8 @@ export interface VideoCardPreviewProps {
    * safe playable source. The component performs no settings fetch of its own.
   */
   previewEnabled: boolean;
+  /** Only public videos support watch progress. Clips never consult viewer history. */
+  mode?: "inline" | "resume" | "clip";
   /** Small intent delay avoids downloading media during incidental pointer travel. */
   hoverDelayMs?: number;
   className?: string;
@@ -62,6 +73,12 @@ export interface VideoCardPreviewProps {
 }
 
 const DEFAULT_HOVER_DELAY_MS = 650;
+const CLIP_SECONDS = 3;
+
+function clipStart(duration: number) {
+  // Skip the opening slate, keeping the whole sample in the first half when possible.
+  return Number.isFinite(duration) ? Math.max(0, Math.min(duration / 4, duration / 2 - CLIP_SECONDS)) : 0;
+}
 
 /**
  * YouTube-style inline playback for a video-card media surface. The thumbnail
@@ -81,6 +98,7 @@ export function VideoCardPreview({
   hasStoryboard = false,
   captions,
   previewEnabled,
+  mode = "inline",
   hoverDelayMs = DEFAULT_HOVER_DELAY_MS,
   className,
   posterClassName,
@@ -89,15 +107,20 @@ export function VideoCardPreview({
 }: VideoCardPreviewProps) {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const timelineRef = useRef<HTMLDivElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hoverActive, setHoverActive] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
   const [mediaDuration, setMediaDuration] = useState(0);
-  const muted = useVideoCardPreviewMuted();
-  const [captionState, setCaptionState] = useState<{
-    muted: boolean;
-    choice: boolean | null;
-  }>({ muted, choice: null });
+  const clip = mode === "clip";
+  const viewer = useOptionalSession()?.user;
+  const viewerId = mode === "resume" && viewer?.history_enabled !== false ? viewer?.id : undefined;
+  const baseline = useRef<number | null>(null);
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const muted = useVideoCardPreviewMuted() || clip || soundBlocked;
+  const captionsOn = useVideoCardPreviewCaptions() ?? muted;
+  const scrubbed = useRef<number | null>(null);
+  const touchTap = useRef(false);
   const storyboard = useStoryboard(videoId, hasStoryboard);
   // Hover previews are optional egress. Respect Save-Data and 2G/3G signals;
   // the normal thumbnail link remains unchanged on those connections.
@@ -107,12 +130,11 @@ export function VideoCardPreview({
     src.length > 0 &&
     !shouldConserveData(browserNetworkInformation());
   const active = allowed && hoverActive;
-  const captionTracks = usePreviewCaptionTracks(videoId, active, captions);
+  const watchHref = active && !clip && currentTime !== null
+    ? `${href}${href.includes("?") ? "&" : "?"}t=${currentTime}`
+    : href;
+  const captionTracks = usePreviewCaptionTracks(videoId, active && !clip, clip ? [] : captions);
   const primaryCaptionSrc = captionTracks[0]?.src;
-  // Each audio-mode transition restores the requested YouTube-like default:
-  // captions while muted, no captions once explicitly unmuted. A manual CC
-  // choice remains in force only until the audio mode changes again.
-  const captionsOn = captionState.muted === muted ? (captionState.choice ?? muted) : muted;
   const effectiveDuration =
     typeof duration === "number" && Number.isFinite(duration) && duration > 0
       ? duration
@@ -126,17 +148,11 @@ export function VideoCardPreview({
 
   const stopPreview = useCallback(() => {
     clearHoverTimer();
-    const media = videoRef.current;
-    if (media) {
-      media.pause();
-      try {
-        media.currentTime = 0;
-      } catch {
-        // A source can disappear between hover and teardown. Unmounting the
-        // media element below is sufficient even when the reset is rejected.
-      }
-    }
-    setCurrentTime(0);
+    // The element unmounts on leave. Seeking it back to zero would also
+    // invalidate the last position of a qualifying preview.
+    videoRef.current?.pause();
+    setCurrentTime(null);
+    setSoundBlocked(false);
     setHoverActive(false);
   }, [clearHoverTimer]);
 
@@ -149,14 +165,14 @@ export function VideoCardPreview({
       if (!allowed || active || hoverTimerRef.current !== null) return;
       hoverTimerRef.current = setTimeout(() => {
         hoverTimerRef.current = null;
-        setHoverActive(true);
+        if (document.visibilityState !== "hidden") setHoverActive(true);
       }, Math.max(0, hoverDelayMs));
     },
     [active, allowed, hoverDelayMs],
   );
 
   const beginFocus = useCallback(() => {
-    if (!allowed) return;
+    if (!allowed || touchTap.current || document.visibilityState === "hidden") return;
     clearHoverTimer();
     setHoverActive(true);
   }, [allowed, clearHoverTimer]);
@@ -188,11 +204,98 @@ export function VideoCardPreview({
   useEffect(() => {
     const media = videoRef.current;
     if (!active || !media) return;
-    media.muted = muted;
-    // play() may be undefined in lightweight DOM implementations and may reject
-    // under a browser's autoplay policy; either way the card remains navigable.
-    void media.play()?.catch(() => {});
-  }, [active, muted]);
+    let pending: number | undefined;
+    const tracking = mode === "resume" && !viewerId ? "inline" : mode;
+    const stop = observePreviewView(media, videoId, tracking, stopPreview, (pos) => { pending = pos; });
+    baseline.current = null;
+    let played = false;
+    const playing = () => { played = true; };
+    media.addEventListener("playing", playing);
+    const save = () => {
+      if (viewerId && (played || scrubbed.current !== null)) {
+        const time = !played && scrubbed.current !== null ? scrubbed.current : media.currentTime;
+        rememberPosition(viewerId, videoId, media.ended ? 0 : time, baseline.current, pending);
+      }
+    };
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      media.removeEventListener("playing", playing);
+      stop();
+      save();
+    };
+  }, [active, mode, videoId, viewerId, stopPreview]);
+
+  useEffect(() => {
+    const media = videoRef.current;
+    if (!active || !media || !src) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    // A focused card can outlive pointer leave. Two cards must never accrue
+    // watch time (or play audio) together.
+    document.dispatchEvent(new Event("video-card-preview-start"));
+    document.addEventListener("video-card-preview-start", stopPreview, { signal });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") stopPreview();
+    }, { signal });
+    scrubbed.current = null;
+    // Resolving the stream can reset a seek made during the lookup.
+    media.addEventListener("loadedmetadata", () => {
+      if (scrubbed.current !== null) media.currentTime = scrubbed.current;
+    }, { once: true, signal });
+    const play = () => {
+      if (signal.aborted) return;
+      void media.play()?.catch((error) => {
+        if (signal.aborted || error.name !== "NotAllowedError" || media.muted) return;
+        // An audible session can outlive the browser's autoplay permission.
+        media.muted = true;
+        setSoundBlocked(true);
+        void media.play()?.catch(() => {});
+      });
+    };
+    attachPreviewSource(media, videoId, src, signal, stopPreview);
+    if (mode !== "resume") {
+      // MSE attaches asynchronously. Wait for its media rather than playing
+      // an empty element. A direct progressive source can start immediately.
+      if (media.hasAttribute("src")) play();
+      else media.addEventListener("loadedmetadata", play, { signal });
+      return () => controller.abort();
+    }
+
+    // Overlap metadata and history, but never play the intro before resuming.
+    // If history stalls, start normally and ignore any late reply.
+    const history = new AbortController();
+    const timeout = setTimeout(() => history.abort(), 1000);
+    const progress = new Promise<number | null>((resolve) => {
+      history.signal.addEventListener("abort", () => resolve(null), { once: true });
+      void api.getWatchProgress(videoId, history.signal).then(
+        (p) => resolve(p.position_seconds), () => resolve(null),
+      );
+    });
+    const ready = new Promise<void>((resolve) => {
+      if (media.readyState >= 1) resolve();
+      else media.addEventListener("loadedmetadata", () => resolve(), { once: true, signal });
+    });
+    void Promise.all([progress, ready]).then(([position]) => {
+      clearTimeout(timeout);
+      if (signal.aborted) return;
+      baseline.current = position;
+      const local = tabPosition(viewerId, videoId, position);
+      const start = local ?? (resumeFraction(position, media.duration) !== null ? position : null);
+      if (scrubbed.current === null && start != null && start > 0 && start < media.duration && Number.isFinite(media.duration)) {
+        media.currentTime = start;
+        setCurrentTime(start);
+      }
+      play();
+      // If HLS fails mid-play, the progressive fallback gets its own metadata.
+      media.addEventListener("loadedmetadata", play, { signal });
+    });
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+      history.abort();
+    };
+  }, [active, mode, src, stopPreview, videoId, viewerId]);
 
   useEffect(() => {
     const media = videoRef.current;
@@ -200,16 +303,30 @@ export function VideoCardPreview({
     const textTracks = media.textTracks;
     if (!textTracks) return;
     for (let index = 0; index < textTracks.length; index += 1) {
-      textTracks[index].mode = captionsOn && index === 0 ? "showing" : "disabled";
+      textTracks[index].mode = captionsOn && index === 0 ? "hidden" : "disabled";
     }
   }, [active, captionsOn, primaryCaptionSrc]);
 
   const seekTo = useCallback((time: number) => {
     const media = videoRef.current;
     if (!media) return;
+    scrubbed.current = time;
     media.currentTime = time;
     setCurrentTime(time);
   }, []);
+
+  // timeupdate can lag several frames. Next's Link reads its href prop in
+  // the bubble phase, so refresh both the prop and the native link in capture.
+  function capturePlayhead() {
+    const media = videoRef.current;
+    if (!media || clip) return;
+    const time = media.readyState === 0 && scrubbed.current !== null
+      ? scrubbed.current
+      : media.currentTime;
+    // A loading stream can read zero before its saved position arrives.
+    if (time === 0 && scrubbed.current === null) return;
+    flushSync(() => setCurrentTime(time));
+  }
 
   const stopCardInteraction = (event: React.SyntheticEvent) => {
     event.preventDefault();
@@ -223,10 +340,13 @@ export function VideoCardPreview({
       data-preview-active={active ? "true" : "false"}
       onPointerEnter={beginHover}
       onPointerLeave={leaveSurface}
+      onPointerDownCapture={(event) => { touchTap.current = event.pointerType === "touch"; }}
+      onPointerCancel={() => { touchTap.current = false; }}
+      onClickCapture={() => { touchTap.current = false; }}
       onFocusCapture={beginFocus}
       onBlurCapture={leaveFocus}
       className={cn(
-        "group/preview relative aspect-video w-full overflow-hidden bg-surface-muted",
+        "group/preview @container/preview relative aspect-video w-full overflow-hidden bg-surface-muted",
         className,
       )}
     >
@@ -247,19 +367,28 @@ export function VideoCardPreview({
       {active && src ? (
         <video
           ref={videoRef}
+          key={videoId}
           data-testid="video-card-preview-media"
-          src={src}
+          poster={poster ?? undefined}
           muted={muted}
+          loop={clip}
           playsInline
           preload="metadata"
-          className="pointer-events-none absolute inset-0 h-full w-full bg-black object-cover"
+          className="pointer-events-none absolute inset-0 h-full w-full bg-black object-contain"
           onLoadedMetadata={(event) => {
             const nextDuration = event.currentTarget.duration;
+            if (clip) event.currentTarget.currentTime = clipStart(nextDuration);
             if (Number.isFinite(nextDuration) && nextDuration > 0) setMediaDuration(nextDuration);
           }}
-          onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+          onTimeUpdate={({ currentTarget: media }) => {
+            if (!clip) {
+              if (media.currentTime > 0) setCurrentTime(media.currentTime);
+              return;
+            }
+            const start = clipStart(media.duration);
+            if (media.currentTime >= start + CLIP_SECONDS) media.currentTime = start;
+          }}
           onEnded={stopPreview}
-          onError={stopPreview}
         >
           {captionTracks.map((track, index) => (
             <track
@@ -276,29 +405,39 @@ export function VideoCardPreview({
 
       {/* No prefetch: a grid would server-render every watch page on the viewer's API budget. */}
       <Link
-        href={href}
+        href={watchHref}
+        onClickCapture={capturePlayhead}
+        onAuxClickCapture={capturePlayhead}
+        onContextMenuCapture={capturePlayhead}
         prefetch={false}
         aria-label={title}
-        className="focus-ring absolute inset-0 z-10 rounded-[inherit]"
+        className="absolute inset-0 z-10 rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--focus)]"
       >
         <span className="sr-only">{title}</span>
       </Link>
 
       {overlay ? <div className="pointer-events-none absolute inset-0 z-20">{overlay}</div> : null}
 
-      {active ? (
+      {active && !clip ? (
         <div
           data-testid="video-card-preview-controls"
           className="pointer-events-none absolute inset-0 z-30 bg-gradient-to-t from-black/65 via-transparent to-black/15"
         >
-          <div className="pointer-events-auto absolute right-2 top-2 flex flex-col items-center gap-1.5">
+          {captionsOn && primaryCaptionSrc ? (
+            <CaptionLayer videoRef={videoRef} stageRef={surfaceRef} controlsRef={timelineRef}
+              trackCount={captionTracks.length} controlsVisible={false} />
+          ) : null}
+          <div
+            className="pointer-events-auto absolute right-1 top-1 z-20 flex items-center gap-1 @min-[280px]/preview:flex-col"
+            onMouseDown={(event) => event.preventDefault()}
+          >
             <button
               type="button"
               aria-label={muted ? "Unmute preview" : "Mute preview"}
-              className="focus-ring flex h-9 w-9 items-center justify-center rounded-md bg-black/65 text-white shadow-sm backdrop-blur-sm hover:bg-black/80"
+              className="focus-ring-media flex size-11 items-center justify-center rounded-full bg-black/55 text-white hover:bg-black/80"
               onClick={(event) => {
                 stopCardInteraction(event);
-                setCaptionState({ muted: !muted, choice: null });
+                setSoundBlocked(false);
                 setVideoCardPreviewMuted(!muted);
               }}
             >
@@ -310,12 +449,12 @@ export function VideoCardPreview({
                 aria-label={captionsOn ? "Hide preview captions" : "Show preview captions"}
                 aria-pressed={captionsOn}
                 className={cn(
-                  "focus-ring flex h-9 min-w-9 items-center justify-center rounded-md bg-black/65 px-2 text-[13px] font-extrabold tracking-[-0.03em] text-white shadow-sm backdrop-blur-sm hover:bg-black/80",
-                  captionsOn && "ring-2 ring-inset ring-white",
+                  "focus-ring-media flex size-11 items-center justify-center rounded-full bg-black/55 text-[13px] font-extrabold text-white hover:bg-black/80",
+                  captionsOn && "underline decoration-2 underline-offset-4",
                 )}
                 onClick={(event) => {
                   stopCardInteraction(event);
-                  setCaptionState({ muted, choice: !captionsOn });
+                  setVideoCardPreviewCaptions(!captionsOn);
                 }}
               >
                 CC
@@ -323,9 +462,9 @@ export function VideoCardPreview({
             ) : null}
           </div>
 
-          <div className="pointer-events-auto absolute inset-x-2 bottom-0">
+          <div ref={timelineRef} className="pointer-events-auto absolute inset-x-2 bottom-0 z-20">
             <VideoCardPreviewTimeline
-              currentTime={currentTime}
+              currentTime={currentTime ?? 0}
               duration={effectiveDuration}
               onSeek={seekTo}
               storyboard={storyboard}
@@ -480,7 +619,7 @@ function VideoCardPreviewTimeline({
         event.stopPropagation();
         onSeek(next);
       }}
-      className="focus-ring group/timeline relative flex h-9 w-full cursor-pointer touch-none select-none items-end pb-2"
+      className="focus-ring group/timeline relative flex h-9 w-full cursor-pointer touch-none select-none items-end pb-1"
     >
       <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-white/35 shadow-sm transition-[height] group-hover/timeline:h-2 group-focus/timeline:h-2">
         <div
@@ -492,10 +631,19 @@ function VideoCardPreviewTimeline({
       <div
         aria-hidden="true"
         data-testid="video-card-preview-playhead"
-        className="pointer-events-none absolute bottom-[5px] h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-white opacity-0 shadow-[0_1px_5px_rgba(0,0,0,0.65)] transition-opacity group-hover/timeline:opacity-100 group-focus/timeline:opacity-100"
+        className="pointer-events-none absolute bottom-px h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-white opacity-0 shadow-[0_1px_5px_rgba(0,0,0,0.65)] transition-opacity group-hover/timeline:opacity-100 group-focus/timeline:opacity-100"
         style={{ left: `${playedFraction * 100}%` }}
       />
 
+      {hasDuration && hoverFraction === null ? (
+        <span
+          aria-hidden="true"
+          data-testid="preview-remaining"
+          className="pointer-events-none absolute bottom-2 right-0 rounded bg-black/65 px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums text-white"
+        >
+          {formatDuration(Math.max(0, Math.ceil(duration - currentTime)))}
+        </span>
+      ) : null}
       {hoverFraction !== null ? (
         <div
           aria-hidden="true"

@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { HistoryRecovery } from "@/components/e2ee/HistoryRecovery";
 import { DeviceSetup } from "@/components/e2ee/DeviceSetup";
 import { useT } from "@/components/I18nProvider";
 import { useFinePointer } from "@/components/messaging/Composer";
 import { LockIcon } from "@/components/icons";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { ApiError, api, errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import type { EncryptedMessage } from "@/lib/api";
 import {
   type DeviceFingerprint,
@@ -20,20 +22,14 @@ import {
   expiresInSeconds,
   formatSafetyNumber,
 } from "@/lib/e2ee/envelope";
-import { discardEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
+import { discardEncryptedDraft, draftSnapshot, prepareEncryptedDraft, stashEncryptedDraft, subscribeDrafts } from "@/lib/e2ee/drafts";
+import { onHistoryImported } from "@/lib/e2ee/history-events";
+import { onEncryptedSend, sendEncrypted } from "@/lib/e2ee/send";
 import { relativeTime } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { shouldSendOnEnter } from "@/lib/messaging/composer-keys";
 
 const MAX_MESSAGE_LEN = 5000;
-
-// Client-generated id for a message we send: the outbox key AND the React key of
-// its bubble, so the optimistic render and the persisted record are the same row.
-function newMessageId(): string {
-  return typeof crypto !== "undefined" && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `sent-${Date.now()}-${Math.random()}`;
-}
 
 // A message as shown in the thread. `text` is null when this device could not
 // decrypt the envelope (a graceful per-message undecryptable state, never a crash).
@@ -41,6 +37,10 @@ interface ShownMessage {
   key: string;
   mine: boolean;
   text: string | null;
+  historyNotice?: boolean;
+  transferred?: boolean;
+  overlap?: boolean;
+  localSend?: boolean;
   created_at: string;
   expires_at?: string;
 }
@@ -53,12 +53,12 @@ type DeviceState = "needs-setup" | LocalDevice;
 // disappearing-message timer, and a safety-number panel for out-of-band
 // verification. It requires a device set up on THIS browser first.
 //
-// The rendered list is the UNION of two sources, because the wire only carries
+// The live list combines two sources, because the wire only carries
 // half of it: envelopes addressed to this device (inbound, plus anything our
 // other devices sent us) and this device's own outbox. The fan-out never
 // addresses an envelope to the sending device and the backend returns only
-// self-addressed envelopes, so a sender's own messages exist NOWHERE on the
-// server — without the outbox they vanish on every remount.
+// self-addressed envelopes. The outbox keeps sent messages available locally
+// even when an account has no encrypted backup.
 export function EncryptedThreadView({
   conversationId,
   envelopes,
@@ -82,8 +82,10 @@ export function EncryptedThreadView({
   earlierError?: string | null;
   onLoadEarlier?: () => void;
 }) {
+  const t = useT();
   const [device, setDevice] = useState<DeviceState>("needs-setup");
   const [messages, setMessages] = useState<ShownMessage[]>([]);
+  const [history, setHistory] = useState<"loading" | "ready" | "outbox-error" | "error">("loading");
   useEffect(() => {
     const nextExpiry = Math.min(...messages.flatMap((message) => message.expires_at ? [new Date(message.expires_at).getTime()] : []).filter(Number.isFinite));
     if (!Number.isFinite(nextExpiry)) return;
@@ -105,15 +107,19 @@ export function EncryptedThreadView({
 
   // The id of the device set up on THIS browser, once it is known.
   const localDeviceId = typeof device === "object" ? device.device_id : null;
+  const registeredAt = typeof device === "object" ? device.registeredAt : undefined;
 
   const decryptAll = useCallback(
-    async (list: EncryptedMessage[]) => {
+    async (list: EncryptedMessage[], signal: AbortSignal) => {
       const engine = await getEngine();
       const now = Date.now();
       // API returns newest-first; render oldest→newest.
       const ordered = [...list].reverse();
       const shown: ShownMessage[] = [];
+      const otherDevices: EncryptedMessage[] = [];
       for (const env of ordered) {
+        if (signal.aborted) return;
+        if (env.expires_at !== undefined && new Date(env.expires_at).getTime() <= now) continue;
         // The list endpoint answers for the ACCOUNT, not for this browser: it
         // returns every envelope addressed to ANY of the caller's devices (core
         // joins the recipient device on user_id and takes no device parameter).
@@ -131,12 +137,9 @@ export function EncryptedThreadView({
           env.recipient_device_id !== "" &&
           env.recipient_device_id !== localDeviceId
         ) {
+          if (env.sender_user_id !== myUserId) otherDevices.push(env);
           continue;
         }
-        // An envelope kept across polls can outlive its disappearing-message
-        // timer even though the server has already stopped serving it — drop it
-        // here too rather than render a message that is supposed to be gone.
-        if (env.expires_at !== undefined && new Date(env.expires_at).getTime() <= now) continue;
         let text: string | null;
         try {
           text = await engine.decryptEnvelope(env);
@@ -160,7 +163,37 @@ export function EncryptedThreadView({
           expires_at: env.expires_at,
         });
       }
-      // Our own sends, which the server can never return (see the header). This
+      // One notice for the whole gap. The wire has no shared message id across
+      // devices. When we also have a local copy, only history predating this
+      // registration is known to be missing. Never count fan-out as messages.
+      const hasInbound = shown.some((message) => !message.mine);
+      const transferred = await engine.transferredMessages(conversationId).catch(() => []);
+      const importedIds = new Set(transferred.map((row) => row.id));
+      // Sibling devices have different ids for the same send. Once this
+      // thread has been synced, keep the hint only for uncovered history.
+      const before = transferred.some(row => !row.mine)
+        ? await engine.historyBefore().catch(() => null) : null;
+      const missing = otherDevices.filter((env) => {
+        if (importedIds.has(env.id)) return false;
+        const time = Date.parse(env.created_at);
+        if (before && registeredAt && !env.expires_at &&
+            time >= Date.parse(before) && time < Date.parse(registeredAt)) return false;
+        return (!hasInbound && !hasEarlier) || (registeredAt && time < Date.parse(registeredAt));
+      });
+      if (missing.length) {
+        const lastExpiry = Math.max(...missing.map((env) =>
+          env.expires_at ? Date.parse(env.expires_at) : Infinity,
+        ));
+        shown.push({
+          key: "other-devices",
+          historyNotice: true,
+          mine: false,
+          text: null,
+          created_at: missing[0].created_at,
+          expires_at: Number.isFinite(lastExpiry) ? new Date(lastExpiry).toISOString() : undefined,
+        });
+      }
+      // Our own sends, which the envelope list cannot return (see the header). This
       // cannot double-render: this device gets no self-addressed envelope, and
       // our OTHER devices — which do receive a real envelope for it — have an
       // empty outbox for anything sent from here.
@@ -173,29 +206,52 @@ export function EncryptedThreadView({
       const oldestLoaded = list.length > 0 ? list[list.length - 1].created_at : undefined;
       const windowStart =
         hasEarlier && oldestLoaded !== undefined ? new Date(oldestLoaded).getTime() : null;
-      const own = (await engine.ownMessages(conversationId)).filter(
+      // A local storage error must not hide a successfully decrypted inbox.
+      const outbox = await engine.ownMessages(conversationId).catch(() => null);
+      const own = (outbox ?? []).filter(
         (rec) => windowStart === null || new Date(rec.created_at).getTime() >= windowStart,
       );
       for (const rec of own) {
         shown.push({
           key: rec.id,
           mine: true,
+          localSend: true,
           text: rec.text,
           created_at: rec.created_at,
           expires_at: rec.expires_at,
         });
       }
-      shown.sort((a, b) => {
-        const t = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-        if (t !== 0) return t;
-        return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
-      });
-      setMessages(shown);
-      const lastPeer = own[own.length - 1]?.recipient_user_id;
-      if (lastPeer !== undefined) setLastSentRecipientId(lastPeer);
+      // Each device gets a distinct envelope id for the same send. History
+      // before registration cannot be duplicated by a native delivery. Keep
+      // overlapping copies accessible without mixing them into the live list.
+      const local = new Set(shown.filter((row) => row.text !== null).map((row) => row.mine));
+      const visible = new Map(shown.map(message => [message.key, message]));
+      for (const row of transferred) {
+        const native = visible.get(row.id);
+        if (native) {
+          // Keep readable local copies and replace a failed decryption in its original position.
+          if (native.text === null && !native.historyNotice && !native.expires_at && native.mine === row.mine) {
+            native.text = row.text;
+            native.transferred = true;
+          }
+          continue;
+        }
+        const time = Date.parse(row.created_at);
+        if (windowStart !== null && time < windowStart) continue;
+        const predates = registeredAt && time < Date.parse(registeredAt);
+        shown.push({
+          ...row, key: "transfer-" + row.id, transferred: true,
+          overlap: !predates && (hasEarlier || local.has(row.mine)),
+        });
+      }
+      return { shown, outboxLoaded: outbox !== null, lastPeer: own.at(-1)?.recipient_user_id };
     },
-    [conversationId, myUserId, hasEarlier, localDeviceId],
+    [conversationId, myUserId, hasEarlier, localDeviceId, registeredAt],
   );
+
+  // A background import changes IndexedDB without changing the server's envelopes.
+  const [historyVersion, setHistoryVersion] = useState(0);
+  useEffect(() => onHistoryImported(myUserId, () => setHistoryVersion(v => v + 1)), [myUserId]);
 
   // Decrypt once the device is ready, and again whenever the parent's poll brings
   // a DIFFERENT set of envelopes. Keyed on the ids rather than the array identity
@@ -203,12 +259,32 @@ export function EncryptedThreadView({
   const envelopeIds = envelopes.map((e) => e.id).join(",");
   useEffect(() => {
     if (device === "needs-setup") return;
-    void (async () => {
-      await decryptAll(envelopes);
-    })();
+    const controller = new AbortController();
+    void decryptAll(envelopes, controller.signal).then((result) => {
+      // An older empty snapshot must not erase a poll's first incoming bubble.
+      if (controller.signal.aborted || !result) return;
+      // An unreadable outbox is not evidence that earlier sends disappeared.
+      // Only keep local rows. Other devices' copies are already in the poll.
+      const now = Date.now();
+      setMessages((previous) => {
+        const retained = result.outboxLoaded ? [] : previous.filter((row) =>
+          row.localSend && (!row.expires_at || Date.parse(row.expires_at) > now),
+        );
+        return [...result.shown, ...retained].sort((a, b) => {
+          const t = Date.parse(a.created_at) - Date.parse(b.created_at);
+          if (t !== 0) return t;
+          return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+        });
+      });
+      setHistory(result.outboxLoaded ? "ready" : "outbox-error");
+      if (result.lastPeer !== undefined) setLastSentRecipientId(result.lastPeer);
+    }).catch(() => {
+      if (!controller.signal.aborted) setHistory("error");
+    });
+    return () => controller.abort();
     // `envelopes` is tracked by envelopeIds — see above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device, envelopeIds, decryptAll]);
+  }, [device, envelopeIds, decryptAll, historyVersion]);
 
   const onSetupReady = useCallback((d: LocalDevice) => {
     // Setting the device re-runs the decrypt effect above.
@@ -228,6 +304,7 @@ export function EncryptedThreadView({
             {
               key: id,
               mine: true,
+              localSend: true,
               text,
               created_at: new Date().toISOString(),
               expires_at: expiresAt,
@@ -235,6 +312,17 @@ export function EncryptedThreadView({
           ],
     );
   }, []);
+
+  // A dialog send can target the thread already on screen. No new envelope
+  // comes back to the sending device and same-route navigation needn't remount.
+  useEffect(() => onEncryptedSend(myUserId, conversationId, onSent), [myUserId, conversationId, onSent]);
+
+  // Wait for local decryption. An empty new chat is eligible, but an expired
+  // page or an unreadable gap must never be mistaken for a clean start.
+  const offerBackup = !!myUserId && history === "ready" && (
+    messages.length === 0 ? !hasEarlier && envelopes.length === 0
+      : messages.some(row => !row.expires_at) && !messages.some(row => row.text === null && !row.expires_at)
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -245,26 +333,40 @@ export function EncryptedThreadView({
       {device === "needs-setup" ? (
         <DeviceSetup onReady={onSetupReady} />
       ) : (
-          <MessageList
-            messages={messages}
-            onAtBottomChange={onAtBottomChange}
-            hasEarlier={hasEarlier}
-            loadingEarlier={loadingEarlier}
-            earlierError={earlierError}
-            onLoadEarlier={onLoadEarlier}
-          />
+        <>
+          {history === "loading" && !messages.length ? (
+            <p role="status" className="py-8 text-center text-sm text-fg-muted">{t("settings.secure.loadingHistory")}</p>
+          ) : null}
+          {history === "outbox-error" || history === "error" ? (
+            <p role="alert" className="text-center text-sm text-danger">
+              {t(history === "outbox-error" ? "settings.secure.sentHistoryError" : "settings.secure.historyError")}
+            </p>
+          ) : null}
+          {history === "ready" || messages.length > 0 || (history !== "loading" && hasEarlier) ? (
+            <MessageList
+              recoveryKey={myUserId + ":" + conversationId}
+              messages={messages}
+              onAtBottomChange={onAtBottomChange}
+              hasEarlier={hasEarlier}
+              loadingEarlier={loadingEarlier}
+              earlierError={earlierError}
+              onLoadEarlier={onLoadEarlier}
+            />
+          ) : null}
+        </>
       )}
       </div>
       </div>
       {device !== "needs-setup" ? (
         <div className="shrink-0 border-t border-border-subtle bg-surface p-4">
           <div className="mx-auto w-full max-w-3xl">
-          <Composer
-            conversationId={conversationId}
-            recipientId={effectiveRecipientId}
-            myUserId={myUserId}
-            onSent={onSent}
-          />
+            {offerBackup && <HistoryRecovery key={myUserId + ":" + conversationId} offerFor={myUserId} />}
+            <Composer
+              key={"composer:" + myUserId + ":" + conversationId}
+              conversationId={conversationId}
+              recipientId={effectiveRecipientId}
+              myUserId={myUserId}
+            />
           </div>
         </div>
       ) : null}
@@ -273,6 +375,7 @@ export function EncryptedThreadView({
 }
 
 function LockHeader({ recipientId }: { recipientId?: string }) {
+  const t = useT();
   const [showSafety, setShowSafety] = useState(false);
   // The sticky ThreadHeader now carries the "End-to-end encrypted" status line
   // (design §3.7), so this in-body card leads with a plain-language restatement
@@ -286,9 +389,12 @@ function LockHeader({ recipientId }: { recipientId?: string }) {
       </div>
       <p className="text-xs text-fg-muted">
         Only you and the people in this conversation can read these messages. The server still sees
-        who you talk to and when, and a device added later can&rsquo;t read earlier messages.
+        who you talk to and when.
       </p>
-      <div>
+      <div className="flex flex-wrap gap-x-2">
+        <Link href="/settings/devices" className="focus-ring inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent hover:underline">
+          {t("settings.backup.manage")}
+        </Link>
         <button
           type="button"
           onClick={() => setShowSafety((v) => !v)}
@@ -367,9 +473,8 @@ function FingerprintRow({ label, fp }: { label: string; fp: DeviceFingerprint })
 // timeline's STICK_THRESHOLD).
 const STICK_THRESHOLD = 120;
 
-// The encrypted view does not own its scroll container — ConversationView wraps
-// the whole thread (lock header, list, composer) in one scroller — so walk up to
-// find it rather than introducing a second, competing scroll area.
+// The lock header and messages share a scroller above the composer. Adjust
+// that pane independently of the surrounding page and its banners.
 function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
   for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
     const overflowY = getComputedStyle(node).overflowY;
@@ -379,6 +484,7 @@ function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
 }
 
 function MessageList({
+  recoveryKey,
   messages,
   onAtBottomChange,
   hasEarlier = false,
@@ -386,6 +492,7 @@ function MessageList({
   earlierError = null,
   onLoadEarlier,
 }: {
+  recoveryKey: string;
   messages: ShownMessage[];
   onAtBottomChange?: (atBottom: boolean) => void;
   hasEarlier?: boolean;
@@ -393,6 +500,7 @@ function MessageList({
   earlierError?: string | null;
   onLoadEarlier?: () => void;
 }) {
+  const t = useT();
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
   const stickRef = useRef(true);
@@ -404,6 +512,7 @@ function MessageList({
   // the prepended page can be anchored to where they were.
   const anchorRef = useRef<number | null>(null);
   const hasMessages = messages.length > 0;
+  const overlap = messages.filter((message) => message.overlap);
 
   // Track whether the reader is near the bottom. Inbound messages arrive on a 10s
   // poll, so auto-scrolling unconditionally would yank anyone who has scrolled up
@@ -421,7 +530,16 @@ function MessageList({
       onAtBottomChange?.(atBottom);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    // A late banner can shrink the pane without changing the message list.
+    // Follow the newest row only while the reader is still at the bottom.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (stickRef.current && anchorRef.current === null) el.scrollTop = el.scrollHeight;
+    });
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      el.removeEventListener("scroll", onScroll);
+    };
   }, [hasMessages, onAtBottomChange]);
 
   function requestEarlier() {
@@ -517,8 +635,26 @@ function MessageList({
   return (
     <>
       {earlierControl}
+      {overlap.length ? (
+        <details className="rounded-xl border border-border p-3 text-sm text-fg">
+          <summary className="cursor-pointer font-semibold">{t("settings.secure.overlap")}</summary>
+          {overlap.map((row) => (
+            <div key={row.key} className={"mt-2 " + (row.mine ? "text-right" : "text-left")}>
+              <time className="text-xs text-fg-muted" dateTime={row.created_at}>{new Date(row.created_at).toLocaleString()}</time>
+              <p className="whitespace-pre-wrap break-words">{row.text}</p>
+            </div>
+          ))}
+        </details>
+      ) : null}
       <ul className="flex flex-col gap-2.5">
-      {messages.map((m) => (
+      {messages.filter((message) => !message.overlap).map((m) => m.historyNotice ? (
+        <li key={m.key} className="mx-auto max-w-md py-3 text-center text-sm text-fg-muted">
+          <p role="status">{t("settings.secure.otherDeviceHistory")}</p>
+          <Link href="/settings/devices" className="focus-ring mt-2 inline-block font-semibold text-accent hover:underline">
+            {t("settings.transfer.title")}
+          </Link>
+        </li>
+      ) : (
         <li key={m.key} className={"flex " + (m.mine ? "justify-end" : "justify-start")}>
           <div
             className={
@@ -544,14 +680,16 @@ function MessageList({
                 (m.mine && m.text !== null ? "text-accent-fg/70" : "text-fg-muted")
               }
             >
+              {m.transferred ? t("settings.secure.transferred") + " · " : ""}
               {relativeTime(m.created_at)}
               {m.expires_at ? " · disappears" : ""}
             </span>
           </div>
         </li>
       ))}
-        <div ref={bottomRef} />
       </ul>
+      {messages.some(row => row.text === null && !row.expires_at) && <HistoryRecovery key={recoveryKey} inline />}
+      <div ref={bottomRef} />
     </>
   );
 }
@@ -598,17 +736,21 @@ function Composer({
   conversationId,
   recipientId,
   myUserId,
-  onSent,
 }: {
   conversationId: string;
   recipientId?: string;
   myUserId: string;
-  onSent: (id: string, text: string, expiresAt?: string) => void;
 }) {
   const t = useT();
   const finePointer = useFinePointer();
-  const [body, setBody] = useState(() => readEncryptedDraft(conversationId) ?? "");
-  const [timer, setTimer] = useState<DisappearingOption>("off");
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void prepareEncryptedDraft(conversationId).then(() => { if (active) setReady(true); });
+    return () => { active = false; };
+  }, [conversationId]);
+  const draft = useSyncExternalStore(subscribeDrafts, () => draftSnapshot(conversationId), () => undefined);
+  const { body = "", timer = "off" } = draft ?? {};
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Set when the last send reached only SOME of the devices it fanned out to
@@ -617,12 +759,7 @@ function Composer({
   // believe a device that got nothing can read the message.
   const [partial, setPartial] = useState<{ reached: number; total: number } | null>(null);
 
-  // Drafts stay in this account's memory across navigation; never browser storage.
-  useEffect(() => {
-    if (body) stashEncryptedDraft(conversationId, body);
-    else discardEncryptedDraft(conversationId);
-  }, [body, conversationId]);
-
+  if (!ready) return null;
   if (!recipientId) {
     return (
       <EmptyState
@@ -639,45 +776,9 @@ function Composer({
     setError(null);
     setPartial(null);
     try {
-      const engine = await getEngine();
-      const { sender_device_id, envelopes, skipped } = await engine.encryptMessage(
-        recipientId!,
-        myUserId,
-        trimmed,
-      );
-      if (envelopes.length === 0) {
-        setError("The other person has no devices that can receive this yet.");
-        setBusy(false);
-        return;
-      }
-      const expires = expiresInSeconds(timer);
-      const res = await api.sendEncryptedMessage(conversationId, {
-        sender_device_id,
-        envelopes,
-        ...(expires !== undefined ? { expires_in_seconds: expires } : {}),
-      });
-      // Record what we sent BEFORE showing it: no envelope was addressed to this
-      // device and the server returns a sender none of its own, so this record is
-      // the only thing that survives a reload. A storage failure must not report
-      // the (accepted) send as failed — the bubble just won't outlive the tab.
-      const id = newMessageId();
-      await engine
-        .recordOwnMessage({
-          id,
-          conversationId,
-          text: trimmed,
-          created_at: res.created_at || new Date().toISOString(),
-          ...(res.expires_at !== undefined ? { expires_at: res.expires_at } : {}),
-          recipient_user_id: recipientId!,
-        })
-        .catch(() => {});
-      onSent(id, trimmed, res.expires_at);
-      setBody("");
-      // Only after the send is accepted: a device we could not encrypt for gets
-      // nothing, ever, and the sender is the only one who can know.
-      if (skipped.length > 0) {
-        setPartial({ reached: envelopes.length, total: envelopes.length + skipped.length });
-      }
+      const result = await sendEncrypted(conversationId, recipientId!, myUserId, trimmed, expiresInSeconds(timer));
+      if (draftSnapshot(conversationId) === draft) discardEncryptedDraft(conversationId);
+      setPartial(result.partial);
     } catch (err) {
       if (err instanceof Error && err.name === "PeerNotReadyError") {
         setError(t("settings.secure.peerWaiting"));
@@ -712,7 +813,7 @@ function Composer({
         rows={2}
         maxLength={MAX_MESSAGE_LEN}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => stashEncryptedDraft(conversationId, e.target.value)}
         onKeyDown={(e) => {
           if (shouldSendOnEnter({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, enterSends: finePointer })) {
             e.preventDefault();
@@ -728,7 +829,7 @@ function Composer({
           <select
             aria-label="Disappearing messages timer"
             value={timer}
-            onChange={(e) => setTimer(e.target.value as DisappearingOption)}
+            onChange={(e) => stashEncryptedDraft(conversationId, body, e.target.value as DisappearingOption)}
             className="focus-ring min-h-11 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-fg"
           >
             {DISAPPEARING_OPTIONS.map((opt) => (

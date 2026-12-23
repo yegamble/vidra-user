@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFormat, useT } from "@/components/I18nProvider";
 import { BatchUploadQueue } from "@/components/BatchUploadQueue";
 import { TagsInput } from "@/components/TagsInput";
+import { UploadEstimate } from "@/components/UploadEstimate";
 import { CheckIcon, ChevronDownIcon, LoaderIcon, UploadIcon, VideoIcon } from "@/components/icons";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -33,6 +34,7 @@ import type {
   VideoConfigResponse,
   VideoPrivacy,
 } from "@/lib/api";
+import type { UploadProgress } from "@/lib/api/upload";
 import { cn } from "@/lib/cn";
 import type { PlainMessageKey } from "@/lib/i18n";
 import { formatBytes, formatDuration } from "@/lib/format";
@@ -176,18 +178,15 @@ export function UploadSection({
   // prefill-race fix). A ref, not state — reads happen inside the fetch
   // callback and must see the latest set without re-running the effect.
   const publishTouchedRef = useRef<Set<"privacy" | "license" | "comments" | "download">>(new Set());
-  // Chunk-accurate progress percent (0–100) for the in-flight file upload.
-  const [progress, setProgress] = useState(0);
-  // Bytes transferred so far / total, for the "X of Y" detail under the bar
-  // (real loaded/total from the resumable-upload progress callback).
-  const [bytes, setBytes] = useState<{ loaded: number; total: number } | null>(null);
+  const [bytes, setBytes] = useState<UploadProgress | null>(null);
+  const progress = bytes?.percent ?? 0;
   // Which half of the upload is running. "uploading" is bytes leaving the
   // browser; "processing" is the server assembling, storing and probing the file
   // after the last chunk lands — asynchronous work with no byte counter, so the
   // card says "Processing…" instead of parking on a stalled 100% bar. It also
   // hides Cancel: once the server has accepted the completion the pipeline runs
   // regardless, and offering a button that cannot stop it would be a lie.
-  const [uploadPhase, setUploadPhase] = useState<UploadPhase>("uploading");
+  const uploadPhase: UploadPhase = bytes?.phase ?? "uploading";
   // The picked file's name, shown in the dropzone once a file is chosen.
   const [fileName, setFileName] = useState<string | null>(null);
   // A resumable session found for the currently-picked file (matched by
@@ -614,9 +613,7 @@ export function UploadSection({
     setDraftId(null);
     draftIdRef.current = null;
     setState("uploading");
-    setProgress(0);
     setBytes(null);
-    setUploadPhase("uploading");
     setError(null);
     setFieldErrors({});
     setResult(null);
@@ -650,11 +647,7 @@ export function UploadSection({
       }
       const res = await resumableUpload(draft.id, file, {
         beforeComplete: () => waitForPublish(controller.signal),
-        onProgress: (p) => {
-          setProgress(p.percent);
-          setBytes({ loaded: p.loaded, total: p.total });
-          setUploadPhase(p.phase ?? "uploading");
-        },
+        onProgress: setBytes,
         signal: controller.signal,
         onSessionOpened: (id) => {
           sessionIdRef.current = id;
@@ -716,9 +709,7 @@ export function UploadSection({
     uploadedVideoRef.current = null;
     setPublishPending(false);
     publishPendingRef.current = false;
-    setProgress(0);
     setBytes(null);
-    setUploadPhase("uploading");
     metaProbeCleanupRef.current?.();
     metaProbeCleanupRef.current = null;
     if (fileRef.current) fileRef.current.value = "";
@@ -893,7 +884,7 @@ export function UploadSection({
     abortRef.current = controller;
     sessionIdRef.current = null;
     setState("uploading");
-    setProgress(0);
+    setBytes(null);
     setError(null);
     setFieldErrors({});
     setResult(null);
@@ -956,8 +947,7 @@ export function UploadSection({
     // Move to the details step so the in-flight progress + Cancel are visible.
     setStep("details");
     setState("uploading");
-    setProgress(0);
-    setUploadPhase("uploading");
+    setBytes(null);
     setError(null);
     setFieldErrors({});
     setResult(null);
@@ -972,11 +962,7 @@ export function UploadSection({
       }
       const res = await resumableUpload(status.video_id, file, {
         resume: status,
-        onProgress: (p) => {
-          setProgress(p.percent);
-          setBytes({ loaded: p.loaded, total: p.total });
-          setUploadPhase(p.phase ?? "uploading");
-        },
+        onProgress: setBytes,
         signal: controller.signal,
         onSessionOpened: (id) => {
           sessionIdRef.current = id;
@@ -1357,6 +1343,7 @@ export function UploadSection({
                         </p>
                       ) : state === "uploading" && bytes ? (
                         <p className="text-[12.5px] tabular-nums text-fg-muted">
+                          <UploadEstimate progress={bytes} />
                           {t("studio.upload.bytes", {
                             loaded: formatBytes(bytes.loaded),
                             total: formatBytes(bytes.total),
@@ -1679,6 +1666,7 @@ export function UploadSection({
             {source === "url"
               ? t("studio.upload.importing")
               : t("studio.upload.pill", { progress })}
+            {source === "file" ? <UploadEstimate progress={bytes} /> : null}
           </span>
         </button>
       ) : null}

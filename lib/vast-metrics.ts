@@ -22,9 +22,14 @@ export function allowBreak(placement: Placement, surface: AdSurface) {
   return allowed;
 }
 
+function requestClock() {
+  try { return performance.now(); } catch { return NaN; }
+}
+
 export async function requestAd(placement: Placement, surface: AdSurface, tag: string, signal: AbortSignal) {
   const report = (stage: string) => reportBreak(placement, surface, stage);
   report("request");
+  const started = requestClock();
   try {
     const ad = await loadVast(tag, signal, report);
     if (signal.aborted) { report("cancelled"); return null; }
@@ -33,5 +38,12 @@ export async function requestAd(placement: Placement, surface: AdSurface, tag: s
   } catch {
     report(signal.aborted ? "cancelled" : "tag_error");
     return null;
+  } finally {
+    if (!signal.aborted) {
+      const ms = requestClock() - started;
+      if (Number.isFinite(ms) && ms >= 0) {
+        report(ms < 250 ? "wait_lt_250ms" : ms < 1000 ? "wait_250_999ms" : ms < 3000 ? "wait_1000_2999ms" : "wait_ge_3s");
+      }
+    }
   }
 }

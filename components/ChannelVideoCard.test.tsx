@@ -92,6 +92,7 @@ describe("ChannelVideoCard", () => {
     expect(heading.querySelector("a")?.getAttribute("data-prefetch")).toBe("false");
     expect(screen.getByText("96K views")).toBeTruthy();
     expect(screen.getByText("31:40")).toBeTruthy();
+    expect(mocks.previewProps?.mode).toBe("clip");
   });
 
   it("omits the duration chip for a zero/sub-second clip (noise, not info)", () => {

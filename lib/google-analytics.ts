@@ -38,11 +38,17 @@ function pageFields(page: string) {
 }
 
 const vastStages = new Set([
+  "retry_delay", "wait_lt_250ms", "wait_250_999ms", "wait_1000_2999ms", "wait_ge_3s",
   "opportunity", "policy", "hidden", "cooldown", "request", "no_fill", "invalid_vast",
+  "tag_bad_url", "tag_fetch_failed", "tag_http_4xx", "tag_http_5xx", "tag_http_other", "tag_body_failed", "tag_internal",
+  "xml_oversize", "xml_empty", "xml_unsafe", "xml_malformed", "xml_not_vast",
+  "invalid_wrapper", "unsupported_creative", "invalid_duration", "no_compatible_media",
   "tag_error", "tag_timeout", "wrapper_exhausted", "wrapper_recovered", "cancelled",
   "playable", "ad_playing", "impression_attempt", "impression_missing", "impression_error",
   "ten_seconds", "skip", "complete", "media_error", "media_fallback", "play_blocked",
   "resume", "resume_error", "too_short",
+  "handoff", "frame_5s", "no_frame_5s", "frame_late", "handoff_left", "handoff_paused",
+  "resume_aborted", "resume_blocked", "resume_other", "retry_auto", "retry_manual", "recovered_auto", "recovered_manual",
 ]);
 
 /** Only the existing consent-gated tag can collect events. Its queue is ready

@@ -2082,7 +2082,7 @@ export interface paths {
         head?: never;
         /**
          * Update a video
-         * @description Partial update of a video's metadata (title, description, privacy and the other fields in UpdateVideoRequest). The owner may update their own video; moderators and admins may manage any local video. An ordinary non-owner or unknown id is reported as 404 so a private video's existence is not leaked. The handle is immutable. Setting channel_id moves the video to another channel with the same owner that the caller manages; a missing, unmanaged or differently-owned target is reported as 404 (these are indistinguishable).
+         * @description Partial update of a video's metadata (title, description, privacy and the other fields in UpdateVideoRequest). Owners and editors may update a video; moderators and admins may manage any local video. An ordinary non-owner or unknown id is reported as 404 so a private video's existence is not leaked. The handle is immutable. Setting channel_id moves the video between channels of the same owner. Moderators and admins can do this for any user. Other callers must manage both channels.
          */
         patch: operations["updateVideo"];
         trace?: never;
@@ -2739,7 +2739,7 @@ export interface paths {
         };
         /**
          * List the caller's active resumable uploads (server-side resume)
-         * @description Lists the caller's ACTIVE (unfinished, unexpired) resumable upload sessions, each with its received-chunk count — the server-side resume contract (UPLOAD-03). A client that lost its localStorage (a refresh, or a different device) reconstructs its in-progress uploads from here, then continues each with PUT /api/v1/uploads/{upload_id}/chunks/{n}. The optional fingerprint query narrows the list to sessions whose file_fingerprint matches, so a client can ask "am I already uploading this exact file?". Only the caller's own sessions are ever returned.
+         * @description Lists the caller's ACTIVE (unfinished, unexpired) resumable upload sessions, each with its received-chunk count — the server-side resume contract (UPLOAD-03). A client that lost its localStorage (a refresh, or a different device) reconstructs its in-progress uploads from here, then checks GET /api/v1/uploads/{upload_id} for the transport and missing parts. The optional fingerprint query narrows the list to sessions whose file_fingerprint matches, so a client can ask "am I already uploading this exact file?". Only the caller's own sessions are ever returned.
          */
         get: operations["listMyUploads"];
         put?: never;
@@ -2761,7 +2761,7 @@ export interface paths {
         put?: never;
         /**
          * Open a resumable (chunked) upload session
-         * @description Opens a chunked/resumable upload for a video's original file (owner only). The declared size, filename extension, and the caller's storage quota are validated UP FRONT: a non-video extension is 415, a size beyond UPLOAD_MAX_SIZE is 413, and a size that would exceed the caller's quota is 422 (code quota_exceeded; the rolling-24h daily upload quota answers code daily_quota_exceeded). Returns the upload id, the fixed chunk size to send (every chunk but the last must be exactly this many bytes), the total number of chunks, and the 24h session expiry. Upload each chunk with PUT /api/v1/uploads/{upload_id}/chunks/{n}, then POST /api/v1/uploads/{upload_id}/complete, which ACCEPTS the completion (202) and queues the assembly + the same pipeline a direct upload runs; poll GET /api/v1/uploads/{upload_id} until its state is completed or failed. Non-owner/unknown video → 404. Instances with the private upload processor can accept resumable inputs up to 21,474,836,480 bytes. Inputs over 2,147,483,645 bytes are reconstructed in isolation. After scanning, the processed MP4 supplies playback and downloads. The exact input remains in private staging until cleanup. Direct uploads, replacements, and URL imports retain the smaller whole-file limit on these instances.
+         * @description Opens a chunked/resumable upload for a video's original file (owner only). The declared size, filename extension, and the caller's storage quota are validated UP FRONT: a non-video extension is 415, a size beyond UPLOAD_MAX_SIZE is 413, and a size that would exceed the caller's quota is 422 (code quota_exceeded; the rolling-24h daily upload quota answers code daily_quota_exceeded). Returns the upload id, the fixed chunk size to send (every chunk but the last must be exactly this many bytes), the total number of chunks, and the 24h session expiry. Upload each chunk with PUT /api/v1/uploads/{upload_id}/chunks/{n} or, if the response has direct_upload=true, use signUploadPart for each chunk. Then POST /api/v1/uploads/{upload_id}/complete, which ACCEPTS the completion (202) and queues the assembly + the same pipeline a direct upload runs; poll GET /api/v1/uploads/{upload_id} until its state is completed or failed. Non-owner/unknown video → 404. Instances with the private upload processor can accept resumable inputs up to 21,474,836,480 bytes. Inputs over 2,147,483,645 bytes are reconstructed in isolation. After scanning, the processed MP4 supplies playback and downloads. The exact input remains in private staging until cleanup. Single-request uploads, replacements, and URL imports retain the smaller whole-file limit on these instances.
          *
          *     BATCH GUARD (UPLOAD-10): a caller may hold at most UPLOAD_MAX_ACTIVE_SESSIONS_PER_USER active (unfinished, unexpired) upload sessions at once (instance default 5; 0 disables the limit). Opening one past the cap is 429 with the stable code too_many_active_uploads — a batch-upload client should queue and retry once an in-flight session completes or is cancelled (either frees a slot). This is a fairness guard, not a security boundary; batching stays client-orchestrated over these per-video session endpoints (there is no /uploads/batch surface).
          */
@@ -2783,7 +2783,7 @@ export interface paths {
         put?: never;
         /**
          * Open a resumable (chunked) session that replaces a video's source
-         * @description Opens a chunked/resumable upload session whose completion REPLACES the source of an ALREADY PUBLISHED video (config-parity W14; owner, or a moderator/admin). Identical protocol to the plain upload session — upload chunks with PUT /api/v1/uploads/{upload_id}/chunks/{n}, then POST /api/v1/uploads/{upload_id}/complete, which answers 202 and queues the replacement flow instead of the publish pipeline; poll GET /api/v1/uploads/{upload_id} for the outcome. The video keeps serving its PREVIOUS source until the swap lands. GET/DELETE on the session work unchanged. The declared size, filename extension, and the video OWNER's storage + rolling-daily quotas are validated up front, and re-checked at completion. Gated by the video_replace_enabled admin setting (403 feature_disabled while off, default off); a video that is not published, still transcoding, or already being replaced answers 409 replace_conflict. The batch guard (429 too_many_active_uploads) applies as for plain sessions.
+         * @description Opens a chunked/resumable upload session whose completion REPLACES the source of an ALREADY PUBLISHED video (config-parity W14; owner, or a moderator/admin). Identical protocol to the plain upload session — upload chunks with PUT /api/v1/uploads/{upload_id}/chunks/{n} or use signUploadPart when the response has direct_upload=true, then POST /api/v1/uploads/{upload_id}/complete, which answers 202 and queues the replacement flow instead of the publish pipeline; poll GET /api/v1/uploads/{upload_id} for the outcome. The video keeps serving its PREVIOUS source until the swap lands. GET/DELETE on the session work unchanged. The declared size, filename extension, and the video OWNER's storage + rolling-daily quotas are validated up front, and re-checked at completion. Gated by the video_replace_enabled admin setting (403 feature_disabled while off, default off); a video that is not published, still transcoding, or already being replaced answers 409 replace_conflict. The batch guard (429 too_many_active_uploads) applies as for plain sessions.
          */
         post: operations["createReplaceSession"];
         delete?: never;
@@ -2813,6 +2813,26 @@ export interface paths {
          *     A session mid-finalize (`queued` or `processing`) is refused with 409: its completion has already been accepted and the pipeline will publish the video, so reporting it cancelled would be untrue — and dropping the chunk blobs under a running assembly would corrupt it. Cancel before completing, or delete the resulting video afterwards.
          */
         delete: operations["cancelUploadSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/{upload_id}/parts/{n}/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign a single part of a direct upload
+         * @description For an active direct upload owned by the caller, sign the zero-based chunk index, expected length and SHA-256. PUT the exact chunk bytes to the returned URL with x-amz-checksum-sha256 set to the same digest. Send no API token or cookies to storage. After all PUTs succeed, call completeUploadSession as usual.
+         */
+        post: operations["signUploadPart"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3337,12 +3357,12 @@ export interface paths {
         put?: never;
         /**
          * Offer a video to another local user
-         * @description Starts an ownership change (PeerTube's "give ownership"): the named local account is asked to take over the video and answers from GET /me/video-ownership-changes. Only the video's owner may give it — not a channel editor, not staff (a deliberate departure from PeerTube, where staff may give on an owner's behalf). The recipient is notified (video_ownership_request) unless they muted the caller; the request stands either way. Nothing moves until the recipient accepts, and the giver can withdraw it meanwhile (DELETE). A pending request expires after 30 days, or as soon as the giver no longer owns the video. The checks that do not depend on the recipient (ownership, upload state, a pending request) are answered before the username is looked at. Rate limited like every other API write.
+         * @description Starts an ownership change (PeerTube's "give ownership"): the named local account is asked to take over the video and answers from GET /me/video-ownership-changes. The video owner, a moderator or an administrator may send or withdraw the offer. The request identifies the current owner as initiator. The notification names the actual sender and is suppressed if the recipient muted the sender or owner. Nothing moves until the recipient accepts. A pending request expires after 30 days, or as soon as the giver no longer owns the video. The checks that do not depend on the recipient (ownership, upload state, a pending request) are answered before the username is looked at. Rate limited like every other API write.
          */
         post: operations["giveVideoOwnership"];
         /**
-         * Withdraw your pending offer of a video
-         * @description Cancels the caller's pending ownership change for this video; the recipient's list shows it as no longer available (expired). Only the giver may cancel, and only while it is pending. Like a refusal, a withdrawal starts the 24-hour cooldown before the caller can offer the same recipient another video. Anything else — an unknown video, someone else's offer, nothing pending — is the same 404.
+         * Withdraw a pending offer of a video
+         * @description The video owner, a moderator or an administrator can cancel a pending offer. It appears expired to the recipient. The same owner cannot offer that recipient another video for 24 hours, including via staff.
          */
         delete: operations["cancelVideoOwnershipChange"];
         options?: never;
@@ -4257,6 +4277,46 @@ export interface paths {
         get: operations["listAdminVideos"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos/{id}/move-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a local video's possible destination channels
+         * @description Moderators and administrators can list the current owner's channels or supply another local username to list that recipient's channels. channel_id always identifies the video's current source channel.
+         */
+        get: operations["getVideoMoveTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a video directly to a different user's channel
+         * @description Administrators and moderators can change ownership immediately without recipient approval. Pending offers expire. The destination channel must belong to the named active local account. The recipient's storage limits apply. Use PATCH /videos/{id} for moves within one account.
+         */
+        post: operations["moveVideoDirectly"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5495,6 +5555,83 @@ export interface paths {
          * @description Updates the caller's DM privacy toggles (only present fields change). Behind auth.
          */
         patch: operations["updateMessagingPrefs"];
+        trace?: never;
+    };
+    "/api/v1/e2ee/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Configure or restore encrypted message history
+         * @description Create once. Keys returns only public keys. Read returns 50 owner items per page with archive and wrapped key on the first page only. Never submit a passcode.
+         */
+        post: operations["messageRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/e2ee/history-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange encrypted history between registered devices on the same account
+         * @description Poll with device_id to list other devices' requests. Include a signed ephemeral request to announce or refresh it and consume a matching delivery once. To answer a pending request, echo it with target_device_id and the opaque encrypted package. First response wins. Requests and deliveries expire after two minutes. Never submit history plaintext or private keys.
+         */
+        post: operations["syncHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/e2ee/history-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the account's pending encrypted history transfer for ten minutes
+         * @description Send only standard base64 of the 12-byte IV followed by AES-GCM ciphertext and tag, and the lowercase SHA-256 hex digest of the random key. Never send the key.
+         */
+        post: operations["putHistoryTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/e2ee/history-transfers/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume a matching transfer once from a different registered device on this account */
+        post: operations["claimHistoryTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/e2ee/devices": {
@@ -6907,7 +7044,7 @@ export interface components {
         PageMeta: {
             /**
              * Format: int64
-             * @description How many rows match the SAME filters as this page, ignoring limit and offset. Without it a client cannot tell "last page" from "there is more" and can only render the page length — which is how the admin videos view came to report "100" on an instance with far more. A filtered request reports the size of its own filtered result set, not the instance total.
+             * @description How many rows match the SAME filters as this page, ignoring limit and offset. Without it a client cannot tell "last page" from "there is more" and can only render the page length — which is how the admin videos view came to report "100" on an instance with far more. A filtered request reports the size of its own filtered result set, not the instance total. Exact, except on the public feed and video search, which stop counting at 10,000 and say so with `total_is_lower_bound`. Even then it is greater than offset + page length while more rows remain, so that comparison still decides whether to fetch another page.
              * @example 4649
              */
             total: number;
@@ -8434,7 +8571,7 @@ export interface components {
             publish_after_transcode?: boolean;
             /**
              * Format: uuid
-             * @description Move the video to this channel (omit to leave it where it is). Both channels must have the SAME owner and the caller must manage both (owner or editor member); no role is exempt. The channel the video is already on is a no-op. Allowed in any video state, including mid-transcode. Search is reindexed; federation sends an Update naming the target channel and a Delete to followers of the old channel.
+             * @description Move the video to this channel (omit to leave it where it is). Both channels must have the SAME owner and the caller must manage both (owner, editor, moderator or admin). The channel the video is already on is a no-op. Allowed in any video state, including mid-transcode. Search is reindexed; federation sends an Update naming the target channel and a Delete to followers of the old channel.
              */
             channel_id?: string;
         };
@@ -8529,7 +8666,7 @@ export interface components {
                 /** @description The title when the video was offered. It does not follow later renames, so an answered request never shows what the video has become since. */
                 title: string;
             };
-            /** @description The account that offered the video (its owner when it did). */
+            /** @description The account that owned the video when the request was sent, including offers sent by staff. */
             initiator: {
                 username: string;
                 display_name: string;
@@ -8991,6 +9128,8 @@ export interface components {
              * @enum {string}
              */
             scope?: "local" | "all";
+            /** @description True when more videos match than the feed counts (10,000, or just past the requested page when that is deeper): `total` is then a floor, to render as "10,000+". Public feed only, and omitted when `total` is exact. */
+            total_is_lower_bound?: boolean;
         };
         VideoSearchResponse: components["schemas"]["PageMeta"] & {
             /** @example go concurrency */
@@ -9004,7 +9143,7 @@ export interface components {
              *     ABSENT MEANS UNKNOWN, never zero. It is omitted whenever the local SQL backend served the request, and omitted by a deployed search service released before it reported the field.
              */
             search_total?: number;
-            /** @description True when the search service stopped looking rather than reaching the end: its ranker recalls a capped window, so on a large corpus search_total is a FLOOR and paging will run out before `total` is reached. Render the count as "top N" rather than "N" when this is true. Omitted — meaning unknown, not false — on the local SQL path and from a search service that predates the field. */
+            /** @description True when a count stopped early, so the number of results is to be rendered "N+" rather than "N". Either the search service's ranker reached its recall cap — search_total is then a FLOOR, and paging can run out before `total` is reached — or `total` itself stopped at 10,000 matches (or just past the requested page when that is deeper), which can happen on the local SQL path too. Omitted when neither is known to have happened: on the local SQL path with an exact `total`, and from a search service that predates the field. */
             total_is_lower_bound?: boolean;
             /** @description Whether a further page from the search service would return at least one result. Exact whenever present, and computed independently of the totals, so this is the field to drive "fetch another page". Omitted — meaning unknown, not false — on the local SQL path and from a search service that predates the field; a client seeing it absent should fall back to comparing offset + page length against `total`. */
             has_more?: boolean;
@@ -9084,7 +9223,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description What happened. follow = someone followed your channel; comment = someone commented on your video (addressed to the video's OWNER); comment_held = a comment on a requires_approval video you manage (as its channel owner or an editor) awaits your approval (actor = the commenter, absent for a federated one; video_id/video_title/comment_id carry which; one per comment, re-surfaced unread when an edit sends an approved comment back for review); comment_reply = someone replied to a comment you wrote (addressed to the comment's AUTHOR, who is usually not the video's owner; actor = the replier, video_id/video_title = the video the thread lives on, comment_id = the reply). A reply to a comment written by the video's own owner delivers comment_reply only, never both; message = someone sent you a direct message; new_video = a channel you follow published a new public video (actor = the channel owner, channel_handle/channel_display_name = the channel, video_id/video_title = the video; sent only while your bell for that channel is "all"); new_report = a user filed an abuse report (delivered only to admins/moderators; actor = the reporter, report_id/report_status/report_target_type carry the report); new_registration_request = a registration request awaits approval (delivered only to admins/moderators; no actor, the applicant has no account yet); upload_quarantined = an upload entered the quarantine review queue (delivered only to admins/moderators; actor = the uploader, video_id/video_title/channel_handle carry which one); federation_follower_request = a remote actor asked to follow a channel while follower approval is on (delivered only to admins; channel_handle/channel_display_name = the followed channel) — or, with no channel, a remote INSTANCE asked to follow this instance (at most one unread; decided at /admin/federation/instance-followers); report_resolved = a moderator resolved an abuse report you filed; report_message = a new message on an abuse report's thread (the reporter is told when staff write, with no actor — the moderator is never named; staff who receive new_report are told when the reporter writes, actor = the reporter; report_id/report_status/report_target_type carry the report, and the message body is never included); video_rejected = a moderator rejected your quarantined upload (video_id/video_title carry which one, moderation_note carries the moderator's written reason when they gave one; the moderator's identity is never included); video_blocked = a moderator blocked one of your PUBLISHED videos, so it is no longer available to viewers (video_id/video_title carry which one; distinct from video_rejected, which is the quarantine outcome for an upload that never published — a block takes down live content and is reversible). The moderator's identity is never included, but moderation_note carries their block reason while the block stands (the A16 ruling made it creator-facing) and is absent once the block is lifted; video_unblocked = a moderator LIFTED the block on one of your videos, so it is available again (video_id/video_title carry which one; no moderator identity and no prose — there is nothing to explain about a restoration). It closes the loop video_blocked opens, and a repeated unblock of the same video delivers only one; caption_ready = an auto-generated caption track finished for your video (video_id/video_title carry which one). video_ownership_request = another local user offered you one of their videos (actor = the giver; the title is on the request, not on the notification); answer it from GET /me/video-ownership-changes.
+             * @description What happened. follow = someone followed your channel; comment = someone commented on your video (addressed to the video's OWNER); comment_held = a comment on a requires_approval video you manage (as its channel owner or an editor) awaits your approval (actor = the commenter, absent for a federated one; video_id/video_title/comment_id carry which; one per comment, re-surfaced unread when an edit sends an approved comment back for review); comment_reply = someone replied to a comment you wrote (addressed to the comment's AUTHOR, who is usually not the video's owner; actor = the replier, video_id/video_title = the video the thread lives on, comment_id = the reply). A reply to a comment written by the video's own owner delivers comment_reply only, never both; message = someone sent you a direct message; new_video = a channel you follow published a new public video (actor = the channel owner, channel_handle/channel_display_name = the channel, video_id/video_title = the video; sent only while your bell for that channel is "all"); new_report = a user filed an abuse report (delivered only to admins/moderators; actor = the reporter, report_id/report_status/report_target_type carry the report); new_registration_request = a registration request awaits approval (delivered only to admins/moderators; no actor, the applicant has no account yet); upload_quarantined = an upload entered the quarantine review queue (delivered only to admins/moderators; actor = the uploader, video_id/video_title/channel_handle carry which one); federation_follower_request = a remote actor asked to follow a channel while follower approval is on (delivered only to admins; channel_handle/channel_display_name = the followed channel) — or, with no channel, a remote INSTANCE asked to follow this instance (at most one unread; decided at /admin/federation/instance-followers); report_resolved = a moderator resolved an abuse report you filed; report_message = a new message on an abuse report's thread (the reporter is told when staff write, with no actor — the moderator is never named; staff who receive new_report are told when the reporter writes, actor = the reporter; report_id/report_status/report_target_type carry the report, and the message body is never included); video_rejected = a moderator rejected your quarantined upload (video_id/video_title carry which one, moderation_note carries the moderator's written reason when they gave one; the moderator's identity is never included); video_blocked = a moderator blocked one of your PUBLISHED videos, so it is no longer available to viewers (video_id/video_title carry which one; distinct from video_rejected, which is the quarantine outcome for an upload that never published — a block takes down live content and is reversible). The moderator's identity is never included, but moderation_note carries their block reason while the block stands (the A16 ruling made it creator-facing) and is absent once the block is lifted; video_unblocked = a moderator LIFTED the block on one of your videos, so it is available again (video_id/video_title carry which one; no moderator identity and no prose — there is nothing to explain about a restoration). It closes the loop video_blocked opens, and a repeated unblock of the same video delivers only one; caption_ready = an auto-generated caption track finished for your video (video_id/video_title carry which one). video_ownership_request = a local owner or staff member offered you a video (actor = the sender; the title is on the request, not on the notification); answer it from GET /me/video-ownership-changes.
              * @enum {string}
              */
             type: "follow" | "comment" | "comment_held" | "comment_reply" | "comment_mention" | "message" | "new_video" | "new_report" | "new_registration_request" | "upload_quarantined" | "federation_follower_request" | "report_resolved" | "report_message" | "video_rejected" | "video_blocked" | "video_unblocked" | "caption_ready" | "video_ownership_request";
@@ -9619,6 +9758,18 @@ export interface components {
         };
         BlockedRemoteVideoListResponse: components["schemas"]["PageMeta"] & {
             videos: components["schemas"]["BlockedRemoteVideo"][];
+        };
+        VideoMoveTargets: {
+            /** Format: uuid */
+            channel_id: string;
+            channels: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                owner_id: string;
+                handle: string;
+                display_name: string;
+            }[];
         };
         /** @description A local or federated video in the moderator inventory, with media/storage facts. */
         AdminVideo: {
@@ -10544,6 +10695,10 @@ export interface components {
         };
         /** @description The ENCRYPTED send shape — valid only on an encrypted conversation. One envelope per recipient device (including the sender's other devices); every recipient device must belong to a participant of the conversation, and the sender device to the caller. */
         SendEncryptedMessageRequest: {
+            /** @description Opaque sender copy for non-expiring messages only. */
+            sender_recovery?: string;
+            /** @description Opaque peer copy for non-expiring messages only. */
+            recipient_recovery?: string;
             /**
              * Format: uuid
              * @description One of the caller's registered E2EE devices.
@@ -10599,6 +10754,76 @@ export interface components {
             limit: number;
             /** @example 0 */
             offset: number;
+        };
+        RecoveryRequest: {
+            /** @enum {string} */
+            action: "keys" | "create" | "read";
+            /** Format: uuid */
+            peer_id?: string;
+            offset?: number;
+            public_key?: string;
+            wrapped_key?: string;
+            archive?: string;
+        };
+        RecoveryResponse: {
+            public_key: string;
+            peer_key?: string;
+            wrapped_key?: string;
+            archive?: string;
+            items?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                user_id: string;
+                /** Format: uuid */
+                sender_id: string;
+                /** Format: uuid */
+                conversation_id: string;
+                /** Format: date-time */
+                created_at: string;
+                ciphertext: string;
+            }[];
+        };
+        HistorySyncRequest: {
+            /** Format: uuid */
+            device_id: string;
+            /** @description At most 2048 bytes. */
+            request?: string;
+            /** Format: uuid */
+            target_device_id?: string;
+            /** @description At most 4202496 bytes. */
+            ciphertext?: string;
+        };
+        HistorySyncResponse: {
+            pending: {
+                /** Format: uuid */
+                device_id: string;
+                request: string;
+            }[];
+            delivery?: {
+                /**
+                 * Format: uuid
+                 * @description Source device.
+                 */
+                device_id: string;
+                request: string;
+                ciphertext: string;
+            };
+        };
+        HistoryTransferClaimRequest: {
+            /** Format: uuid */
+            device_id: string;
+            verifier: string;
+        };
+        HistoryTransferRequest: components["schemas"]["HistoryTransferClaimRequest"] & {
+            /** Format: byte */
+            ciphertext: string;
+        };
+        HistoryTransfer: {
+            /** Format: uuid */
+            source_device_id: string;
+            /** Format: byte */
+            ciphertext: string;
         };
         RegisterE2EEDeviceRequest: {
             /** @description User-visible label ("Ada's laptop"). */
@@ -12283,7 +12508,17 @@ export interface components {
         CaptionJobResponse: {
             caption_job: components["schemas"]["CaptionJob"];
         };
+        SignUploadPartRequest: {
+            /** @description Standard padded base64 encoding of the 32-byte SHA-256 digest. */
+            sha256: string;
+        };
+        SignUploadPartResponse: {
+            /** Format: uri */
+            url: string;
+        };
         CreateUploadSessionRequest: {
+            /** @description Request direct multipart transfer when available. Check the response before sending bytes. */
+            direct_upload?: boolean;
             /**
              * Format: int64
              * @description The total size of the file to upload, in bytes.
@@ -12303,6 +12538,8 @@ export interface components {
         };
         /** @description The opened resumable upload session. */
         UploadSessionResponse: {
+            /** @description When true, sign each part with signUploadPart. Otherwise PUT chunks to the API. */
+            direct_upload?: boolean;
             /** Format: uuid */
             upload_id: string;
             /** @description The fixed chunk size in bytes (8 MiB). Every chunk but the last must be exactly this many bytes. */
@@ -12322,6 +12559,8 @@ export interface components {
         };
         /** @description A resumable upload's received-chunk status (the resume contract) and its lifecycle state — which, since completion became asynchronous, is also the contract a client polls after the last chunk lands. */
         UploadStatusResponse: {
+            /** @description When true, resume with signUploadPart for each missing chunk. */
+            direct_upload?: boolean;
             /** Format: uuid */
             upload_id: string;
             /** Format: uuid */
@@ -18190,7 +18429,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description No such video, or the caller is neither its owner nor a moderator/admin; or channel_id names a channel that does not exist or that the caller does not manage, or whose owner differs from the current channel's. */
+            /** @description Missing or inaccessible video or channel, a different owner on the target channel, or the video moved during the request. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20191,6 +20430,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Upload setup or scanning unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     createReplaceSession: {
@@ -20289,6 +20537,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Upload setup or scanning unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getUploadSession: {
@@ -20322,6 +20579,15 @@ export interface operations {
             };
             /** @description No such session, or not owned by the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A direct part has the wrong size. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20369,6 +20635,96 @@ export interface operations {
             };
             /** @description The session is being finalised (state `queued` or `processing`) and can no longer be cancelled. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    signUploadPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUploadPartRequest"];
+            };
+        };
+        responses: {
+            /** @description Short-lived PUT URL. Keep it private and do not cache it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUploadPartResponse"];
+                };
+            };
+            /** @description Invalid chunk index or malformed body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The instance disabled uploads, direct transfers or replacements. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Session or video unavailable to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The session is not an active direct upload. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chunk index out of range or invalid checksum. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Scanning or signing unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20431,7 +20787,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The session already completed or was cancelled. */
+            /** @description The session already completed, was cancelled or uses direct upload. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22201,7 +22557,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The video does not exist or the caller does not own it ("video not found"), or no eligible recipient has that username ("user not found" — one answer for an unknown, banned or deleted account, a block in either direction, and the caller themselves). */
+            /** @description Missing video or insufficient permission ("video not found"), or no eligible recipient ("user not found"). The recipient must be active, distinct from both owner and sender and free of blocks in either direction with either of them. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22210,7 +22566,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description A request for this video is already pending; the video is still uploading or processing (state draft or processing, or any upload, replacement, import or transcode of it unfinished); or an offer from the caller to the same recipient ended — refused, or withdrawn by the caller — in the last 24 hours. */
+            /** @description A request for this video is already pending; the video is still uploading or processing (state draft or processing, or any upload, replacement, import or transcode of it unfinished); or an offer from this owner to the same recipient was refused or withdrawn in the last 24 hours. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22266,7 +22622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description No pending offer of this video by the caller. */
+            /** @description No pending offer of this video that the caller can withdraw. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -25124,6 +25480,138 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    getVideoMoveTargets: {
+        parameters: {
+            query?: {
+                /** @description Exact local username of the new owner, case-insensitive. */
+                username?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source channel ID and channels owned by the selected account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoMoveTargets"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires a moderator or administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Local video or eligible recipient not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ownership changes are unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    moveVideoDirectly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Destination account username. */
+                    username: string;
+                    /**
+                     * Format: uuid
+                     * @description Source returned by move-targets.
+                     */
+                    from_channel_id: string;
+                    /**
+                     * Format: uuid
+                     * @description Channel receiving the video.
+                     */
+                    channel_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The video has moved and the destination account now owns it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires a moderator or administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Video, eligible recipient or destination channel not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The source changed or media work is still in progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request fields or insufficient recipient quota. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ownership changes are unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -28979,6 +29467,334 @@ export interface operations {
             };
             /** @description Direct messaging is disabled on this instance (the operator's `messaging_enabled` setting is off; stable code `feature_disabled`). Read `features.messaging` on GET /api/v1/instance and hide the affordance instead of calling this. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    messageRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Account recovery result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryResponse"];
+                };
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled or blocked. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No backup or peer unavailable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already enrolled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recovery unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    syncHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistorySyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Other pending requests and any matching delivery. Answering returns an empty pending list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorySyncResponse"];
+                };
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Device not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Target request expired or changed or was already answered. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid sync fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Relay unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    putHistoryTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Transfer stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Device not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid transfer fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Relay unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    claimHistoryTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryTransferClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description Both devices are still registered and the transfer was consumed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryTransfer"];
+                };
+            };
+            /** @description Malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted messaging disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transfer unavailable or device not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid transfer fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Relay unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

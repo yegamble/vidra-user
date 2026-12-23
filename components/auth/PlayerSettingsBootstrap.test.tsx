@@ -19,6 +19,7 @@ vi.mock("@/lib/api", () => ({
   api: { getPlayerSettings: mocks.getPlayerSettings },
 }));
 
+import { rememberPosition, tabPosition } from "@/lib/tab-position";
 import { PlayerSettingsBootstrap } from "./PlayerSettingsBootstrap";
 import {
   DEFAULT_PLAYER_SETTINGS,
@@ -31,7 +32,9 @@ import {
 import {
   VIDEO_CARD_PREVIEW_AUDIO_KEY,
   readVideoCardPreviewMuted,
-  resetVideoCardPreviewAudio,
+  readVideoCardPreviewCaptions,
+  setVideoCardPreviewCaptions,
+  resetVideoCardPreviewSession,
   setVideoCardPreviewMuted,
 } from "@/lib/video-card-preview-session";
 
@@ -41,7 +44,7 @@ afterEach(() => {
   mocks.session.status = "restoring";
   mocks.session.user = null;
   unsettlePlayerSettingsForTests();
-  resetVideoCardPreviewAudio();
+  resetVideoCardPreviewSession();
 });
 
 describe("PlayerSettingsBootstrap", () => {
@@ -81,14 +84,18 @@ describe("PlayerSettingsBootstrap", () => {
     expect(arePlayerSettingsSettled()).toBe(true);
   });
 
-  it("returns preview audio to muted when the account session ends", () => {
+  it("resets preview sound and captions when the account session ends", () => {
+    rememberPosition("user-1", "v1", 2, 0);
     setVideoCardPreviewMuted(false);
+    setVideoCardPreviewCaptions(false);
     expect(readVideoCardPreviewMuted()).toBe(false);
     mocks.session.status = "anon";
 
     render(<PlayerSettingsBootstrap />);
 
+    expect(tabPosition("user-1", "v1")).toBeNull();
     expect(readVideoCardPreviewMuted()).toBe(true);
+    expect(readVideoCardPreviewCaptions()).toBeNull();
     expect(window.sessionStorage.getItem(VIDEO_CARD_PREVIEW_AUDIO_KEY)).toBeNull();
   });
 });

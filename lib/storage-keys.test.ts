@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { migrateLegacyStorageKeys, storageKey, storageKeyMigrated } from "./storage-keys";
+import { migrateLegacyStorageKeys, storageKey, storageKeyForNewSetting, storageKeyMigrated } from "./storage-keys";
 
 // The names this suite seeds are the ones browsers already hold from releases
 // before the rename. They are spelled out here, and nowhere in the modules that
@@ -18,6 +18,13 @@ afterEach(() => {
 });
 
 describe("storageKey", () => {
+  it("names a brand-new preference without migrating unrelated settings during render", () => {
+    localStorage.setItem("vidra.restricted-mode", "on");
+    expect(storageKeyForNewSetting("message-backup-dismissed.a")).toBe("app.message-backup-dismissed.a");
+    expect(localStorage.getItem("vidra.restricted-mode")).toBe("on");
+    expect(localStorage.length).toBe(1);
+  });
+
   it("namespaces a key without naming the software", () => {
     expect(storageKey("theme")).toBe("app.theme");
     expect(storageKey("player.volume")).toBe("app.player.volume");

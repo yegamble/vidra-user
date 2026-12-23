@@ -223,6 +223,44 @@ afterEach(() => {
   previewMocks.props.clear();
 });
 
+describe("SearchResults video layout", () => {
+  it("reserves the same large preview column while loading and after results arrive", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof api.searchVideos>>>();
+    searchVideos.mockReturnValue(pending.promise);
+    render(<SearchResults query="grading" />);
+
+    const skeleton = screen.getAllByTestId("search-result-skeleton")[0];
+    const columns = "@min-[640px]/results:grid-cols-[min(47%,560px)_minmax(0,1fr)]";
+    expect(skeleton.classList.contains(columns)).toBe(true);
+    await act(async () => pending.resolve({ videos: [video("v1", "Search match")] } as never));
+    const row = screen.getByTestId("search-result-row");
+    expect(row.classList.contains(columns)).toBe(true);
+    expect(row.classList.contains("grid-cols-1")).toBe(true);
+    expect(row.parentElement?.classList.contains("@container/results")).toBe(true);
+  });
+
+  it("shows a linked channel avatar and description beside the video", async () => {
+    searchVideos.mockResolvedValue({
+      videos: [{ ...video("v1", "Search match"), description: "Using curves to refine shadows." }],
+    } as never);
+    render(<SearchResults query="grading" />);
+    const channelLink = await screen.findByRole("link", { name: "film-house" });
+    expect(channelLink.getAttribute("href")).toBe("/channels/film-house");
+    expect(channelLink.querySelector("img")?.getAttribute("src")).toBe("/channels/film-house/avatar");
+    expect(screen.getByText("Using curves to refine shadows.")).toBeTruthy();
+  });
+
+  it("keeps descriptions behind the sensitive content warning", async () => {
+    previewMocks.sensitivePolicy = "warn";
+    searchVideos.mockResolvedValue({
+      videos: [{ ...video("v1", "Search match"), is_sensitive: true, description: "Sensitive detail." }],
+    } as never);
+    render(<SearchResults query="grading" />);
+    expect(await screen.findByText("Sensitive")).toBeTruthy();
+    expect(screen.queryByText("Sensitive detail.")).toBeNull();
+  });
+});
+
 describe("SearchResults video actions", () => {
   it("renders an action menu for each result and removes a locally deleted row", async () => {
     searchVideos.mockResolvedValue({ videos: [video("v1", "Search match")] } as never);
@@ -269,6 +307,7 @@ describe("SearchResults inline preview integration", () => {
     await screen.findByRole("heading", { name: "Search match" });
 
     expect(previewMocks.props.get("v1")?.previewEnabled).toBe(true);
+    expect(previewMocks.props.get("v1")?.mode).toBe("resume");
     expect(previewMocks.props.get("v1")?.src).toBe("/videos/v1/original");
     // Eligibility is a policy answer, not evidence a storyboard was generated;
     // a search hit carries no has_storyboard flag, so the row claims nothing.

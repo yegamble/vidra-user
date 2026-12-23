@@ -2,9 +2,12 @@
 
 import { usePlaylistNext } from "@/lib/use-playlist-next";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -69,6 +72,7 @@ import { useVideoSensitivePolicy } from "@/lib/use-video-sensitive-policy";
 import { useRestrictedMode } from "@/lib/device-preferences";
 import { dequeueVideo, useVideoQueue } from "@/lib/video-queue";
 import { useVideoActionPermissions } from "@/lib/use-video-action-permissions";
+import { rememberPosition, tabPosition } from "@/lib/tab-position";
 import { readLastPosition, writeLastPosition } from "@/lib/last-position";
 import { isSignInRequired } from "@/lib/video-privacy";
 
@@ -169,19 +173,17 @@ export function WatchView({
     el.currentTime = seconds;
     void el.play?.().catch(() => {});
   }, []);
-  // An explicit ?t=<seconds> start position from the URL, parsed once. The
-  // <video> only renders after the client-side fetch resolves, so reading
-  // window here cannot cause a hydration mismatch.
-  const [startAt] = useState<number | null>(() =>
-    typeof window === "undefined" ? null : parseStartTime(window.location.search),
-  );
+  // During a client navigation the browser URL can still point to the feed.
+  // Snapshot the destination query once so an inline preview's timestamp
+  // reaches the first player render, even with a server-seeded video.
+  const searchParams = useSearchParams();
+  const [startAt] = useState(() => parseStartTime(searchParams?.toString() ?? ""));
   // The discovery context this watch page was opened from (search-service W4):
   // a rail/result appends ?src=<home|related|search> so the play_started event
   // can report where the play came from. A non-PII marker parsed once (no query
   // text ever rides the URL); defaults to "watch" (a direct/bare visit).
   const [playSource] = useState<string>(() => {
-    if (typeof window === "undefined") return "watch";
-    const src = new URLSearchParams(window.location.search).get("src");
+    const src = searchParams?.get("src");
     return src && /^[a-z_]{1,16}$/.test(src) ? src : "watch";
   });
   const playStartedForRef = useRef<string | null>(null);
@@ -757,7 +759,11 @@ function Player({
    * it takes the page container so it stays on the content measure. */
   theater: boolean;
 }) {
-  const { status: sessionStatus } = useSession();
+  const { status: sessionStatus, user } = useSession();
+  const viewerId = video.privacy === "public" && user?.history_enabled !== false ? user?.id : undefined;
+  // Freeze the handoff for this player. A later pause must not reload its source.
+  const playbackStart = useMemo(() => startAt ?? tabPosition(viewerId, video.id), [startAt, viewerId, video.id]);
+  const baseline = useRef<number | null>(null);
   const authed = sessionStatus === "authed";
   // Signed-out viewers keep their place in localStorage (lib/last-position);
   // "restoring" is neither — the silent refresh may still turn out signed in.
@@ -772,9 +778,10 @@ function Player({
     if (!el || el.played.length === 0) return;
     const pos = Math.floor(el.currentTime || 0);
     if (anon) writeLastPosition(video.id, pos, el.duration);
-    if (!authed) return;
-    void api.recordWatchProgress(video.id, pos).catch(() => {});
-  }, [authed, anon, video.id, videoRef]);
+    if (!authed || user?.history_enabled === false) return;
+    if (viewerId) rememberPosition(viewerId, video.id, el.ended ? 0 : el.currentTime, baseline.current, pos);
+    void api.recordWatchProgress(video.id, pos).then(() => { baseline.current = pos; }).catch(() => {});
+  }, [authed, anon, video.id, videoRef, viewerId, user?.history_enabled]);
 
   // Throttled variant for the high-frequency timeupdate/play events.
   const recordThrottled = useCallback(() => {
@@ -819,16 +826,17 @@ function Player({
   // Load the saved resume position once (signed in only, and not when the URL
   // carries an explicit ?t= start).
   useEffect(() => {
-    if (!authed || startAt !== null) return;
+    if (!authed || playbackStart !== null) return;
     const controller = new AbortController();
     api
       .getWatchProgress(video.id, controller.signal)
       .then((p) => {
+        baseline.current = p.position_seconds;
         if (p.position_seconds >= RESUME_MIN_SECONDS) setResumeAt(p.position_seconds);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [authed, video.id, startAt]);
+  }, [authed, video.id, playbackStart]);
 
   // The same Resume offer for a signed-out viewer, from this browser's storage.
   useEffect(() => {
@@ -842,9 +850,13 @@ function Player({
     return () => { cancelled = true; };
   }, [anon, video.id, video.duration_seconds, startAt]);
 
-  // Flush the final position when leaving the page / switching videos.
-  useEffect(() => {
-    return () => record();
+  // Read the playhead before React detaches the media ref or HLS resets it.
+  useLayoutEffect(() => {
+    window.addEventListener("pagehide", record);
+    return () => {
+      window.removeEventListener("pagehide", record);
+      record();
+    };
   }, [record]);
 
   // Load the video's caption tracks and expose each WebVTT body as a same-origin
@@ -907,7 +919,7 @@ function Player({
         <VideoPlayer
           video={video}
           videoRef={videoRef}
-          startAt={startAt}
+          startAt={playbackStart}
           tracks={tracks}
           nextVideo={nextVideo}
           nextHref={nextHref}

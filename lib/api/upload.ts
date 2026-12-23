@@ -1,9 +1,7 @@
 import { requestId } from "./request-id";
 // XHR-based multipart upload with determinate progress and cancellation.
 //
-// fetch() cannot observe request-body upload progress, so the one flow that
-// needs a byte-level progress bar — the studio's original-file POST — runs on
-// XMLHttpRequest. Every other call stays on the fetch-based client (client.ts).
+// The resumable client also uses XHR for byte progress on individual PUTs.
 // Errors map through the SAME envelope parser (apiErrorFromBody), so callers
 // branch on ApiError status/code identically regardless of transport: a 413,
 // a 415, or a 422 with field errors behaves exactly like apiRequest's.
@@ -31,6 +29,10 @@ export interface UploadProgress {
   total: number;
   /** Whole-number 0–100 (rounded). */
   percent: number;
+  /** Recent useful throughput, excluding resumed and replayed bytes. */
+  bytesPerSecond?: number;
+  /** Transfer only. The server's processing time is unknown. */
+  remainingSeconds?: number;
   /**
    * What the upload is doing. Absent on the multipart (XHR) path, which has no
    * post-transfer phase to report; the resumable path always sets it.

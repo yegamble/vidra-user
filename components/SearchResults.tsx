@@ -8,6 +8,7 @@ import { useOptionalSession } from "@/components/auth/AuthProvider";
 import { AccountResultCard, ChannelResultCard } from "@/components/EntityResultCard";
 import { FederatedOriginBadge } from "@/components/FederatedOriginBadge";
 import { SearchFilters as SearchFilterPanel } from "@/components/SearchFilters";
+import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ListTail } from "@/components/ui/ListTail";
@@ -17,7 +18,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { VideoActionsMenu } from "@/components/VideoActionsMenu";
 import { VideoCardPreview } from "@/components/VideoCardPreview";
 import { useT } from "@/components/I18nProvider";
-import { ApiError, api, errorMessage, getAccessToken } from "@/lib/api";
+import { ApiError, api, channelAvatarUrl, errorMessage, getAccessToken } from "@/lib/api";
 import type { AccountSearchResult, Channel, Video } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { resolveBrowseScrollMode } from "@/lib/feed-defaults";
@@ -43,11 +44,13 @@ import {
 import { useAppendingList } from "@/lib/use-appending-list";
 import { useSettledOptionalSession } from "@/lib/use-settled-session";
 import { useVideoCardPresentation } from "@/lib/use-video-card-presentation";
-import { watchPath } from "@/lib/watch-path";
 
-// The search page is a thumbnail-left list, not a browse grid. Matching that
-// geometry during the client fetch prevents the global/grid → spinner → rows
-// sequence that used to move the entire results surface on every query.
+// Measure the space left by the sidebar. Below 640px a stacked row gives
+// the preview and its controls the full width. Loading reserves the same space.
+const VIDEO_LIST = "@container/results flex flex-col gap-4";
+const VIDEO_ROW =
+  "grid grid-cols-1 items-start gap-2 @min-[640px]/results:grid-cols-[min(47%,560px)_minmax(0,1fr)] @min-[640px]/results:gap-4";
+
 function SearchResultsSkeleton({ count = 5 }: { count?: number }) {
   return (
     <div
@@ -56,18 +59,21 @@ function SearchResultsSkeleton({ count = 5 }: { count?: number }) {
       data-testid="search-results-loading"
     >
       <span className="sr-only">Searching…</span>
-      <ul aria-hidden className="flex flex-col">
+      <ul aria-hidden className={VIDEO_LIST}>
         {Array.from({ length: count }).map((_, index) => (
           <li
             key={index}
             data-testid="search-result-skeleton"
-            className="flex gap-3 border-b border-border-subtle py-3"
+            className={VIDEO_ROW}
           >
-            <Skeleton className="aspect-video w-[148px] flex-none rounded-[10px] sm:w-[220px]" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
-              <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="aspect-video w-full rounded-[10px]" />
+            <div className="flex min-w-0 flex-col gap-2 pt-1">
+              <Skeleton className="h-5 w-11/12" />
               <Skeleton className="h-3 w-2/5" />
-              <Skeleton className="h-3 w-1/3" />
+              <div className="flex h-11 items-center gap-2">
+                <Skeleton className="size-6 rounded-full" />
+                <Skeleton className="h-3 w-1/3" />
+              </div>
             </div>
           </li>
         ))}
@@ -148,11 +154,8 @@ function EndOfResults({ lowerBound }: { lowerBound: boolean }) {
   );
 }
 
-// SearchResultRow is the template's SEARCH list-row treatment of a result:
-// thumbnail left (148px, 220px from `sm`), title/channel/meta right, hairline
-// divider below. Same links, strings, and remote-video handling as the grid
-// VideoCard, re-laid-out as a dense row. Thumbnail and title are parallel
-// watch links; the channel link remains independently clickable.
+// Thumbnail and title are parallel watch links. Channel and menu actions
+// remain independent of both the preview and the result-click event.
 function SearchResultRow({
   video,
   onDeleted,
@@ -175,6 +178,7 @@ function SearchResultRow({
     previewEligible,
     previewSrc,
     posterSrc,
+    signInRequired,
     duration,
   } = useVideoCardPresentation(video);
   // Miniature attribution (config-parity W5): same rule as the grid VideoCard.
@@ -200,12 +204,9 @@ function SearchResultRow({
   return (
     <li
       data-testid="search-result-row"
-      className="group/card relative flex gap-3 border-b border-border-subtle py-3"
+      className={cn("group/card", VIDEO_ROW)}
     >
-      <div
-        className="w-[148px] flex-none sm:w-[220px]"
-        onClick={() => onSelect?.()}
-      >
+      <div onClick={onSelect}>
         {/* hasStoryboard stays false — see useVideoCardPresentation for why no
             card may claim a storyboard its payload never advertised. */}
         <VideoCardPreview
@@ -217,6 +218,7 @@ function SearchResultRow({
           duration={duration}
           hasStoryboard={false}
           previewEnabled={previewEligible}
+          mode={video.privacy === "public" ? "resume" : "inline"}
           className="rounded-[10px]"
           posterClassName={cn(
             "transition-transform group-hover/preview:scale-[1.02]",
@@ -232,13 +234,13 @@ function SearchResultRow({
               {markSensitive ? (
                 <span
                   title={video.sensitive_reason || undefined}
-                  className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-white group-data-[preview-active=true]/preview:bottom-10"
+                  className="absolute bottom-3 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-caption font-semibold text-white"
                 >
                   Sensitive
                 </span>
               ) : null}
               {duration !== null ? (
-                <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-white group-data-[preview-active=true]/preview:bottom-10">
+                <span className="absolute bottom-3 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-caption font-semibold tabular-nums text-white group-data-[preview-active=true]/preview:hidden">
                   {formatDuration(duration)}
                 </span>
               ) : null}
@@ -246,17 +248,22 @@ function SearchResultRow({
           }
         />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
-        <Link
-          href={isRemote ? `/remote/${video.id}` : watchPath(video)}
-          prefetch={false}
-          onClick={onSelect}
-          className="focus-ring rounded-md"
-        >
-          <h3 className="line-clamp-2 text-subhead font-semibold leading-snug text-fg transition-colors group-hover/card:text-fg-muted">
-            {video.title}
-          </h3>
-        </Link>
+      <div className="relative flex min-w-0 flex-col gap-1 @min-[800px]/results:gap-2">
+        <div className="relative mr-11 min-h-11">
+          <Link
+            href={watchHref}
+            prefetch={false}
+            onClick={onSelect}
+            className="focus-ring block rounded-md after:absolute after:inset-0"
+          >
+            <h3 className="line-clamp-2 text-headline leading-snug wrap-anywhere text-fg @min-[900px]/results:text-[19px]">
+              {video.title}
+            </h3>
+          </Link>
+          {meta.length > 0 ? (
+            <p className="mt-1 text-footnote text-fg-muted">{meta.join(" · ")}</p>
+          ) : null}
+        </div>
         {isRemote && video.domain ? (
           // Federated origin badge (the tri-protocol ribbon's third pinned
           // placement — Badge `federated` wears it on the top edge).
@@ -276,18 +283,25 @@ function SearchResultRow({
           ) : (
             <Link
               href={`/channels/${video.channel_handle}`}
-              className="focus-ring relative z-10 w-fit max-w-full truncate rounded text-footnote text-fg-muted transition-colors hover:text-fg"
+              className="focus-ring flex min-h-11 w-fit max-w-full items-center gap-2 rounded text-footnote text-fg-muted transition-colors hover:text-fg"
             >
-              {attributionName}
+              <Avatar
+                src={channelAvatarUrl(video.channel_handle)}
+                name={attributionName}
+                className="size-6 text-xs"
+              />
+              <span className="truncate">{attributionName}</span>
             </Link>
           )
         ) : null}
-        {meta.length > 0 ? (
-          <p className="text-footnote text-fg-muted">{meta.join(" · ")}</p>
+        {video.description && !markSensitive && !signInRequired ? (
+          <p className="hidden text-footnote leading-relaxed wrap-anywhere text-fg-muted @min-[640px]/results:line-clamp-2">
+            {video.description}
+          </p>
         ) : null}
-      </div>
-      <div className="relative z-20 -mr-1 shrink-0 self-end opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100">
-        <VideoActionsMenu video={video} compact onDeleted={onDeleted} />
+        <div className="absolute -top-1.5 -right-2 z-20 opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100">
+          <VideoActionsMenu video={video} onDeleted={onDeleted} />
+        </div>
       </div>
     </li>
   );
@@ -461,7 +475,7 @@ function VideoResults({
         <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
           From the fediverse
         </h2>
-        <ul className="flex flex-col">
+        <ul className={VIDEO_LIST}>
           {remote.map((hit, i) =>
             hit.type === "video" ? (
               <SearchResultRow
@@ -501,7 +515,7 @@ function VideoResults({
   return (
     <>
       {panel}
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
         {personalizedActive ? (
           <p className="text-xs text-fg-muted">
             {t("search.personalizedHint")}{" "}
@@ -516,7 +530,7 @@ function VideoResults({
         <ResultCount total={list.total} lowerBound={list.totalIsLowerBound} noun="result" />
         {remoteGroup}
         {list.items.length > 0 ? (
-          <ul className="flex flex-col">
+          <ul className={VIDEO_LIST}>
             {list.items.map((video, index) => (
               <SearchResultRow
                 key={video.id}
@@ -681,6 +695,7 @@ export function SearchResults({
 
   return (
     <Tabs
+      className="mx-auto max-w-7xl"
       label="Result type"
       activeTabId={type}
       onTabChange={(next) =>

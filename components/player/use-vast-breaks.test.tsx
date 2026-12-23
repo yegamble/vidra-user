@@ -163,12 +163,63 @@ function repeating(interval = 900, cooldown = 0) {
   vi.spyOn(el, "pause").mockImplementation(() => {});
   vi.spyOn(el, "play").mockResolvedValue();
   const ref = { current: el };
-  const hook = renderHook(() => useVastBreaks(ref, "long", "https://ads.test/mid", 300, null, 0, cooldown, 0, null, interval));
+  const hook = renderHook(({ id }) => useVastBreaks(ref, id, "https://ads.test/mid", 300, null, 0, cooldown, 0, null, interval),
+    { initialProps: { id: "long" } });
   const playTo = async (time: number) => { await act(async () => { el.currentTime = time; el.dispatchEvent(new Event("timeupdate")); }); };
   return { el, playTo, ...hook };
 }
 
+it.each(["empty", "failed"])("waits five minutes after the %s mid-roll request before pausing for a new slot", async (outcome) => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+  const { el, playTo } = repeating(60);
+  if (outcome === "failed") vi.mocked(loadVast).mockRejectedValueOnce(new Error());
+  const suppressed: unknown[] = [];
+  const record = (e: Event) => {
+    const detail = (e as CustomEvent).detail;
+    if (detail.stage === "retry_delay") suppressed.push(detail);
+  };
+  window.addEventListener("vidra:vast", record);
+  try {
+    await playTo(300);
+    await playTo(360);
+    clock.mockReturnValue(299_999);
+    await playTo(1_200); // seeking ahead cannot bypass the delay
+    expect(el.pause).toHaveBeenCalledOnce();
+    expect(el.play).toHaveBeenCalledOnce();
+    clock.mockReturnValue(300_000);
+    await playTo(420);
+    await playTo(1_201); // no deferred break
+    expect(loadVast).toHaveBeenCalledOnce();
+    await playTo(1_260);
+    expect(loadVast).toHaveBeenCalledTimes(2);
+    expect(suppressed).toEqual(Array(2).fill({ placement: "mid", surface: "watch", stage: "retry_delay" }));
+  } finally { window.removeEventListener("vidra:vast", record); }
+});
+
+it("leaves the next video and post-roll eligible during a mid-roll retry delay", async () => {
+  const { playTo, rerender, unmount } = repeating(60);
+  await playTo(300);
+  rerender({ id: "another" });
+  await playTo(300);
+  expect(loadVast).toHaveBeenCalledTimes(2);
+  unmount();
+  const { el } = setup();
+  await act(async () => { el.currentTime = 31; el.dispatchEvent(new Event("timeupdate")); });
+  await act(async () => { el.dispatchEvent(new Event("ended")); });
+  expect(loadVast).toHaveBeenLastCalledWith("https://ads.test/post", expect.any(AbortSignal), expect.any(Function));
+});
+
+it("does not apply the retry delay after a playable mid-roll", async () => {
+  const { playTo, result } = repeating(60);
+  vi.mocked(loadVast).mockResolvedValueOnce({ mediaUrl: "https://ads.test/ad.mp4" } as never);
+  await playTo(300);
+  act(() => result.current.finish());
+  await playTo(360);
+  expect(loadVast).toHaveBeenCalledTimes(2);
+});
+
 it("requests the mid-roll tag again at every interval after the first position", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
   const { playTo } = repeating();
   await playTo(299);
   expect(loadVast).not.toHaveBeenCalled();
@@ -176,8 +227,10 @@ it("requests the mid-roll tag again at every interval after the first position",
   expect(loadVast).toHaveBeenCalledTimes(1);
   await playTo(1199);
   expect(loadVast).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(900_000);
   await playTo(1200);
   expect(loadVast).toHaveBeenCalledTimes(2);
+  clock.mockReturnValue(1_800_000);
   await playTo(2100);
   expect(loadVast).toHaveBeenCalledTimes(3);
   await playTo(2100);
@@ -206,6 +259,7 @@ it("skips a break inside the cooldown instead of deferring it, and plays the nex
 });
 
 it("plays one break after a seek past several points and none after seeking back", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
   const { playTo } = repeating();
   await playTo(2500);
   expect(loadVast).toHaveBeenCalledTimes(1);
@@ -213,15 +267,18 @@ it("plays one break after a seek past several points and none after seeking back
   await playTo(1300);
   await playTo(2600);
   expect(loadVast).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(500_000);
   await playTo(3000);
   expect(loadVast).toHaveBeenCalledTimes(2);
 });
 
 it("places no repeat inside the last 60 seconds", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
   const { el, playTo } = repeating();
   Object.defineProperty(el, "duration", { configurable: true, value: 3050 });
   await playTo(2100);
   expect(loadVast).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(940_000);
   await playTo(3040);
   expect(loadVast).toHaveBeenCalledTimes(1);
 });
@@ -272,4 +329,18 @@ it("does not pause or request ads in a hidden tab", () => {
   act(() => { el.currentTime = 31; el.dispatchEvent(new Event("timeupdate")); el.dispatchEvent(new Event("ended")); });
   expect(loadVast).not.toHaveBeenCalled();
   expect(el.pause).not.toHaveBeenCalled();
+});
+
+it("tracks the return to content separately from the initial mid-roll play promise", async () => {
+  vi.mocked(loadVast).mockResolvedValue(null);
+  const { el, unmount } = setup();
+  const events: string[] = [];
+  const record = (e: Event) => events.push((e as CustomEvent).detail.stage);
+  window.addEventListener("vidra:vast", record);
+  try {
+    await act(async () => { el.currentTime = 31; el.dispatchEvent(new Event("timeupdate")); });
+    expect(events.slice(-2)).toEqual(["handoff", "resume"]);
+    el.dispatchEvent(new Event("playing"));
+    expect(events.at(-1)).toBe("frame_5s");
+  } finally { unmount(); window.removeEventListener("vidra:vast", record); }
 });

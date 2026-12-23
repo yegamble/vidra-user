@@ -114,6 +114,7 @@ describe("VideoCard preview integration", () => {
     render(<VideoCard video={video()} />);
 
     expect(mocks.previewProps?.previewEnabled).toBe(true);
+    expect(mocks.previewProps?.mode).toBe("resume");
     expect(String(mocks.previewProps?.src)).toMatch(/\/api\/v1\/videos\/v1\/original$/);
   });
 

@@ -57,6 +57,8 @@ import type {
   StorageMigrationPreview,
   SystemStatus,
   AdminVideoListResponse,
+  VideoMoveTargets,
+  DirectVideoMove,
   AdminVideoScope,
   AdminVideoSort,
   BlockedRemoteVideoListResponse,
@@ -88,6 +90,13 @@ import type {
   BlockedUserListResponse,
   Conversation,
   ConversationListResponse,
+  RecoveryRequest,
+  RecoveryResponse,
+  HistorySyncRequest,
+  HistorySyncResponse,
+  HistoryTransfer,
+  HistoryTransferClaimRequest,
+  HistoryTransferRequest,
   E2EEClaimResponse,
   E2EEDevice,
   E2EEDeviceListResponse,
@@ -1598,8 +1607,8 @@ export const api = {
     }),
 
   /**
-   * POST /api/v1/videos/{id}/give-ownership — offer the caller's video to
-   * another local user, who must accept it (204; owner only).
+   * POST /api/v1/videos/{id}/give-ownership — an owner or staff member asks
+   * another local user to take the video. The recipient must accept.
    */
   giveVideoOwnership: (videoId: string, username: string) =>
     apiRequest<void>(`/api/v1/videos/${encodeURIComponent(videoId)}/give-ownership`, {
@@ -1608,8 +1617,8 @@ export const api = {
     }),
 
   /**
-   * DELETE /api/v1/videos/{id}/give-ownership — withdraw the caller's pending
-   * offer of the video (204; 404 when there is none).
+   * DELETE /api/v1/videos/{id}/give-ownership — withdraw a pending
+   * offer of the video (owner or staff, 204).
    */
   cancelVideoOwnership: (videoId: string) =>
     apiRequest<void>(`/api/v1/videos/${encodeURIComponent(videoId)}/give-ownership`, {
@@ -2181,6 +2190,18 @@ export const api = {
       { method: "POST", body },
     ),
 
+  messageRecovery: (body: RecoveryRequest, signal?: AbortSignal) =>
+    apiRequest<RecoveryResponse>("/api/v1/e2ee/recovery", { method: "POST", body, signal }),
+
+  syncHistory: (body: HistorySyncRequest, signal?: AbortSignal) =>
+    apiRequest<HistorySyncResponse>("/api/v1/e2ee/history-sync", { method: "POST", body, signal }),
+
+  createHistoryTransfer: (body: HistoryTransferRequest, signal?: AbortSignal) =>
+    apiRequest<void>("/api/v1/e2ee/history-transfers", { method: "POST", body, signal }),
+
+  claimHistoryTransfer: (body: HistoryTransferClaimRequest, signal?: AbortSignal) =>
+    apiRequest<HistoryTransfer>("/api/v1/e2ee/history-transfers/claim", { method: "POST", body, signal }),
+
   /**
    * POST /api/v1/e2ee/devices — register an E2EE device's PUBLIC identity/signing
    * keys under a user-visible name (auth). At most 20 devices per user (422 beyond).
@@ -2321,8 +2342,8 @@ export const api = {
   /**
    * POST /api/v1/videos/{id}/view — count a view for a video (optional auth;
    * always 204). The server owns the policy: it dedups per viewer and no-ops for
-   * a non-published video, so there is no client-side threshold. Fired once per
-   * watched video from the player's first play signal (see WatchView); it is
+   * a non-published video. WatchView fires on the first play signal, while a
+   * hover preview must meet the playback threshold in preview-views. It is
    * best-effort telemetry, so callers swallow failures.
    */
   recordVideoView: (id: string) =>
@@ -3203,6 +3224,18 @@ export const api = {
       },
       signal,
     }),
+
+  getVideoMoveTargets: (id: string, signal?: AbortSignal, username?: string) =>
+    apiRequest<VideoMoveTargets>(
+      `/api/v1/admin/videos/${encodeURIComponent(id)}/move-targets`,
+      { signal, query: { username } },
+    ),
+
+  moveVideoDirectly: (id: string, body: DirectVideoMove) =>
+    apiRequest<void>(
+      `/api/v1/admin/videos/${encodeURIComponent(id)}/move`,
+      { method: "POST", body },
+    ),
 
   /** POST /admin/videos/{id}/transcoding — moderator/admin recovery transcode from the retained original. */
   runVideoTranscoding: (id: string, type: "hls" | "web_video") =>

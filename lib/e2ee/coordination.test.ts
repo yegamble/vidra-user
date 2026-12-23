@@ -35,6 +35,9 @@ function fixture() {
     loadPlaintext: async () => null,
     savePlaintext: async () => {},
     saveOwnMessage: async () => {},
+    saveHistory: async () => {},
+    readHistory: async () => [],
+    readHistoryBefore: async () => null,
     listOwnMessages: async () => [],
   };
   const provider: CryptoProvider = {

@@ -471,7 +471,11 @@ export function VideoPlayer({
     viewerActed.current = true;
     if (el.paused && adState.current.requestPlay()) return;
     if (el.paused) void el.play().catch(() => { setLoading(false); setPaused(el.paused); });
-    else el.pause();
+    else {
+      // Cancel a pending return before a source reset can discard the queued pause event.
+      el.dispatchEvent(new Event("vidra:pause-request"));
+      el.pause();
+    }
   }, [videoRef]);
 
   const { seekBy, feedback: seekFeedback, resetFeedback, surfaceHandlers } = usePlayerSeeking({
@@ -747,6 +751,7 @@ export function VideoPlayer({
     // element was already paused). An autoplay-policy refusal is handled at the
     // play promise instead: whether a browser fires `play` before refusing is
     // browser-dependent, and where it does no `pause` follows.
+    const onResumeRejected = () => { setPaused(el.paused); setLoading(false); };
     const onLoadResetEv = () => { setPaused(el.paused); setLoading(true); };
     // A new source (navigation to another video within the page, or an
     // HLS→original fallback) resets the element, so drop any stale end card.
@@ -804,6 +809,7 @@ export function VideoPlayer({
     el.addEventListener("pause", onPauseEv);
     el.addEventListener("ended", onEndedEv);
     el.addEventListener("loadstart", onLoadStartEv);
+    el.addEventListener("vidra:resume-rejected", onResumeRejected);
     el.addEventListener("abort", onLoadResetEv);
     el.addEventListener("emptied", onLoadResetEv);
     el.addEventListener("timeupdate", onTimeEv);
@@ -828,6 +834,7 @@ export function VideoPlayer({
       el.removeEventListener("pause", onPauseEv);
       el.removeEventListener("ended", onEndedEv);
       el.removeEventListener("loadstart", onLoadStartEv);
+      el.removeEventListener("vidra:resume-rejected", onResumeRejected);
       el.removeEventListener("abort", onLoadResetEv);
       el.removeEventListener("emptied", onLoadResetEv);
       el.removeEventListener("timeupdate", onTimeEv);

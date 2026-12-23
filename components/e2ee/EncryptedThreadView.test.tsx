@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EncryptedThreadView } from "./EncryptedThreadView";
 import type { EncryptedMessage } from "@/lib/api";
+import type { OwnMessageRecord } from "@/lib/e2ee/engine";
+import { recoveryAvailable } from "@/lib/e2ee/recovery";
 import { api } from "@/lib/api";
+import { notifyHistoryImported } from "@/lib/e2ee/history-events";
 import { __resetEncryptedDraftsForTest } from "@/lib/e2ee/drafts";
 
 // The list endpoint returns every envelope addressed to ANY of the caller's
@@ -22,9 +25,12 @@ const engine = {
     device_id: MINE,
     device_name: "this browser",
     fingerprint: "fp",
+    registeredAt: "2026-09-01T12:00:00Z",
   })),
   replenishOneTimeKeys: vi.fn(async () => undefined),
-  ownMessages: vi.fn(async () => []),
+  historyBefore: vi.fn(async (): Promise<string | null> => null),
+  transferredMessages: vi.fn(async (): Promise<(OwnMessageRecord & { mine: boolean })[]> => []),
+  ownMessages: vi.fn(async (): Promise<OwnMessageRecord[]> => []),
   decryptEnvelope: vi.fn(async (env: EncryptedMessage) => {
     const text = decryptable.get(env.id);
     if (text === undefined) throw new Error("no session for this envelope");
@@ -37,6 +43,7 @@ const engine = {
   })),
 };
 
+vi.mock("@/lib/e2ee/recovery", () => ({ recoveryAvailable: vi.fn(async () => false) }));
 vi.mock("@/lib/e2ee/engine", () => ({ getEngine: async () => engine }));
 vi.mock("@/lib/e2ee/prepare", () => ({ prepareDevice: async () => engine.currentDevice() }));
 
@@ -62,6 +69,7 @@ afterEach(() => {
   decryptable.clear();
   vi.clearAllMocks();
   engine.encryptMessage.mockReset();
+  engine.transferredMessages.mockReset();
   vi.restoreAllMocks();
   __resetEncryptedDraftsForTest();
   vi.unstubAllGlobals();
@@ -79,6 +87,146 @@ const view = (envelopes: EncryptedMessage[]) =>
   );
 
 describe("EncryptedThreadView envelope addressing", () => {
+  it("offers passcode creation in a new secure thread without taking over the draft", async () => {
+    await act(async () => { view([]); });
+    const draft = screen.getByLabelText("Write an encrypted message");
+    fireEvent.change(draft, { target: { value: "first draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create a passcode" }));
+    expect(screen.getByLabelText("Confirm messaging passcode")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByLabelText("Write an encrypted message")).toBe(draft);
+    expect(draft).toHaveProperty("value", "first draft");
+    expect(engine.encryptMessage).not.toHaveBeenCalled();
+  });
+
+  it("offers setup for the first readable incoming message and skips existing backups", async () => {
+    decryptable.set("inbound", "hello");
+    const rows = [envelope({ id: "inbound" })];
+    const first = view(rows);
+    expect(await screen.findByRole("button", { name: "Create a passcode" })).toBeTruthy();
+    expect(screen.getByText("hello")).toBeTruthy();
+    first.unmount();
+    vi.mocked(recoveryAvailable).mockResolvedValueOnce(true);
+    await act(async () => { view(rows); });
+    expect(screen.queryByRole("button", { name: "Create a passcode" })).toBeNull();
+    expect(screen.queryByLabelText("Messaging passcode")).toBeNull();
+  });
+
+  it("offers one passcode prompt for inaccessible history, leaving the composer available", async () => {
+    vi.mocked(recoveryAvailable).mockResolvedValueOnce(true);
+    view([envelope({ id: "old", recipient_device_id: OTHER, created_at: "2026-08-01T00:00:00Z" }), envelope({ id: "broken" })]);
+    expect(await screen.findByLabelText("Messaging passcode")).toBeTruthy();
+    expect(screen.getByLabelText("Write an encrypted message")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Transfer message history" })).toBeTruthy();
+  });
+
+  it("replaces unreadable native rows in place and never duplicates readable ones", async () => {
+    const rows = [envelope({ id: "older" }), envelope({ id: "current" })];
+    decryptable.set("current", "live message");
+    const viewResult = view(rows);
+    await screen.findByText(/can’t be decrypted on this device/);
+    engine.transferredMessages.mockResolvedValueOnce(rows.map(row => ({
+      id: row.id, conversationId: "conversation", created_at: row.created_at,
+      text: row.id === "older" ? "restored" : "duplicate", mine: false,
+    })));
+    act(() => notifyHistoryImported("me"));
+    expect(await screen.findByText("restored")).toBeTruthy();
+    expect(screen.getByText("live message")).toBeTruthy();
+    expect(screen.queryByText("duplicate")).toBeNull();
+    expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
+    expect(viewResult.container.querySelector("details")).toBeNull();
+  });
+
+  it("refreshes an open thread after a local import without waiting for new envelopes", async () => {
+    view([envelope({ id: "old", recipient_device_id: OTHER })]);
+    await screen.findByRole("link", { name: "Transfer message history" });
+    const before = engine.transferredMessages.mock.calls.length;
+    act(() => notifyHistoryImported("other-account"));
+    expect(engine.transferredMessages).toHaveBeenCalledTimes(before);
+    engine.transferredMessages.mockResolvedValueOnce([
+      { id: "old", conversationId: "conversation", mine: false, text: "synced", created_at: "2026-08-01T00:00:00Z" },
+    ]);
+    act(() => notifyHistoryImported("me"));
+    expect(await screen.findByText("synced")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Transfer message history" })).toBeNull();
+  });
+
+  it("removes the sync prompt for fan-out inside the imported time window only", async () => {
+    const when = "2026-08-01T00:00:00Z";
+    const row = { id: "id1", conversationId: "conversation", mine: false, text: "restored", created_at: when };
+    const sibling = envelope({ id: "id2", recipient_device_id: OTHER, created_at: when });
+    engine.transferredMessages.mockResolvedValueOnce([row]);
+    engine.historyBefore.mockResolvedValueOnce("2026-07-01T00:00:00Z");
+    const current = view([sibling]);
+    expect(await screen.findByText("restored")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Transfer message history" })).toBeNull();
+    current.unmount();
+    engine.transferredMessages.mockResolvedValueOnce([row]);
+    engine.historyBefore.mockResolvedValueOnce("2026-07-01T00:00:00Z");
+    view([sibling, envelope({ id: "before", recipient_device_id: OTHER, created_at: "2026-05-01T00:00:00Z" })]);
+    expect(await screen.findByRole("link", { name: "Transfer message history" })).toBeTruthy();
+  });
+
+  it("shows transferred incoming and outgoing history without the missing history prompt", async () => {
+    const row = { id: "old", conversationId: "conversation", mine: false, text: "first", created_at: "2026-08-01T00:00:00Z" };
+    engine.transferredMessages.mockResolvedValueOnce([
+      { ...row, id: "reply", created_at: "2026-08-02T00:00:00Z", mine: true, text: "second" }, row,
+    ]);
+    view([envelope({ id: row.id, recipient_device_id: OTHER, created_at: row.created_at })]);
+    expect((await screen.findByText("first")).compareDocumentPosition(screen.getByText("second"))).toBe(4);
+    expect(screen.getAllByText(/Transferred ·/)).toHaveLength(2);
+    expect(screen.queryByText(/Earlier messages were encrypted for another device/i)).toBeNull();
+    expect(engine.decryptEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("keeps possible fan-out duplicates outside the live timeline but available to read", async () => {
+    engine.transferredMessages.mockResolvedValueOnce([
+      { id: "elsewhere", conversationId: "conversation", mine: false, text: "copy", created_at: "2026-09-06T12:00:00Z" },
+    ]);
+    decryptable.set("here", "native");
+    view([envelope({ id: "here" })]);
+    expect(await screen.findByText("native")).toBeTruthy();
+    expect(screen.getByText("copy").closest("details")?.open).toBe(false);
+    expect(screen.getByText("native").closest("details")).toBeNull();
+  });
+
+  it("preserves the inbox on a transfer store error", async () => {
+    engine.transferredMessages.mockRejectedValueOnce(new Error("database unavailable"));
+    decryptable.set("here", "available");
+    view([envelope({ id: "here" })]);
+    expect(await screen.findByText("available")).toBeTruthy();
+  });
+
+  it.each([true, false])("keeps the newest row in view after a banner loads only when following the thread (pinned=%s)", async (pinned) => {
+    let resize = () => {};
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe = observe;
+      disconnect = disconnect;
+    });
+    const { container, unmount } = view([envelope({ id: "earlier", recipient_device_id: OTHER })]);
+    const pane = container.querySelector<HTMLElement>(".overflow-y-auto")!;
+    // jsdom has no Tailwind stylesheet or layout. Model a shrinking scrollport.
+    pane.style.overflowY = "auto";
+    await screen.findByText(/Earlier messages were encrypted for another device/i);
+    await waitFor(() => expect(observe).toHaveBeenCalledWith(pane));
+    let height = 500;
+    let top = pinned ? 300 : 50;
+    Object.defineProperties(pane, {
+      scrollHeight: { value: 800 },
+      clientHeight: { get: () => height },
+      scrollTop: { get: () => top, set: value => { top = Math.min(value, 800 - height); } },
+    });
+    fireEvent.scroll(pane);
+    height = 240;
+    act(() => resize());
+    expect(pane.scrollTop).toBe(pinned ? 560 : 50);
+    unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
   it("hides an expired encrypted message without waiting for another inbox poll", async () => {
     vi.useFakeTimers();
     decryptable.set("expires", "disappearing text");
@@ -89,7 +237,7 @@ describe("EncryptedThreadView envelope addressing", () => {
   });
   it("supports Enter to send while preserving Shift+Enter and IME composition", async () => {
     engine.encryptMessage.mockRejectedValueOnce(new Error("offline"));
-    view([]);
+    await act(async () => { view([]); });
     const input = await screen.findByLabelText("Write an encrypted message");
     fireEvent.change(input, { target: { value: "keyboard message" } });
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
@@ -127,6 +275,7 @@ describe("EncryptedThreadView envelope addressing", () => {
     ]);
     expect(await screen.findByText("hello from the peer")).toBeTruthy();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
+    expect(screen.queryByText(/Earlier messages were encrypted for another device/i)).toBeNull();
   });
 
   it("still flags an envelope addressed to THIS device that will not decrypt", async () => {
@@ -134,12 +283,76 @@ describe("EncryptedThreadView envelope addressing", () => {
     expect(await screen.findByText(/can’t be decrypted on this device/)).toBeTruthy();
   });
 
-  it("shows nothing rather than placeholders for history a later device was never addressed in", async () => {
+  it("explains a first message delivered only to older devices once, without trying their copies", async () => {
     view([
-      envelope({ id: "old-1", recipient_device_id: OTHER }),
-      envelope({ id: "old-2", recipient_device_id: OTHER, sender_user_id: "me" }),
+      envelope({ id: "old-1", recipient_device_id: OTHER, message_type: 0 }),
+      envelope({ id: "old-2", recipient_device_id: "tablet", message_type: 0 }),
     ]);
-    expect(await screen.findByText(/No messages yet/)).toBeTruthy();
+    expect((await screen.findByRole("link", { name: "Transfer message history" })).getAttribute("href")).toBe("/settings/devices");
+    expect(screen.getByText(/sync automatically when/i)).toBeTruthy();
+    expect(await screen.findByText(/Settings.*Devices.*browser that can read/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create a passcode" })).toBeNull();
+    expect(screen.queryByLabelText("Messaging passcode")).toBeNull();
+    expect(screen.queryByText(/No messages yet/)).toBeNull();
     expect(screen.queryByText(/can’t be decrypted on this device/)).toBeNull();
+    expect(engine.decryptEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("keeps the earlier history notice alongside the first readable message", async () => {
+    decryptable.set("here", "first on this browser");
+    view([
+      envelope({ id: "here", message_type: 0 }),
+      envelope({ id: "there", recipient_device_id: OTHER, created_at: "2026-08-01T12:00:00Z" }),
+    ]);
+    expect(await screen.findByText("first on this browser")).toBeTruthy();
+    expect(screen.getByText(/Earlier messages were encrypted for another device/i)).toBeTruthy();
+  });
+
+  it("drops the history notice when the last inaccessible message expires", async () => {
+    vi.useFakeTimers();
+    await act(async () => {
+      view([envelope({ id: "old", recipient_device_id: OTHER, expires_at: new Date(Date.now() + 1000).toISOString() })]);
+    });
+    expect(screen.getByText(/Earlier messages were encrypted for another device/i)).toBeTruthy();
+    expect(recoveryAvailable).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(screen.queryByText(/Earlier messages were encrypted for another device/i)).toBeNull();
+    expect(screen.getByText(/No messages yet/)).toBeTruthy();
+  });
+
+  it("does not let an older empty read overwrite a first incoming message from a poll", async () => {
+    const stale = Promise.withResolvers<never[]>();
+    engine.ownMessages.mockReturnValueOnce(stale.promise);
+    const { rerender } = view([]);
+    await waitFor(() => expect(engine.ownMessages).toHaveBeenCalledTimes(1));
+    decryptable.set("first", "just arrived");
+    rerender(<EncryptedThreadView conversationId="conversation" recipientId="peer" myUserId="me"
+      envelopes={[envelope({ id: "first", message_type: 0 })]} />);
+    expect(await screen.findByText("just arrived")).toBeTruthy();
+    await act(async () => { stale.resolve([]); });
+    expect(screen.getByText("just arrived")).toBeTruthy();
+  });
+
+  it("shows the first incoming message even when the local sent history fails to load", async () => {
+    engine.ownMessages.mockRejectedValueOnce(new Error("storage unavailable"));
+    decryptable.set("first", "hello");
+    view([envelope({ id: "first", message_type: 0 })]);
+    expect(await screen.findByText("hello")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/sent messages/i);
+    expect(screen.queryByText(/No messages yet/)).toBeNull();
+  });
+
+  it("keeps an already visible send when a poll brings the first reply but the outbox fails", async () => {
+    engine.ownMessages.mockResolvedValueOnce([{
+      id: "mine", conversationId: "conversation", text: "first send", created_at: "2026-09-06T11:00:00Z",
+    }]);
+    const { rerender } = view([]);
+    await screen.findByText("first send");
+    engine.ownMessages.mockRejectedValueOnce(new Error("storage unavailable"));
+    decryptable.set("reply", "first reply");
+    rerender(<EncryptedThreadView conversationId="conversation" recipientId="peer" myUserId="me"
+      envelopes={[envelope({ id: "reply", message_type: 0 })]} />);
+    expect(await screen.findByText("first reply")).toBeTruthy();
+    expect(screen.getByText("first send")).toBeTruthy();
   });
 });

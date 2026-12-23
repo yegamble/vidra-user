@@ -3,18 +3,19 @@
 // Anchored so ordering + duplicate rules fall out of the match itself.
 const HMS_RE = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i;
 
-// parseStartTime reads the watch-page/embed `?t=<seconds>` start parameter out
-// of a location search string. Bare whole positive seconds (`?t=90`) and
-// YouTube's `?t=1m30s` duration form are honoured; anything else (absent,
-// empty, zero, negative, fractional, out-of-order, non-numeric) is null.
-// People paste YouTube-shaped links, so accepting both costs nothing here and
-// spares every caller (watch page, embed) from a second parser.
-// Pure + dependency-free so it unit-tests in the node environment.
-export function parseStartTime(search: string): number | null {
+// Watch links carry the precise preview position. A deliberate seek to zero
+// must also win over a previous resume point. Keep the embed contract limited
+// to positive whole seconds. Both surfaces still accept YouTube h/m/s links.
+export function parseStartTime(search: string, surface: "watch" | "embed" = "watch"): number | null {
   const raw = new URLSearchParams(search).get("t");
   if (raw === null) return null;
   const value = raw.trim();
   if (value === "") return null;
+
+  if (surface === "watch" && /^\d+(?:\.\d+)?$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isFinite(seconds) ? seconds : null;
+  }
 
   let t: number;
   if (/^\d+$/.test(value)) {

@@ -1520,6 +1520,50 @@ describe("api endpoints", () => {
     expect(JSON.parse(init.body as string)).toEqual({ reason: "abuse" });
   });
 
+  it("requests encrypted recovery items only through the authenticated endpoint", async () => {
+    const payload = { action: "read" as const, offset: 50 };
+    fetchMock.mockResolvedValueOnce(Response.json({ public_key: "", items: [] }));
+    expect((await api.messageRecovery(payload)).items).toEqual([]);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/e2ee/recovery");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
+  it("polls for same-account history and posts encrypted replies on a separate endpoint", async () => {
+    const poll = { device_id: "new", request: "signed-request" };
+    const reply = { device_id: "old", request: poll.request, target_device_id: "new", ciphertext: "sealed" };
+    for (const payload of [poll, reply]) {
+      fetchMock.mockResolvedValueOnce(Response.json({ pending: [] }));
+      expect(await api.syncHistory(payload)).toEqual({ pending: [] });
+      const [url, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+      expect(url).toBe("http://localhost:8080/api/v1/e2ee/history-sync");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body as string)).toEqual(payload);
+    }
+  });
+
+  it("sends only the encrypted snapshot and verifier to the history relay", async () => {
+    const payload = { device_id: "old", verifier: "a".repeat(64), ciphertext: "sealed" };
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.createHistoryTransfer(payload);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/e2ee/history-transfers");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
+  it("claims the snapshot without putting the verifier in the URL", async () => {
+    const payload = { device_id: "new", verifier: "a".repeat(64) };
+    const result = { source_device_id: "old", ciphertext: "sealed" };
+    fetchMock.mockResolvedValueOnce(Response.json(result));
+    expect(await api.claimHistoryTransfer(payload)).toEqual(result);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/e2ee/history-transfers/claim");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
   it("registerE2EEDevice POSTs the public keys to the devices endpoint", async () => {
     await api.registerE2EEDevice({ device_name: "Laptop", identity_key: "ik", signing_key: "sk" });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -1635,6 +1679,25 @@ describe("api endpoints", () => {
       published_after: "2026-01-01T00:00:00.000Z",
       published_before: "2026-02-01T00:00:00.000Z",
     });
+  });
+
+  it("loads the owner’s channels for a local video through the staff route", async () => {
+    await api.getVideoMoveTargets("v 1");
+    expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/videos/v%201/move-targets");
+  });
+
+  it("looks up another local user's channels for a direct move", async () => {
+    await api.getVideoMoveTargets("v 1", undefined, "alex");
+    expect(calledUrl()).toContain("/api/v1/admin/videos/v%201/move-targets?username=alex");
+  });
+
+  it("sends the selected recipient, source and destination to the staff move route", async () => {
+    const move = { username: "alex", from_channel_id: "before", channel_id: "after" };
+    await api.moveVideoDirectly("v 1", move);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/admin/videos/v%201/move");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(move);
   });
 
   it("runVideoTranscoding POSTs the selected recovery target", async () => {

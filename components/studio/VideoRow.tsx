@@ -10,6 +10,7 @@ import { EmbedPrivacyManager } from "@/components/EmbedPrivacyManager";
 import { PasswordManager } from "@/components/PasswordManager";
 import { PrivacyBadge } from "@/components/PrivacyBadge";
 import { ThumbnailManager } from "@/components/ThumbnailManager";
+import { UploadEstimate } from "@/components/UploadEstimate";
 import { LoaderIcon } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -26,7 +27,6 @@ import {
   videoThumbnailUrl,
 } from "@/lib/api";
 import type {
-  Channel,
   CommentsPolicy,
   SensitiveFlag,
   Video,
@@ -34,8 +34,10 @@ import type {
   VideoPrivacy,
 } from "@/lib/api";
 import { watchPath } from "@/lib/watch-path";
+import type { UploadProgress } from "@/lib/api/upload";
 import { VIDEO_PRIVACY_CHOICES } from "@/lib/video-privacy";
 
+import { MoveVideoDialog, moveChannels, type MoveChannel } from "./MoveVideoDialog";
 import { SensitiveFlagsField } from "./SensitiveFlagsField";
 import { SupportTextField } from "./SupportTextField";
 import { TransferOwnershipDialog } from "./TransferOwnershipDialog";
@@ -70,9 +72,8 @@ export function VideoRow({
 }: {
   video: Video;
   config: VideoConfigResponse | null;
-  /** Channels the caller can manage (owner + editor). With more than one, the
-   * edit form offers "Channel" so the video can move; omitted → no move UI. */
-  channels?: Channel[];
+  /** Channels available for moves, including the current one. */
+  channels?: MoveChannel[];
   onUpdated: (v: Video) => void;
   onDeleted: () => void;
   initiallyEditing?: boolean;
@@ -82,7 +83,7 @@ export function VideoRow({
   replaceEnabled?: boolean;
   /** File-picker accept list for the replace flow (extension gate, W10). */
   replaceAccept?: string;
-  /** The caller OWNS this video's channel: only the owner may give it away (core 0165). */
+  /** The owner or a staff member may request a transfer. */
   canTransfer?: boolean;
   /** Rendered before the thumbnail in the resting row (the bulk-select checkbox). */
   leading?: ReactNode;
@@ -128,10 +129,8 @@ export function VideoRow({
   const [publishAt, setPublishAt] = useState(toLocalInputValue(video.publish_at));
   // The channel the video lives on, edited via the Channel select (T20).
   const [channelId, setChannelId] = useState(video.channel_id ?? "");
-  // Moves stay within ONE owner's channels (the server refuses anything else),
-  // so a channel the caller merely edits for someone else is never offered.
-  const currentOwner = channels?.find((c) => c.id === video.channel_id)?.owner_id;
-  const moveTargets = currentOwner ? (channels ?? []).filter((c) => c.owner_id === currentOwner) : [];
+  const [moving, setMoving] = useState(false);
+  const moveTargets = moveChannels(video.channel_id, channels);
   const canMove = moveTargets.length > 1;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -272,9 +271,37 @@ export function VideoRow({
     }
   }
 
+  const transferDialog = transferring && transferable ? (
+    <TransferOwnershipDialog
+      videoId={video.id}
+      videoTitle={video.title}
+      onClose={() => setTransferring(false)}
+    />
+  ) : null;
+
   if (mode === "edit") {
     return (
       <li className="flex flex-col gap-3 px-4 py-4">
+        {canMove || transferable ? (
+          <div className="flex flex-wrap items-end justify-end gap-3">
+            {canMove ? (
+              <div className="min-w-0 flex-[1_1_14rem]">
+                <Select label={t("studio.edit.channel")} value={channelId} disabled={busy}
+                  onChange={(e) => setChannelId(e.target.value)} aria-label={t("studio.edit.channelLabel")}>
+                  {moveTargets.map((c) => (
+                    <option key={c.id} value={c.id}>{c.display_name || c.handle} (@{c.handle})</option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
+            {transferable ? (
+              <Button variant="secondary" aria-haspopup="dialog" disabled={busy} onClick={() => setTransferring(true)}>
+                {t("studio.transfer.title")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {transferDialog}
         <Input
           label={t("studio.edit.title")}
           value={title}
@@ -331,20 +358,6 @@ export function VideoRow({
             {t("studio.edit.passwordProtected")}
           </option>
         </Select>
-        {canMove ? (
-          <Select
-            label={t("studio.edit.channel")}
-            value={channelId}
-            onChange={(e) => setChannelId(e.target.value)}
-            aria-label={t("studio.edit.channelLabel")}
-          >
-            {moveTargets.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.display_name || c.handle} (@{c.handle})
-              </option>
-            ))}
-          </Select>
-        ) : null}
         {/* Password management (CORE-17) appears when privacy is password; it
             reports its count up so the Save guard can block an empty set. */}
         {!basicOnly && privacy === "password" ? (
@@ -462,7 +475,7 @@ export function VideoRow({
   }
 
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
       {leading}
       {/* Design row thumbnail: poster when ready, else a plain surface tile; a
           spinner overlays while the backend is still transcoding. */}
@@ -484,6 +497,9 @@ export function VideoRow({
           </Link>
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+          {canMove ? (
+            <span className="truncate text-fg-muted">@{moveTargets.find((c) => c.id === video.channel_id)?.handle}</span>
+          ) : null}
           <StateBadge state={video.state ?? "draft"} />
           {video.blocked ? <BlockedBadge /> : null}
           {video.privacy === "public" ? (
@@ -519,7 +535,7 @@ export function VideoRow({
         ) : null}
       </div>
       {mode === "confirm-delete" ? (
-        <div className="flex shrink-0 items-center gap-1 text-sm">
+        <div className="flex w-full flex-wrap items-center justify-end gap-1 text-sm lg:w-auto [&>button]:min-h-11">
           <span className="text-[13px] text-fg-muted">{t("studio.row.deleteAsk")}</span>
           <button
             type="button"
@@ -539,7 +555,7 @@ export function VideoRow({
           </button>
         </div>
       ) : (
-        <div className="flex shrink-0 items-center gap-1 text-sm">
+        <div className="flex w-full flex-wrap items-center justify-end gap-1 text-sm lg:w-auto [&>button]:min-h-11">
           <button
             type="button"
             onClick={() => void startEdit()}
@@ -547,9 +563,22 @@ export function VideoRow({
           >
             {t("studio.row.edit")}
           </button>
+          {canMove ? (
+            <button
+              type="button"
+              title={t("studio.move.title")}
+              aria-haspopup="dialog"
+              onClick={() => setMoving(true)}
+              className={`${ROW_ACTION} text-fg-muted hover:bg-surface-strong hover:text-fg`}
+            >
+              {t("studio.row.move")}
+            </button>
+          ) : null}
           {transferable ? (
             <button
               type="button"
+              title={t("studio.transfer.title")}
+              aria-haspopup="dialog"
               onClick={() => setTransferring(true)}
               className={`${ROW_ACTION} text-fg-muted hover:bg-surface-strong hover:text-fg`}
             >
@@ -565,11 +594,16 @@ export function VideoRow({
           </button>
         </div>
       )}
-      {transferring ? (
-        <TransferOwnershipDialog
-          videoId={video.id}
-          videoTitle={video.title}
-          onClose={() => setTransferring(false)}
+      {transferDialog}
+      {moving ? (
+        <MoveVideoDialog
+          video={video}
+          channels={moveTargets}
+          onMoved={(updated) => {
+            setChannelId(updated.channel_id ?? "");
+            onUpdated(updated);
+          }}
+          onClose={() => setMoving(false)}
         />
       ) : null}
     </li>
@@ -596,7 +630,8 @@ export function ReplaceVideoManager({
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [state, setState] = useState<UploadState>("idle");
-  const [progress, setProgress] = useState(0);
+  const [transfer, setTransfer] = useState<UploadProgress | null>(null);
+  const progress = transfer?.percent ?? 0;
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -615,12 +650,12 @@ export function ReplaceVideoManager({
     abortRef.current = controller;
     sessionIdRef.current = null;
     setState("uploading");
-    setProgress(0);
+    setTransfer(null);
     setError(null);
     try {
       const res = await resumableUpload(videoId, file, {
         mode: "replace",
-        onProgress: (p) => setProgress(p.percent),
+        onProgress: setTransfer,
         signal: controller.signal,
         onSessionOpened: (id) => {
           sessionIdRef.current = id;
@@ -702,6 +737,7 @@ export function ReplaceVideoManager({
           </span>
         </div>
       ) : null}
+      {state === "uploading" ? <UploadEstimate progress={transfer} /> : null}
       {state === "done" ? (
         <p role="status" className="text-xs text-success">
           {t("studio.replace.done")}

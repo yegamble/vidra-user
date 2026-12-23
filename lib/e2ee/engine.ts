@@ -5,11 +5,11 @@
 // while faking only the Olm math.
 
 import { api } from "@/lib/api";
-import type { EncryptedMessage } from "@/lib/api";
+import type { E2EEDevice, EncryptedMessage } from "@/lib/api";
 
-import { type CryptoAccount, type CryptoProvider, getCryptoProvider, randomPickleKey } from "./crypto";
+import { type CryptoAccount, type CryptoProvider, type SyncProof, getCryptoProvider, randomPickleKey } from "./crypto";
 import { type ClaimedDevice, type OneTimeKey, fanOutEncrypt } from "./envelope";
-import { type E2EEStore, type OwnMessageRecord } from "./store";
+import { type E2EEStore, type OwnMessageRecord, type TransferredMessage } from "./store";
 import { accountStore } from "./account-store";
 import { captureE2EESession, onE2EESessionChange } from "./session";
 import { coordinateEngine } from "./coordination";
@@ -38,6 +38,9 @@ export interface LocalDevice {
   device_id: string;
   device_name: string;
   fingerprint: string;
+  /** Server time, when preparation could reach the device directory. */
+  registeredAt?: string;
+  activatedAt?: number;
 }
 
 /** A device fingerprint (safety number source) for verification display. */
@@ -62,6 +65,7 @@ interface Loaded {
   pickleKey: string;
   pendingOneTimeKeys?: OneTimeKey[];
   activated: boolean;
+  activatedAt?: number;
 }
 
 export class E2EEEngine {
@@ -114,6 +118,7 @@ export class E2EEEngine {
       device_id: loaded.deviceId,
       device_name: loaded.deviceName,
       fingerprint: loaded.account.fingerprint(),
+      activatedAt: loaded.activatedAt,
     };
   }
 
@@ -137,6 +142,7 @@ export class E2EEEngine {
       deviceName: record.deviceName,
       pickleKey: record.pickleKey,
       pendingOneTimeKeys: record.pendingOneTimeKeys,
+      activatedAt: record.activatedAt,
       activated: record.activated ?? !record.pendingOneTimeKeys?.length,
     };
     return this.loaded;
@@ -153,6 +159,7 @@ export class E2EEEngine {
         pickleKey: loaded.pickleKey,
         pendingOneTimeKeys: loaded.pendingOneTimeKeys,
         activated: loaded.activated,
+        activatedAt: loaded.activatedAt,
       }));
     } catch (err) {
       this.reset(); // A failed write must never leave an apparently ready account.
@@ -172,6 +179,7 @@ export class E2EEEngine {
   /** Serialized, retryable preparation; private state is durable before publication. */
   ensureDevice(name = "This browser"): Promise<LocalDevice> {
     return this.queueDeviceWork(async () => {
+      let registeredAt: string | undefined;
       let loaded = await this.checked(() => this.ensureLoaded());
       if (!loaded) {
         const account = await this.checked(() => this.provider.create(), (account) => account.dispose());
@@ -186,6 +194,7 @@ export class E2EEEngine {
         const existing = devices.find((d) => (!current.deviceId || d.id === current.deviceId) &&
           d.identity_key === current.account.identityKey && d.signing_key === current.account.signingKey);
         if (loaded.deviceId && !existing) throw new DeviceRemovedError();
+        registeredAt = existing?.created_at;
         if (existing) loaded.deviceId = existing.id;
       }
       if (!loaded.deviceId) {
@@ -194,10 +203,11 @@ export class E2EEEngine {
           signing_key: loaded.account.signingKey,
         }));
         loaded.deviceId = device.id;
+        registeredAt = device.created_at;
       }
       await this.persist();
       await this.publishPendingKeys(loaded);
-      return { device_id: loaded.deviceId, device_name: loaded.deviceName, fingerprint: loaded.account.fingerprint() };
+      return { device_id: loaded.deviceId, device_name: loaded.deviceName, fingerprint: loaded.account.fingerprint(), registeredAt };
     });
   }
 
@@ -205,6 +215,7 @@ export class E2EEEngine {
     if (!loaded.pendingOneTimeKeys?.length) return;
     await this.checked(() => api.uploadE2EEOneTimeKeys(loaded.deviceId, loaded.pendingOneTimeKeys!));
     loaded.pendingOneTimeKeys = undefined;
+    if (!loaded.activated) loaded.activatedAt = Date.now();
     loaded.activated = true;
     await this.persist();
   }
@@ -326,6 +337,25 @@ export class E2EEEngine {
     return plaintext;
   }
 
+  async historyBefore(): Promise<string | null> {
+    const current = await this.checked(() => this.currentDevice());
+    if (!current) return null;
+    return this.checked(() => this.store.readHistoryBefore(current.device_id));
+  }
+
+  async importHistory(deviceId: string, rows: TransferredMessage[], before?: string): Promise<number> {
+    const current = await this.checked(() => this.currentDevice());
+    if (!current || current.device_id !== deviceId) throw new Error("Encryption device changed");
+    await this.checked(() => this.store.saveHistory(deviceId, rows, before));
+    return rows.length;
+  }
+
+  async transferredMessages(conversationId: string): Promise<TransferredMessage[]> {
+    const current = await this.checked(() => this.currentDevice());
+    if (!current) return [];
+    return this.checked(() => this.store.readHistory(current.device_id, conversationId));
+  }
+
   /**
    * recordOwnMessage remembers a message this device just sent. encryptMessage
    * deliberately excludes the sending device from the fan-out, and the backend
@@ -362,6 +392,15 @@ export class E2EEEngine {
     const found = this.deviceIdentity.get(deviceId);
     if (!found) throw new Error("unknown sender device");
     return found;
+  }
+
+  async signHistorySync(userId: string, device: E2EEDevice, proof: SyncProof): Promise<string> {
+    const loaded = await this.checked(() => this.ensureLoaded());
+    if (!loaded?.activated || loaded.deviceId !== device.id || !loaded.account.signHistorySync ||
+        loaded.account.identityKey !== device.identity_key || loaded.account.signingKey !== device.signing_key) {
+      throw new Error("Encryption device changed");
+    }
+    return loaded.account.signHistorySync(userId, device, proof);
   }
 
   /** The caller's own device fingerprint (safety number source), if set up. */

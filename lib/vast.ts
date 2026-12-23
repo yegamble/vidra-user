@@ -95,7 +95,11 @@ function selectMedia(linear: Element, baseUrl: string) {
     if (!url || files.has(url)) continue;
     let score = 0;
     try {
-      const support = video?.canPlayType(mime);
+      // Probe the declared codec, preserving any MIME parameters already supplied.
+      const codec = file.getAttribute("codec")?.trim();
+      const params = mime.includes(";") ? mime.slice(mime.indexOf(";"))
+        : codec && /^[a-z0-9._-]+$/i.test(codec) ? `; codecs="${codec}"` : "";
+      const support = video?.canPlayType(type + params);
       score = support === "probably" ? 2 : support === "maybe" ? 1 : 0;
     } catch { /* Some players cannot probe. Keep the server's original order on ties. */ }
     files.set(url, score);
@@ -110,22 +114,28 @@ export type VastChoice = VastDocument & {
   followWrappers?: boolean;
 };
 
-/** Only a valid, empty VAST is a no-fill. Malformed or unsupported ads stay distinct. */
-export function parseVastResponse(xml: string, baseUrl: string, parent?: VastChoice): VastChoice | "no_fill" | null {
-  if (typeof DOMParser === "undefined" || /<!DOCTYPE|<!ENTITY/i.test(xml)) return null;
+export type VastRejection = "xml_empty" | "xml_unsafe" | "xml_malformed" | "xml_not_vast"
+  | "invalid_wrapper" | "unsupported_creative" | "invalid_duration" | "no_compatible_media";
+
+/** Only a valid, empty VAST is a no-fill. Never report a rejected candidate if a later one works. */
+export function parseVastResponse(xml: string, baseUrl: string, parent?: VastChoice): VastChoice | "no_fill" | VastRejection {
+  if (!xml.trim()) return "xml_empty";
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) return "xml_unsafe";
   let document: Document;
-  try { document = new DOMParser().parseFromString(xml, "application/xml"); } catch { return null; }
-  if (document.documentElement?.localName !== "VAST" || document.getElementsByTagNameNS("*", "parsererror").length) return null;
+  try { document = new DOMParser().parseFromString(xml, "application/xml"); } catch { return "xml_malformed"; }
+  if (document.getElementsByTagNameNS("*", "parsererror").length) return "xml_malformed";
+  if (document.documentElement?.localName !== "VAST") return "xml_not_vast";
   const ads = children(document.documentElement, "Ad");
   if (!ads.length) return "no_fill";
   let first: VastChoice | undefined;
+  let rejection: VastRejection = "unsupported_creative";
   for (const ad of ads) {
     if ((first || parent?.allowMultipleAds === false) && ad.hasAttribute("sequence")) continue;
     const wrapper = child(ad, "Wrapper");
     if (wrapper) {
       if (first || parent?.followWrappers === false) continue;
       const wrapperUrl = httpUrl(text(child(wrapper, "VASTAdTagURI")), baseUrl);
-      if (!wrapperUrl) continue;
+      if (!wrapperUrl) { rejection = "invalid_wrapper"; continue; }
       first = { ...metadata(wrapper, linears(wrapper)[0], baseUrl), wrapperUrl,
         allowMultipleAds: /^(true|1)$/.test(wrapper.getAttribute("allowMultipleAds") ?? ""),
         followWrappers: !/^(false|0)$/.test(wrapper.getAttribute("followAdditionalWrappers") ?? "") };
@@ -139,18 +149,18 @@ export function parseVastResponse(xml: string, baseUrl: string, parent?: VastCho
     for (const linear of linears(body)) {
       if (linear.getAttribute("apiFramework")?.trim() || linear.getElementsByTagNameNS("*", "InteractiveCreativeFile").length) continue;
       const result = metadata(body, linear, baseUrl);
-      if (result.duration <= 0) continue;
+      if (result.duration <= 0) { rejection = "invalid_duration"; continue; }
       const media = selectMedia(linear, baseUrl);
-      if (!media.mediaUrl) continue;
+      if (!media.mediaUrl) { rejection = "no_compatible_media"; continue; }
       const inline = { ...result, ...media };
       return first ? { ...first, noFillFallback: inline } : inline;
     }
   }
-  return first ?? null;
+  return first ?? rejection;
 }
 
 /** Parse one passive video ad; never execute VPAID, SIMID or other ad scripts. */
 export function parseVast(xml: string, baseUrl: string): VastDocument | null {
   const result = parseVastResponse(xml, baseUrl);
-  return result === "no_fill" ? null : result;
+  return typeof result === "string" ? null : result;
 }

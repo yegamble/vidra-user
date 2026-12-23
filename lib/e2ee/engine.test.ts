@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import type { CryptoAccount, CryptoProvider } from "./crypto";
 import { E2EEEngine, MIN_ONE_TIME_KEYS, OTK_UPLOAD_BATCH } from "./engine";
 import type { ClaimedDevice } from "./envelope";
-import type { E2EEStore, OwnMessageRecord, StoredDevice } from "./store";
+import type { E2EEStore, OwnMessageRecord, StoredDevice, TransferredMessage } from "./store";
 
 // A deterministic fake Olm account — the crypto seam the engine talks to. It
 // records nothing secret; encrypt/decrypt are trivial so the engine's
@@ -44,6 +44,16 @@ class FakeAccount implements CryptoAccount {
 }
 
 class MemStore implements E2EEStore {
+  transfers = new Map<string, TransferredMessage>();
+  checkpoints = new Map<string, string>();
+  async readHistoryBefore(device: string) { return this.checkpoints.get(device) ?? null; }
+  async saveHistory(device: string, rows: TransferredMessage[], before?: string) {
+    if (before) this.checkpoints.set(device, before);
+    for (const row of rows) this.transfers.set(`${device} ${row.conversationId} ${row.id}`, row);
+  }
+  async readHistory(device: string, conversationId: string) {
+    return [...this.transfers].filter(([key]) => key.startsWith(`${device} ${conversationId} `)).map(([, row]) => row);
+  }
   record: StoredDevice | null = null;
   plaintexts = new Map<string, string>();
   // Mirrors the IndexedDB `outbox` store: keyed by "<conversationId> <id>".
@@ -58,6 +68,8 @@ class MemStore implements E2EEStore {
     this.record = null;
     this.plaintexts.clear();
     this.own.clear();
+    this.transfers.clear();
+    this.checkpoints.clear();
   }
   async loadPlaintext(envelopeId: string) {
     return this.plaintexts.get(envelopeId) ?? null;
@@ -142,7 +154,7 @@ describe("E2EEEngine", () => {
     });
 
     const device = await engine.setupDevice("Laptop");
-    expect(device).toEqual({ device_id: "dev-1", device_name: "Laptop", fingerprint: "sgk-self" });
+    expect(device).toEqual({ device_id: "dev-1", device_name: "Laptop", fingerprint: "sgk-self", registeredAt: "t" });
 
     // register call carried the public keys…
     expect(bodyOf(0)).toEqual({
@@ -215,7 +227,10 @@ describe("E2EEEngine", () => {
       expect(pending).toHaveLength(OTK_UPLOAD_BATCH);
       expect(await engine.currentDevice()).toBeNull();
       failUpload = false;
+      const retry = Date.now();
       await new E2EEEngine(provider, store).ensureDevice();
+      const restored = await new E2EEEngine(provider, store).currentDevice();
+      expect(restored?.activatedAt).toBeGreaterThanOrEqual(retry);
       const uploads = fetchMock.mock.calls.filter(([url]) => url.endsWith("/one-time-keys"));
       expect(uploads.map(([, init]) => JSON.parse(init.body).one_time_keys)).toEqual([pending, pending]);
       expect(store.record?.pendingOneTimeKeys).toBeUndefined();
@@ -510,6 +525,37 @@ describe("E2EEEngine", () => {
         pickleKey: "pk",
       };
       routeSendAndList();
+    });
+
+    it("persists a device-specific history checkpoint only after a successful automatic import", async () => {
+      const cutoff = "2026-06-01T00:00:00Z";
+      const row = { id: "old", conversationId: "c", text: "hello", mine: false, created_at: "2026-05-01T00:00:00Z" };
+      const fresh = new E2EEEngine(provider, store);
+      expect(await fresh.historyBefore()).toBeNull();
+      await expect(engine.importHistory("wrong-device", [row], cutoff)).rejects.toThrow();
+      expect(await fresh.historyBefore()).toBeNull();
+      await engine.importHistory("mine-1", [row], cutoff);
+      await fresh.importHistory("mine-1", [row]); // A later manual transfer preserves progress.
+      expect(await new E2EEEngine(provider, store).historyBefore()).toBe(cutoff);
+      await fresh.forgetDevice();
+      expect(await fresh.historyBefore()).toBeNull();
+      expect(await store.readHistoryBefore("mine-1")).toBeNull();
+    });
+
+    it("keeps imported history separate from authenticated envelopes and clears it with the device", async () => {
+      const row = { id: "e", conversationId: "c", text: "transferred", mine: false, created_at: "2026-01-01T00:00:00Z" };
+      await store.savePlaintext("e", "original");
+      await expect(engine.importHistory("replaced", [row])).rejects.toThrow();
+      await engine.importHistory("mine-1", [row]);
+      await engine.importHistory("mine-1", [row]);
+      const fresh = new E2EEEngine(provider, store);
+      expect(await fresh.transferredMessages("c")).toEqual([row]);
+      expect(await fresh.transferredMessages("another")).toEqual([]);
+      expect(await fresh.ownMessages("c")).toEqual([]);
+      expect(await store.loadPlaintext("e")).toBe("original");
+      await fresh.forgetDevice();
+      expect(await fresh.transferredMessages("c")).toEqual([]);
+      expect(store.transfers.size).toBe(0);
     });
 
     it("survive a remount even though the server returns the sender no envelopes", async () => {

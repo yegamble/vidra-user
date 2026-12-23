@@ -9,7 +9,8 @@ import {
   hydratePlayerSettings,
   resetPlayerSettings,
 } from "@/lib/player-settings";
-import { resetVideoCardPreviewAudio } from "@/lib/video-card-preview-session";
+import { retainViewer } from "@/lib/tab-position";
+import { resetVideoCardPreviewSession } from "@/lib/video-card-preview-session";
 
 /**
  * Hydrate playback preferences once for the whole signed-in browsing session.
@@ -22,10 +23,14 @@ export function PlayerSettingsBootstrap() {
   const { status, user } = useSession();
 
   useEffect(() => {
+    if (status !== "restoring") retainViewer(status === "authed" && user?.history_enabled !== false ? user?.id : undefined);
+  }, [status, user?.id, user?.history_enabled]);
+
+  useEffect(() => {
     if (status === "restoring") return;
     if (status !== "authed") {
       resetPlayerSettings();
-      resetVideoCardPreviewAudio();
+      resetVideoCardPreviewSession();
       return;
     }
 

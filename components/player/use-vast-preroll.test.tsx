@@ -184,3 +184,95 @@ it("releases content without reading storage or loading a tag if the host declin
   expect(canPlayVast).not.toHaveBeenCalled();
   expect(loadVast).not.toHaveBeenCalled();
 });
+
+function watchHandoff() {
+  const h = setup(), stages: string[] = [];
+  const events = new AbortController();
+  window.addEventListener("vidra:vast", e => stages.push((e as CustomEvent).detail.stage), { signal: events.signal });
+  h.request();
+  return { ...h, stages, close: () => { h.unmount(); events.abort(); } };
+}
+
+it("recovers an interrupted source attachment once and counts the first rendered frame", async () => {
+  const h = watchHandoff();
+  let present!: () => void;
+  h.video.requestVideoFrameCallback = cb => { present = () => cb(1, {} as VideoFrameCallbackMetadata); return 1; };
+  h.play.mockRejectedValueOnce(new DOMException("private", "AbortError"));
+  await deliver(null);
+  await act(async () => { h.video.src = "/first.mp4"; h.event("loadstart"); });
+  expect(h.stages).toContain("resume_aborted");
+  h.video.src = "/next.mp4"; h.event("loadstart");
+  await act(async () => { h.event("canplay"); h.event("canplay"); });
+  expect(h.play).toHaveBeenCalledTimes(2);
+  expect(loadVast).toHaveBeenCalledOnce();
+  h.event("playing"); expect(h.stages).not.toContain("frame_5s");
+  present();
+  expect(h.stages.slice(-6)).toEqual(["handoff", "resume_error", "resume_aborted", "retry_auto", "frame_5s", "recovered_auto"]);
+  expect(h.stages).not.toContain("resume");
+  h.close();
+});
+
+it("returns control on policy refusal, then observes an explicit replay even after five seconds", async () => {
+  vi.useFakeTimers();
+  const h = watchHandoff();
+  const rejected = vi.fn();
+  h.video.addEventListener("vidra:resume-rejected", rejected);
+  try {
+    h.play.mockRejectedValueOnce(new DOMException("secret", "NotAllowedError"));
+    await deliver(); act(() => h.result.current.finish());
+    await act(async () => h.attach());
+    expect(rejected).toHaveBeenCalledOnce();
+    h.event("loadstart"); h.event("canplay"); vi.advanceTimersByTime(5000);
+    expect(h.play).toHaveBeenCalledOnce();
+    expect(h.request()).toBe(false);
+    await act(async () => h.video.play());
+    h.event("playing"); h.event("playing");
+    expect(h.stages.slice(-6)).toEqual(["resume_error", "resume_blocked", "no_frame_5s", "retry_manual", "frame_late", "recovered_manual"]);
+  } finally { h.close(); vi.useRealTimers(); }
+});
+
+it.each(["pause", "vidra:pause-request", "pagehide", "unmount"])("never retries through %s", async reason => {
+  const h = watchHandoff();
+  h.play.mockRejectedValueOnce(new DOMException("", "AbortError"));
+  await deliver(null); await act(async () => h.attach());
+  if (reason === "unmount") h.unmount();
+  else if (reason === "pagehide") window.dispatchEvent(new Event("pagehide"));
+  else h.event(reason);
+  h.event("loadstart"); h.event("canplay");
+  expect(h.play).toHaveBeenCalledOnce();
+  expect(h.stages.at(-1)).toBe(reason.includes("pause") ? "handoff_paused" : "handoff_left");
+  h.close();
+});
+
+it("keeps the original play result if playing arrives before promise resolution", async () => {
+  const h = watchHandoff();
+  h.play.mockImplementationOnce(async () => { h.event("playing"); });
+  await deliver(null); await act(async () => h.attach());
+  expect(h.stages).toContain("frame_5s");
+  expect(h.stages.filter(x => x === "resume")).toHaveLength(1);
+  h.close();
+});
+
+it("still releases content if the first source arrives after observation expires", async () => {
+  vi.useFakeTimers();
+  const h = watchHandoff();
+  try {
+    await deliver(null); vi.advanceTimersByTime(31_000);
+    await act(async () => h.attach());
+    expect(h.play).toHaveBeenCalledOnce();
+    expect(h.stages).toContain("no_frame_5s");
+    expect(h.stages).not.toContain("frame_late");
+  } finally { h.close(); vi.useRealTimers(); }
+});
+
+it("requires a new load after the interrupted attempt, not the original loadstart", async () => {
+  const h = watchHandoff();
+  h.play.mockRejectedValueOnce(new DOMException("", "AbortError"));
+  await deliver(null);
+  await act(async () => h.attach());
+  h.event("canplay");
+  expect(h.play).toHaveBeenCalledOnce();
+  h.event("loadstart"); h.event("canplay");
+  expect(h.play).toHaveBeenCalledTimes(2);
+  h.close();
+});

@@ -276,7 +276,14 @@ Listen for `vidra:vast` on the window. Its detail has only placement (`pre`, `mi
 
 On eligible watch pages, the existing analytics integration sends `vast_<placement>_<stage>` using sanitized page fields. Embed diagnostics stay local. Compare event counts within the same placement, period and analytics cohort.
 
+- An empty or failed mid-roll request starts a five-minute delay for that player and video. Later slots inside the delay count as `retry_delay` and pass without pausing, including on seeks. The shared playback cooldown and other placements are unaffected.
+- Each non-cancelled request records the time spent resolving the tag and wrappers as `wait_lt_250ms`, `wait_250_999ms`, `wait_1000_2999ms` or `wait_ge_3s`. These timings exclude ad media startup.
 - Compare `opportunity` with `cooldown`, `hidden`, `policy` and `request`. Short videos report `too_short` outside the mid-roll opportunity count.
 - Compare `request` with `playable`, `no_fill`, `tag_error`, `tag_timeout`, `invalid_vast`, `wrapper_exhausted` and `cancelled`.
+  - `tag_error` also emits one of `tag_bad_url`, `tag_fetch_failed`, `tag_http_4xx`, `tag_http_5xx`, `tag_http_other`, `tag_body_failed` or `tag_internal`. A fetch rejection alone cannot identify a blocker.
+  - `invalid_vast` also emits one of `xml_oversize`, `xml_empty`, `xml_unsafe`, `xml_malformed`, `xml_not_vast`, `invalid_wrapper`, `unsupported_creative`, `invalid_duration` or `no_compatible_media`. Count each detail within its parent total.
 - Compare `playable` with `ad_playing`, then `impression_attempt` and `impression_missing`. A transport rejection can also emit `impression_error`. Only provider reporting establishes credit.
 - `resume` and `resume_error` cover content handoffs after requests, including empty responses. Recovery and playback signals can overlap.
+
+- `handoff` starts when a requested pre-roll or mid-roll releases content with play intent. Count one of `frame_5s`, `no_frame_5s`, `handoff_paused` or `handoff_left` per observed handoff. A first frame after five seconds also counts as `frame_late` until observation expires at 30 seconds. Browsers without a frame callback use the content element’s `playing` event as a proxy.
+- Initial play rejections emit `resume_aborted`, `resume_blocked` or `resume_other` alongside `resume_error`. Only an interrupted play with a subsequent source load can trigger a single automatic retry. Compare `retry_auto` and `retry_manual` with `recovered_auto` and `recovered_manual` to measure returns to playback. A manual retry can follow an automatic one.

@@ -253,6 +253,14 @@ describe("hover-preview eligibility", () => {
     mocks.policy = "blur";
     expect(presentation({ is_sensitive: true }).previewEligible).toBe(false);
   });
+
+  it.each(["warn", "hide"] as const)("keeps sensitive previews and descriptions gated under %s", (policy) => {
+    mocks.policy = policy;
+    const card = presentation({ is_sensitive: true });
+    expect(card.previewEligible).toBe(false);
+    expect(card.previewSrc).toBeNull();
+    expect(card.markSensitive).toBe(true);
+  });
 });
 
 describe("duration", () => {

@@ -7,9 +7,8 @@
 // lib/age-gate) and must be able to build a key without a window.
 //
 // It also carries the one-way migration off the names earlier releases wrote.
-// Asking for a key is what runs it: a module cannot hold a key without the
-// browser's stored values having been moved first, so no reader can be
-// evaluated ahead of the migration and miss a visitor's saved choice.
+// Asking for a previously existing key via storageKey runs it before the
+// reader can miss a visitor's saved choice.
 //
 // What the migration CANNOT cover: the inline pre-paint scripts (theme, home
 // shelves, broadcast dismissal) run before any module does, and they read only
@@ -37,6 +36,12 @@ const LEGACY_PREFIXES = ["vidra.", "vidra:"];
 
 let migrationRan = false;
 const migratedKeys = new Set<string>();
+
+/** Only for settings with no legacy name. Rendering an optional prompt on
+ * an older release must not migrate other preferences out from under it. */
+export function storageKeyForNewSetting(name: string): string {
+  return NAMESPACE + name;
+}
 
 /**
  * The storage key for `name`. In a browser the first call migrates the keys
