@@ -7044,7 +7044,7 @@ export interface components {
         PageMeta: {
             /**
              * Format: int64
-             * @description How many rows match the SAME filters as this page, ignoring limit and offset. Without it a client cannot tell "last page" from "there is more" and can only render the page length — which is how the admin videos view came to report "100" on an instance with far more. A filtered request reports the size of its own filtered result set, not the instance total.
+             * @description How many rows match the SAME filters as this page, ignoring limit and offset. Without it a client cannot tell "last page" from "there is more" and can only render the page length — which is how the admin videos view came to report "100" on an instance with far more. A filtered request reports the size of its own filtered result set, not the instance total. Exact, except on the public feed and video search, which stop counting at 10,000 and say so with `total_is_lower_bound`. Even then it is greater than offset + page length while more rows remain, so that comparison still decides whether to fetch another page.
              * @example 4649
              */
             total: number;
@@ -9128,6 +9128,8 @@ export interface components {
              * @enum {string}
              */
             scope?: "local" | "all";
+            /** @description True when more videos match than the feed counts (10,000, or just past the requested page when that is deeper): `total` is then a floor, to render as "10,000+". Public feed only, and omitted when `total` is exact. */
+            total_is_lower_bound?: boolean;
         };
         VideoSearchResponse: components["schemas"]["PageMeta"] & {
             /** @example go concurrency */
@@ -9141,7 +9143,7 @@ export interface components {
              *     ABSENT MEANS UNKNOWN, never zero. It is omitted whenever the local SQL backend served the request, and omitted by a deployed search service released before it reported the field.
              */
             search_total?: number;
-            /** @description True when the search service stopped looking rather than reaching the end: its ranker recalls a capped window, so on a large corpus search_total is a FLOOR and paging will run out before `total` is reached. Render the count as "top N" rather than "N" when this is true. Omitted — meaning unknown, not false — on the local SQL path and from a search service that predates the field. */
+            /** @description True when a count stopped early, so the number of results is to be rendered "N+" rather than "N". Either the search service's ranker reached its recall cap — search_total is then a FLOOR, and paging can run out before `total` is reached — or `total` itself stopped at 10,000 matches (or just past the requested page when that is deeper), which can happen on the local SQL path too. Omitted when neither is known to have happened: on the local SQL path with an exact `total`, and from a search service that predates the field. */
             total_is_lower_bound?: boolean;
             /** @description Whether a further page from the search service would return at least one result. Exact whenever present, and computed independently of the totals, so this is the field to drive "fetch another page". Omitted — meaning unknown, not false — on the local SQL path and from a search service that predates the field; a client seeing it absent should fall back to comparing offset + page length against `total`. */
             has_more?: boolean;
