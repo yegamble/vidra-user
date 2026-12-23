@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 
@@ -347,6 +348,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+const subscribeNever = () => () => {};
+
+// A streamed Suspense boundary can hydrate after this provider has already
+// restored the viewer. Its HTML was still rendered with a restoring session.
+// Replay that snapshot for the boundary and its descendants during hydration
+// only. Context supplies every subsequent update, including client navigation.
+export function SessionHydrationBoundary({ children }: { children: ReactNode }) {
+  const session = useSession();
+  const hydrating = useSyncExternalStore(subscribeNever, () => false, () => true);
+  const value = useMemo<SessionContextValue>(
+    () => hydrating && session.status !== "restoring"
+      ? { ...session, status: "restoring", user: null }
+      : session,
+    [hydrating, session],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
