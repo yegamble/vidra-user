@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiBaseUrl } from "@/lib/config";
 import type {
@@ -30,6 +31,7 @@ const accentStyle = (container: HTMLElement) =>
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   // React hoists <link precedence> into document.head; scrub between tests.
   document.head.innerHTML = "";
 });
@@ -67,6 +69,7 @@ describe("InstanceCustomization", () => {
   });
 
   it("injects the deferred external script when a js_hash exists", () => {
+    vi.stubEnv("CUSTOM_JS_BEFORE_PAINT", undefined);
     const { container } = render(<InstanceCustomization instance={snapshot({ js_hash: HASH })} />);
     const tag = script(container);
     expect(tag).not.toBeNull();
@@ -74,6 +77,21 @@ describe("InstanceCustomization", () => {
     expect(tag!.hasAttribute("defer")).toBe(true);
     // External-file delivery only — never inline code (architecture note 6).
     expect(tag!.textContent).toBe("");
+  });
+
+  it("only blocks parsing on explicit opt-in and still honors the age gate", () => {
+    const markup = (scripts = true) => renderToStaticMarkup(
+      <InstanceCustomization instance={snapshot({ js_hash: HASH })} nonce="request-nonce" scripts={scripts} />,
+    );
+    vi.stubEnv("CUSTOM_JS_BEFORE_PAINT", "1");
+    expect(markup()).toContain("defer");
+
+    vi.stubEnv("CUSTOM_JS_BEFORE_PAINT", "true");
+    const html = markup();
+    expect(html).toContain(`src="${apiBaseUrl}/api/v1/instance/custom.js?v=${HASH}"`);
+    expect(html).toContain('nonce="request-nonce"');
+    expect(html).not.toMatch(/\s(?:defer|async)\b/);
+    expect(markup(false)).toBe("");
   });
 
   it("nonces custom.js so the enforced CSP (strict-dynamic) loads it", () => {
