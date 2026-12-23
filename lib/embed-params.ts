@@ -32,7 +32,7 @@ function toggle(p: URLSearchParams, name: string, dflt: boolean): boolean {
 
 function seconds(p: URLSearchParams, name: string): number | null {
   const v = p.get(name);
-  return v === null ? null : parseStartTime(`?t=${encodeURIComponent(v)}`);
+  return v === null ? null : parseStartTime(`?t=${encodeURIComponent(v)}`, "embed");
 }
 
 export function parseEmbedParams(search: string): EmbedParams {

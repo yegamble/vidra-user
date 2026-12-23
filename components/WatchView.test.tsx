@@ -288,6 +288,9 @@ describe("WatchView preview handoff", () => {
   });
 
   it.each([
+    { path: "/videos/v1", subject: { id: "v1" }, query: "playlist=a%2Fb&t=0.125", seconds: 0.125 },
+    { path: "/videos/v1", subject: { id: "v1" }, query: "t=0", seconds: 0 },
+    { path: "/v/abcdefghijk", subject: { code: "abcdefghijk" }, query: "t=82.338403", seconds: 82.338403 },
     { path: "/v/abcdefghijk", subject: { code: "abcdefghijk" }, query: "t=42", seconds: 42 },
     { path: "/videos/v1", subject: { id: "v1" }, query: "src=search&t=1m5s", seconds: 65 },
   ])("starts $path at the destination timestamp before the browser URL changes", async ({
