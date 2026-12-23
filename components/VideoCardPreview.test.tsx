@@ -437,6 +437,7 @@ describe("VideoCardPreview", () => {
     media.currentTime = 33.1;
     fireEvent.timeUpdate(media);
     expect(media.currentTime).toBe(30);
+    fireEvent.contextMenu(screen.getByRole("link"));
     expect(screen.getByRole("link").getAttribute("href")).toBe("/videos/v1");
     expect(window.sessionStorage.getItem(VIDEO_CARD_PREVIEW_AUDIO_KEY)).toBe("audible");
   });
@@ -447,9 +448,51 @@ describe("VideoCardPreview", () => {
     const media = hoverUntilActive();
     media.currentTime = 27.9;
     fireEvent.timeUpdate(media);
-    expect(screen.getByRole("link").getAttribute("href")).toBe(href + "&t=27");
+    expect(screen.getByRole("link").getAttribute("href")).toBe(href + "&t=27.9");
     fireEvent.pointerLeave(screen.getByTestId("video-card-preview"));
     expect(screen.getByRole("link").getAttribute("href")).toBe(href);
+  });
+
+  it.each([
+    { event: "click", options: { button: 0 }, time: 82.338403 },
+    { event: "click", options: { button: 0, detail: 0 }, time: 0.125 },
+    { event: "click", options: { button: 0, ctrlKey: true }, time: 27.875 },
+    { event: "click", options: { button: 0, metaKey: true }, time: 14.65 },
+    { event: "auxclick", options: { button: 1 }, time: 8.625 },
+    { event: "contextmenu", options: { button: 2 }, time: 14.25 },
+  ])("samples the live playhead at $event ($time), before navigation", ({ event, options, time }) => {
+    const href = "/v/abcdefghijk?playlist=a%2Fb";
+    renderPreview({ href });
+    const media = hoverUntilActive();
+    media.currentTime = 12;
+    fireEvent.timeUpdate(media);
+    media.currentTime = time; // The next timeupdate has not fired.
+    const link = screen.getByRole("link");
+    const activated = vi.fn();
+    link.addEventListener(event, (e) => {
+      activated(link.getAttribute("href"), e.defaultPrevented);
+      e.preventDefault();
+    });
+    fireEvent(link, new MouseEvent(event, { bubbles: true, cancelable: true, ...options }));
+    expect(activated).toHaveBeenCalledWith(href + "&t=" + time, false);
+  });
+
+  it("preserves pending seeks, including an explicit rewind to zero, while a stream attaches", () => {
+    renderPreview({ mode: "resume", duration: 121 });
+    const media = hoverUntilActive();
+    const link = screen.getByRole("link");
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(link.getAttribute("href")).toBe(BASE_PROPS.href);
+    const timeline = screen.getByRole("slider");
+    vi.spyOn(timeline, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 10));
+    fireEvent.pointerDown(timeline, { clientX: 25, button: 0, pointerType: "mouse" });
+    media.currentTime = 0; // Source reset, metadata still pending.
+    fireEvent.click(link);
+    expect(link.getAttribute("href")).toBe("/videos/v1?t=30.25");
+    fireEvent.keyDown(timeline, { key: "Home" });
+    fireEvent.click(link);
+    expect(link.getAttribute("href")).toBe("/videos/v1?t=0");
   });
 
   it.each([[42, 42], [4, 0], [114, 0]])("starts a preview with saved progress %i at %i", async (saved, start) => {

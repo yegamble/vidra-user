@@ -18,6 +18,8 @@ describe("parseEmbedParams", () => {
   });
   it("start is an alias of t; t wins; PeerTube time formats", () => {
     expect(parseEmbedParams("?start=1m30s").startAt).toBe(90);
+    expect(parseEmbedParams("?t=0&start=90").startAt).toBe(90);
+    expect(parseEmbedParams("?t=1.5&start=90").startAt).toBe(90);
     expect(parseEmbedParams("?t=5&start=90").startAt).toBe(5);
     expect(parseEmbedParams("?stop=2m").stopAt).toBe(120);
   });

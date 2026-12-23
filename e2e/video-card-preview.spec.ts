@@ -178,9 +178,9 @@ test("inline card playback is hover-intent driven, captioned, seekable, and keep
   await expect(first.getByText(/^0:0[45]$/)).toBeVisible();
   await expect(first.getByTestId("video-card-preview-storyboard")).toHaveCount(0);
   expect(storyboardHits).toEqual([]);
-  await page.mouse.click(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width * 0.725, box.y + box.height / 2);
   await expect.poll(() => firstMedia.evaluate((node: HTMLVideoElement) => node.currentTime)).toBeGreaterThan(6);
-  await expect(first.getByRole("link")).toHaveAttribute("href", /\?t=[6-9]$/);
+  await expect(first.getByRole("link")).toHaveAttribute("href", /\?t=[6-9]\.\d+$/);
 
   await first.getByRole("button", { name: "Unmute preview" }).click();
   await expect.poll(() => firstMedia.evaluate((node: HTMLVideoElement) => node.muted)).toBe(false);
@@ -191,4 +191,15 @@ test("inline card playback is hover-intent driven, captioned, seekable, and keep
   await expect(secondMedia).toBeAttached();
   await expect.poll(() => secondMedia.evaluate((node: HTMLVideoElement) => node.muted)).toBe(false);
   await expect(second.getByRole("button", { name: "Show preview captions" })).toBeVisible();
+
+  // Seek and activate synchronously, before the browser dispatches timeupdate.
+  // A link based on the last render would lose this subsecond position.
+  await expect.poll(() => secondMedia.evaluate((node: HTMLVideoElement) => node.readyState)).toBeGreaterThan(0);
+  await second.evaluate((card) => {
+    const media = card.querySelector("video")!;
+    media.pause();
+    media.currentTime = 0.625;
+    card.querySelector("a")!.click();
+  });
+  await expect(page).toHaveURL(/\?t=0\.625$/);
 });

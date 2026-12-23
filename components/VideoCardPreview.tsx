@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { useOptionalSession } from "@/components/auth/AuthProvider";
 import { CaptionLayer } from "@/components/player/CaptionLayer";
@@ -109,7 +110,7 @@ export function VideoCardPreview({
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hoverActive, setHoverActive] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
   const [mediaDuration, setMediaDuration] = useState(0);
   const clip = mode === "clip";
   const viewer = useOptionalSession()?.user;
@@ -129,8 +130,9 @@ export function VideoCardPreview({
     src.length > 0 &&
     !shouldConserveData(browserNetworkInformation());
   const active = allowed && hoverActive;
-  const start = active && !clip ? Math.floor(currentTime) : 0;
-  const watchHref = start > 0 ? `${href}${href.includes("?") ? "&" : "?"}t=${start}` : href;
+  const watchHref = active && !clip && currentTime !== null
+    ? `${href}${href.includes("?") ? "&" : "?"}t=${currentTime}`
+    : href;
   const captionTracks = usePreviewCaptionTracks(videoId, active && !clip, clip ? [] : captions);
   const primaryCaptionSrc = captionTracks[0]?.src;
   const effectiveDuration =
@@ -149,7 +151,7 @@ export function VideoCardPreview({
     // The element unmounts on leave. Seeking it back to zero would also
     // invalidate the last position of a qualifying preview.
     videoRef.current?.pause();
-    setCurrentTime(0);
+    setCurrentTime(null);
     setSoundBlocked(false);
     setHoverActive(false);
   }, [clearHoverTimer]);
@@ -313,6 +315,19 @@ export function VideoCardPreview({
     setCurrentTime(time);
   }, []);
 
+  // timeupdate can lag several frames. Next's Link reads its href prop in
+  // the bubble phase, so refresh both the prop and the native link in capture.
+  function capturePlayhead() {
+    const media = videoRef.current;
+    if (!media || clip) return;
+    const time = media.readyState === 0 && scrubbed.current !== null
+      ? scrubbed.current
+      : media.currentTime;
+    // A loading stream can read zero before its saved position arrives.
+    if (time === 0 && scrubbed.current === null) return;
+    flushSync(() => setCurrentTime(time));
+  }
+
   const stopCardInteraction = (event: React.SyntheticEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -366,7 +381,10 @@ export function VideoCardPreview({
             if (Number.isFinite(nextDuration) && nextDuration > 0) setMediaDuration(nextDuration);
           }}
           onTimeUpdate={({ currentTarget: media }) => {
-            if (!clip) return setCurrentTime(media.currentTime);
+            if (!clip) {
+              if (media.currentTime > 0) setCurrentTime(media.currentTime);
+              return;
+            }
             const start = clipStart(media.duration);
             if (media.currentTime >= start + CLIP_SECONDS) media.currentTime = start;
           }}
@@ -388,6 +406,9 @@ export function VideoCardPreview({
       {/* No prefetch: a grid would server-render every watch page on the viewer's API budget. */}
       <Link
         href={watchHref}
+        onClickCapture={capturePlayhead}
+        onAuxClickCapture={capturePlayhead}
+        onContextMenuCapture={capturePlayhead}
         prefetch={false}
         aria-label={title}
         className="absolute inset-0 z-10 rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--focus)]"
@@ -443,7 +464,7 @@ export function VideoCardPreview({
 
           <div ref={timelineRef} className="pointer-events-auto absolute inset-x-2 bottom-0 z-20">
             <VideoCardPreviewTimeline
-              currentTime={currentTime}
+              currentTime={currentTime ?? 0}
               duration={effectiveDuration}
               onSeek={seekTo}
               storyboard={storyboard}

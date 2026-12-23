@@ -9,13 +9,22 @@ describe("parseStartTime", () => {
     expect(parseStartTime("?foo=bar&t=125")).toBe(125);
   });
 
-  it("rejects absent, empty, zero, negative, fractional, and junk values", () => {
+  it("accepts exact watch positions, including an explicit rewind to zero", () => {
+    expect(parseStartTime("?t=0")).toBe(0);
+    expect(parseStartTime("?t=1.5")).toBe(1.5);
+    expect(parseStartTime("?playlist=p&t=0.000001")).toBe(0.000001);
+  });
+
+  it("rejects absent, empty, negative, malformed, and non-finite values", () => {
     expect(parseStartTime("")).toBeNull();
     expect(parseStartTime("?foo=bar")).toBeNull();
     expect(parseStartTime("?t=")).toBeNull();
-    expect(parseStartTime("?t=0")).toBeNull();
+    expect(parseStartTime("?t=1.")).toBeNull();
+    expect(parseStartTime("?t=1.2.3")).toBeNull();
+    expect(parseStartTime("?t=1e2")).toBeNull();
+    expect(parseStartTime("?t=" + "9".repeat(320))).toBeNull();
     expect(parseStartTime("?t=-4")).toBeNull();
-    expect(parseStartTime("?t=1.5")).toBeNull();
+    expect(parseStartTime("?t=1.5s")).toBeNull();
     expect(parseStartTime("?t=abc")).toBeNull();
     expect(parseStartTime("?t=Infinity")).toBeNull();
   });
