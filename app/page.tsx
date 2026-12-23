@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { Suspense } from "react";
 
+import { SessionHydrationBoundary } from "@/components/auth/AuthProvider";
 import { FeaturedBanner } from "@/components/FeaturedBanner";
 import { FeedFilters } from "@/components/FeedFilters";
 import { FeedScopeToggle } from "@/components/FeedScopeToggle";
@@ -179,7 +180,9 @@ export default async function Home({
         <FeedFilters sort={active} filters={filters} urlDefaults={landingDefaults} />
       </div>
       <Suspense key={feedKey} fallback={<StreamedFeedFallback />}>
-        <StreamedVideoFeed sort={active} filters={{ ...filters, scope }} feedKey={feedKey} />
+        <SessionHydrationBoundary>
+          <StreamedVideoFeed sort={active} filters={{ ...filters, scope }} feedKey={feedKey} />
+        </SessionHydrationBoundary>
       </Suspense>
       {/* Optional discovery rails resolve independently in the browser. Keep
           them after the stable primary feed so a slow live/recommendation
