@@ -142,9 +142,10 @@ minimum in `lefthook.yml` in sync.
 
 ## Environment variables
 
-App vars are read once, typed, in `lib/config.ts` (`LOG_LEVEL` in `lib/logger.ts`;
-`PUBLIC_BASE_URL` per request in `proxy.ts`; the `E2E_*` vars in
-`playwright.config.ts`). Never commit a real `.env` or any secret.
+Most app variables are read once in `lib/config.ts`. The logger reads `LOG_LEVEL`
+in `lib/logger.ts` and Playwright reads the `E2E_*` variables in `playwright.config.ts`.
+On each request, `proxy.ts` reads `PUBLIC_BASE_URL` and `InstanceCustomization`
+reads `CUSTOM_JS_BEFORE_PAINT`. Never commit a real `.env` or any secret.
 
 | Var | Scope | Meaning |
 |-----|-------|---------|
@@ -152,6 +153,7 @@ App vars are read once, typed, in `lib/config.ts` (`LOG_LEVEL` in `lib/logger.ts
 | `PUBLIC_API_BASE_URL` | runtime | Browser-facing API origin, served per page load via `/runtime-config.js` — repoint a running container without a rebuild. Empty = same-origin |
 | `API_BASE_URL` | runtime, server only | Server-side fetch target (compose/service DNS, e.g. `http://api:8080`) |
 | `INTERNAL_API_BASE_URL` | runtime, server only | Historical alias for `API_BASE_URL` (wins when both are set); falls back to the public URL |
+| `CUSTOM_JS_BEFORE_PAINT` | runtime, server only | Set to `true` to run the instance's custom JavaScript before the app shell is parsed. This lets a small script reserve layout space, but a slow script delays page display. Wait for `DOMContentLoaded` before accessing page content. The script stays deferred by default and is omitted while the age gate is pending. |
 | `PUBLIC_BASE_URL` | runtime, server only | The **site** origin — a different thing from the API origins above. Its scheme decides whether `proxy.ts` emits `Strict-Transport-Security`: https, unset, or unparseable emit (fail-secure); an explicit `http://` origin (the deliberate plain-http deployment mode) suppresses it |
 | `CSP_REPORT_ONLY` | runtime, server only | `true` sends the per-request Content-Security-Policy (`proxy.ts`) as `-Report-Only` instead of enforcing it — the recovery switch when admin custom JS breaks under the enforced policy, no rebuild needed. Violations log as `csp violation` either way. Default: enforce |
 | `CSP_ALLOW_EVAL` | runtime, server only | `true` adds `'unsafe-eval'` to the enforced policy's `script-src`, for third-party tags loaded by admin custom JS that unpack themselves with `eval()` (many ad tags). The rest of the policy stays enforced. Default: off |

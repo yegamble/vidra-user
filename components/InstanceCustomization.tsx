@@ -13,7 +13,8 @@ import { buildAccentOverrideCss } from "@/lib/contrast";
 // Nothing renders until the matching customization hash exists on the
 // /instance snapshot (W1 serves the hashes, W6 ships the editors). Hashes are
 // validated to hex before use so a malformed backend value can never produce a
-// surprising URL. React hoists these tags into <head> from the layout body.
+// surprising URL. React hoists the stylesheet into <head>. The script sits
+// before the app shell and normally waits until the page has been parsed.
 //
 // theme_primary_color (customization.primary_color, config-parity W6) rides
 // the same seam: when a strictly-valid #rrggbb color is set, a tiny inline
@@ -42,6 +43,9 @@ export function InstanceCustomization({ instance, nonce, scripts = true }: Props
   const cssHash = customization?.css_hash;
   const css = cssHash && HEX_HASH.test(cssHash) ? cssHash : null;
   const js = scripts ? instanceCustomScriptHash(instance) : null;
+  // Only opt in for scripts that reserve space before the shell exists.
+  // The browser will hold content parsing until this external file runs.
+  const deferScript = process.env.CUSTOM_JS_BEFORE_PAINT !== "true";
   const accentCss = buildAccentOverrideCss(customization?.primary_color ?? "");
   if (!css && !js && !accentCss) return null;
   return (
@@ -57,7 +61,7 @@ export function InstanceCustomization({ instance, nonce, scripts = true }: Props
         />
       ) : null}
       {js ? (
-        <script defer nonce={nonce} src={`${apiBaseUrl}/api/v1/instance/custom.js?v=${js}`} />
+        <script defer={deferScript} nonce={nonce} src={`${apiBaseUrl}/api/v1/instance/custom.js?v=${js}`} />
       ) : null}
     </>
   );
