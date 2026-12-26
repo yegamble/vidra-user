@@ -52,10 +52,18 @@ async function compose() {
   return dialog;
 }
 
+it("has one Send button for an encrypted message, and no separate Continue step", async () => {
+  const dialog = await compose();
+  expect(dialog.getByRole("button", { name: "Send" })).toBeTruthy();
+  expect(dialog.queryByRole("button", { name: /Continue/ })).toBeNull();
+  expect(dialog.queryByRole("button", { name: "Send encrypted" })).toBeNull();
+  expect(dialog.queryByText(/Continue/)).toBeNull();
+});
+
 it("sends once from the dialog and shows the first message even in an already open thread", async () => {
   stashEncryptedDraft("c", "first message");
   const dialog = await compose();
-  fireEvent.click(dialog.getByRole("button", { name: "Send encrypted" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(push).toHaveBeenCalledWith("/messages/c?to=peer"));
   expect(api.startConversation).toHaveBeenCalledWith({ recipientUsername: "bob", encrypted: true });
   expect(engine.encryptMessage).toHaveBeenCalledWith("peer", "me", "first message");
@@ -66,38 +74,59 @@ it("sends once from the dialog and shows the first message even in an already op
   expect(readEncryptedDraft("c")).toBeUndefined();
 });
 
-it("keeps Continue draft-only and updates a mounted composer", async () => {
-  const dialog = await compose();
-  fireEvent.click(dialog.getByRole("button", { name: /Continue/ }));
-  await waitFor(() => expect(screen.getByLabelText("Write an encrypted message")).toHaveProperty("value", "first message"));
-  expect(api.sendEncryptedMessage).not.toHaveBeenCalled();
-  expect(api.sendMessage).not.toHaveBeenCalled();
-});
-
 it("respects a matching timed draft when sending directly from the dialog", async () => {
   stashEncryptedDraft("c", "first message", "1h");
   const dialog = await compose();
-  fireEvent.click(dialog.getByRole("button", { name: "Send encrypted" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(push).toHaveBeenCalled());
   expect(api.sendEncryptedMessage).toHaveBeenCalledWith("c", expect.objectContaining({ expires_in_seconds: 3600 }));
   expect(readEncryptedDraft("c")).toBeUndefined();
 });
 
-it("keeps the text for retry when the recipient is unready", async () => {
+// The step that Continue existed for: a timer on the very first message.
+it("applies a disappearing timer chosen in the dialog", async () => {
+  const dialog = await compose();
+  fireEvent.change(dialog.getByLabelText("Disappearing messages"), { target: { value: "1d" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(push).toHaveBeenCalled());
+  expect(api.sendEncryptedMessage).toHaveBeenCalledWith("c", expect.objectContaining({ expires_in_seconds: 86400 }));
+});
+
+it("keeps a message the recipient cannot receive yet as a draft in its thread, and says why", async () => {
   engine.encryptMessage.mockRejectedValueOnce(Object.assign(new Error(), { name: "PeerNotReadyError" }));
   const dialog = await compose();
-  fireEvent.click(dialog.getByRole("button", { name: "Send encrypted" }));
-  expect(await dialog.findByText(/Waiting for the other person.*Continue/)).toBeTruthy();
-  expect(dialog.getByLabelText("Message")).toHaveProperty("value", "first message");
-  expect(push).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByLabelText("Disappearing messages"), { target: { value: "1h" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/messages/c?to=peer"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const composer = screen.getByLabelText("Write an encrypted message");
+  expect(composer).toHaveProperty("value", "first message");
+  expect(screen.getByLabelText("Disappearing messages timer")).toHaveProperty("value", "1h");
+  expect(screen.getByText(/Waiting for the other person/)).toBeTruthy();
+  // The reason stays with the draft while it is edited.
+  fireEvent.change(composer, { target: { value: "first message, edited" } });
+  expect(screen.getByText(/Waiting for the other person/)).toBeTruthy();
   expect(api.sendMessage).not.toHaveBeenCalled();
   expect(api.sendEncryptedMessage).not.toHaveBeenCalled();
 });
 
-it("explains why Continue cannot replace another draft", async () => {
+it("does not overwrite a different draft already waiting in that thread", async () => {
   stashEncryptedDraft("c", "earlier draft");
+  engine.encryptMessage.mockRejectedValueOnce(Object.assign(new Error(), { name: "PeerNotReadyError" }));
   const dialog = await compose();
-  fireEvent.click(dialog.getByRole("button", { name: /Continue/ }));
-  expect(await dialog.findByText(/already has a draft/i)).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "Send" }));
+  expect(await dialog.findByText(/already holds a different draft/i)).toBeTruthy();
+  expect(dialog.getByLabelText("Message")).toHaveProperty("value", "first message");
   expect(readEncryptedDraft("c")).toBe("earlier draft");
+  expect(push).not.toHaveBeenCalled();
+});
+
+it("keeps the text in the dialog when the send fails for any other reason", async () => {
+  engine.encryptMessage.mockRejectedValueOnce(new Error("network down"));
+  const dialog = await compose();
+  fireEvent.click(dialog.getByRole("button", { name: "Send" }));
+  expect(await dialog.findByText(/network down|Could not send/)).toBeTruthy();
+  expect(dialog.getByLabelText("Message")).toHaveProperty("value", "first message");
+  expect(readEncryptedDraft("c")).toBeUndefined();
+  expect(push).not.toHaveBeenCalled();
 });

@@ -743,7 +743,12 @@ function Composer({
         }}
         className="focus-ring w-full resize-none rounded-2xl border border-border bg-surface px-4 py-3 text-base text-fg placeholder:text-fg-muted"
       />
-      {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-danger">{error}</p>
+      ) : draft?.held ? (
+        // A send from the New message dialog that could not reach anyone yet.
+        <p role="status" className="text-sm text-fg-muted">{t("settings.secure.peerWaiting")}</p>
+      ) : null}
       <div className="flex items-center justify-between gap-2">
         <label className="flex items-center gap-2 text-xs text-fg-muted">
           Disappearing

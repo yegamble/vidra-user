@@ -10733,6 +10733,7 @@ export interface components {
              * @description One of the caller's registered E2EE devices.
              */
             sender_device_id: string;
+            /** @description One envelope per recipient device. At least one must be for a device of the OTHER participant: a send addressed only to the caller's own devices delivers nothing and is refused with 422. */
             envelopes: components["schemas"]["EncryptedEnvelope"][];
             /**
              * Format: int64

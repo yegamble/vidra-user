@@ -67,7 +67,9 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
       r.request().method() === "POST" &&
       r.ok(),
   );
-  await dialog.getByRole("button", { name: "Continue" }).click();
+  // B has never signed in on a browser, so B has no device and nothing can be
+  // delivered yet: the one Send button keeps the message as this thread's draft.
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
   const startResponse = await started;
   expect(startResponse.request().postDataJSON()).toEqual({
     recipient_username: b.username,
@@ -78,6 +80,7 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
 
   await expect(pageA.getByText("End-to-end encrypted")).toBeVisible();
   await expect(pageA.getByLabel("Write an encrypted message")).toHaveValue(plaintext);
+  await expect(pageA.getByText(/Waiting for the other person/)).toBeVisible();
   await expect(pageA.getByRole("button", { name: "Set up this device" })).toHaveCount(0);
 
   // --- B: sign in and open the conversation. Automatic preparation publishes B's
