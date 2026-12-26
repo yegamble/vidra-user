@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useSession } from "@/components/auth/AuthProvider";
 import { CloseIcon, LockIcon, MessageCircleIcon, SearchIcon } from "@/components/icons";
@@ -14,6 +14,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { api, userAvatarUrl } from "@/lib/api";
 import type { ConversationSummary } from "@/lib/api";
+import { draftBodies, noDraftBodies, restoreEncryptedDrafts, subscribeDrafts } from "@/lib/e2ee/drafts";
 import { relativeTime } from "@/lib/format";
 import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations } from "@/lib/messaging/conversation-cache";
@@ -91,9 +92,19 @@ function Rail({
   const [reloadKey, setReloadKey] = useState(0);
   const mountedRef = useRef(true);
   const searchRef = useRef<HTMLInputElement>(null);
+  const drafts = useSyncExternalStore(subscribeDrafts, draftBodies, noDraftBodies);
+  // Conversations that hold this person's unsent text and nothing else. The
+  // inbox leaves out a conversation nobody has written in, so without these
+  // rows a message held for later could only be reached again by its address.
+  const [unwritten, setUnwritten] = useState<ConversationSummary[]>([]);
+  const askedRef = useRef(new Set<string>());
+  const rows = useMemo(() => {
+    const listed = new Set(items.map(c => c.id));
+    return [...unwritten.filter(c => !listed.has(c.id)), ...items];
+  }, [unwritten, items]);
   useEffect(() => {
-    if (user) rememberConversations(user.id, items);
-  }, [user, items]);
+    if (user) rememberConversations(user.id, rows);
+  }, [user, rows]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -120,10 +131,8 @@ function Rail({
     return () => controller.abort();
   }, [reloadKey]);
 
-  // Keep the rail live: refetch every 30s while visible and on window focus,
-  // updating snippets / unread badges in place (never flip back to loading).
-  useEffect(() => {
-    const refresh = () => {
+  const refresh = useCallback(
+    () =>
       api
         .getConversations({ limit: PAGE_LIMIT, offset: 0 })
         .then((res) => {
@@ -131,8 +140,13 @@ function Rail({
           setItems(previous => mergeConversations(previous, res.conversations));
           setTotal(res.total);
         })
-        .catch(() => {});
-    };
+        .catch(() => {}),
+    [],
+  );
+
+  // Keep the rail live: refetch every 30s while visible and on window focus,
+  // updating snippets / unread badges in place (never flip back to loading).
+  useEffect(() => {
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") refresh();
     }, INBOX_POLL_MS);
@@ -141,7 +155,37 @@ function Rail({
       clearInterval(interval);
       window.removeEventListener("focus", refresh);
     };
-  }, []);
+  }, [refresh]);
+
+  useEffect(() => { void restoreEncryptedDrafts(); }, []);
+
+  // Each draft's conversation is asked for once. One that is gone stays out.
+  useEffect(() => {
+    if (status !== "ready") return;
+    const listed = new Set(items.map(c => c.id));
+    for (const id of drafts.keys()) {
+      if (listed.has(id) || askedRef.current.has(id)) continue;
+      askedRef.current.add(id);
+      api
+        .getConversation(id)
+        .then((c) => {
+          if (mountedRef.current) setUnwritten(previous => [...previous.filter(p => p.id !== c.id), c]);
+        })
+        .catch(() => {});
+    }
+  }, [status, items, drafts]);
+
+  // The draft was sent or cleared. Ask the server where the conversation now
+  // belongs before dropping the stand-in row, so a sent one never blinks out.
+  useEffect(() => {
+    const gone = unwritten.filter(c => !drafts.has(c.id));
+    if (gone.length === 0) return;
+    void refresh().then(() => {
+      if (!mountedRef.current) return;
+      for (const c of gone) askedRef.current.delete(c.id);
+      setUnwritten(previous => previous.filter(c => draftBodies().has(c.id)));
+    });
+  }, [drafts, unwritten, refresh]);
 
   function retry() {
     setStatus("loading");
@@ -167,12 +211,12 @@ function Rail({
   const hasMore = items.length < total;
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => {
-    if (!q) return items;
-    return items.filter((c) => {
-      const hay = `${c.other_display_name} ${c.other_username} ${c.last_message_body}`.toLowerCase();
+    if (!q) return rows;
+    return rows.filter((c) => {
+      const hay = `${c.other_display_name} ${c.other_username} ${c.last_message_body} ${drafts.get(c.id) ?? ""}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [items, q]);
+  }, [rows, drafts, q]);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -182,7 +226,7 @@ function Rail({
           {heading}
           <NewMessageButton />
         </div>
-        {status === "ready" && items.length > 0 ? (
+        {status === "ready" && rows.length > 0 ? (
           <div className="relative flex items-center">
             <SearchIcon size={18} className="pointer-events-none absolute left-3.5 text-fg-muted" />
             <input
@@ -230,7 +274,7 @@ function Rail({
           <div className="px-2 pt-4">
             <ErrorState message="Could not load your messages." onRetry={retry} />
           </div>
-        ) : items.length === 0 ? (
+        ) : rows.length === 0 ? (
           <div className="px-2 pt-4">
             <EmptyState
               icon={<MessageCircleIcon size={24} />}
@@ -248,6 +292,8 @@ function Rail({
               const name = c.other_display_name || c.other_username;
               const active = pathname === `/messages/${c.id}`;
               const unread = Boolean(c.unread_count && c.unread_count > 0);
+              const draft = drafts.get(c.id);
+              const listed = items.includes(c);
               return (
                 <li key={c.id}>
                   <Link
@@ -283,9 +329,11 @@ function Rail({
                             <LockIcon size={12} />
                           </span>
                         ) : null}
-                        <span className="ml-auto shrink-0 text-caption tabular-nums text-fg-muted">
-                          {relativeTime(c.last_message_at)}
-                        </span>
+                        {listed ? (
+                          <span className="ml-auto shrink-0 text-caption tabular-nums text-fg-muted">
+                            {relativeTime(c.last_message_at)}
+                          </span>
+                        ) : null}
                       </span>
                       <span
                         className={
@@ -293,9 +341,15 @@ function Rail({
                           (unread ? "font-semibold text-fg" : "text-fg-muted")
                         }
                       >
-                        {c.encrypted
-                          ? "Encrypted conversation"
-                          : c.last_message_body || "No messages yet"}
+                        {draft ? (
+                          <>
+                            <span className="font-medium text-accent-text">Draft:</span> {draft}
+                          </>
+                        ) : c.encrypted ? (
+                          "Encrypted conversation"
+                        ) : (
+                          c.last_message_body || "No messages yet"
+                        )}
                       </span>
                     </div>
                     {unread ? (

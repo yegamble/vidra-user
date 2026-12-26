@@ -10,7 +10,14 @@ type Draft = { body: string; timer: DisappearingOption; held?: true };
 const drafts = new Map<string, Draft>();
 let key: Uint8Array | undefined;
 const listeners = new Set<() => void>();
-const changed = () => { for (const listener of listeners) listener(); };
+// The conversation list reads every unsent text at once. The map is rebuilt on
+// each change so a subscriber can compare it by identity.
+const NONE: ReadonlyMap<string, string> = new Map();
+let bodies = NONE;
+const changed = () => {
+  bodies = new Map([...drafts].filter(([, d]) => d.body.trim()).map(([id, d]) => [id, d.body]));
+  for (const listener of listeners) listener();
+};
 onE2EESessionChange(() => { reset(); changed(); });
 
 function storageId(id: string) {
@@ -44,6 +51,20 @@ export async function prepareEncryptedDraft(id: string) {
     }
   } catch { /* Missing storage or unreadable records must not block composing. */ }
 }
+
+/** Reload every draft this tab saved, so the list can show them before a thread is opened. */
+export async function restoreEncryptedDrafts() {
+  let ids: string[];
+  try {
+    const prefix = accountDraftPrefix(captureE2EESession().userId);
+    ids = Object.keys(sessionStorage).filter(k => k.startsWith(prefix))
+      .map(k => decodeURIComponent(k.slice(prefix.length)));
+  } catch { return; }
+  for (const id of ids) await prepareEncryptedDraft(id);
+}
+
+export const draftBodies = () => bodies;
+export const noDraftBodies = () => NONE;
 
 export function subscribeDrafts(listener: () => void) {
   listeners.add(listener);
@@ -89,6 +110,7 @@ export function discardEncryptedDraft(conversationId: string): void {
 
 function reset() {
   drafts.clear();
+  bodies = NONE;
   key = undefined;
 }
 
