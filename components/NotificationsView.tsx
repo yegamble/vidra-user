@@ -118,6 +118,11 @@ function myReportHref(n: Notification): string {
   return n.report_id ? `/settings/reports/${encodeURIComponent(n.report_id)}` : "#";
 }
 
+// The staff page for a report, or the queue when the row carries no report id.
+function staffReportHref(n: Notification): string {
+  return n.report_id ? `/moderation/reports/${encodeURIComponent(n.report_id)}` : "/moderation";
+}
+
 // describeNotification renders a notification as a human message plus the link
 // to its target. `lead` is the bold opening (actor / "A moderator") and `rest`
 // the remainder — concatenated they read exactly as before. Shared with the
@@ -242,23 +247,23 @@ export function describeNotification(n: Notification, t: Translate): {
   if (n.type === "report_message") {
     // A new message on a report's thread (core 0163). It has two audiences:
     // with an actor, the REPORTER wrote and this recipient is staff, so the
-    // row links to the queue that holds the thread; without one, staff wrote
+    // row links to the report that holds the thread; without one, staff wrote
     // to the reporter, and the server never names which moderator. The body is
     // never carried — the thread is the only place it is read.
     const target = n.report_target_type
       ? t("notifications.item.reportOf", { type: n.report_target_type.replaceAll("_", " ") })
       : t("notifications.item.report");
-    if (n.actor) return { lead: actor, rest: ` ${t("notifications.item.reportMessageStaff", { target })}`, href: "/moderation" };
+    if (n.actor) return { lead: actor, rest: ` ${t("notifications.item.reportMessageStaff", { target })}`, href: staffReportHref(n) };
     return { lead: moderator, rest: ` ${t("notifications.item.reportMessageReporter", { target })}`, href: myReportHref(n) };
   }
   if (n.type === "new_report") {
     // Staff-only: a user filed an abuse report (the moderation queue's push
     // signal). The actor is the reporter — staff see the reporter in the queue
-    // anyway — and the row links straight to the queue.
+    // anyway — and the row links straight to that report.
     const target = n.report_target_type
       ? n.report_target_type.replaceAll("_", " ")
       : t("notifications.item.contentPiece");
-    return { lead: actor, rest: ` ${t("notifications.item.newReport", { target })}`, href: "/admin" };
+    return { lead: actor, rest: ` ${t("notifications.item.newReport", { target })}`, href: staffReportHref(n) };
   }
   // The three staff approval-queue signals (core migration 0157). Each links
   // straight to the queue it announces.

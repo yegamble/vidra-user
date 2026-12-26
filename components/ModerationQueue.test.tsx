@@ -6,15 +6,22 @@ import type { Report } from "@/lib/api";
 
 const mocks = vi.hoisted(() => ({
   getReports: vi.fn(),
+  getReport: vi.fn(),
+  resolveReport: vi.fn(),
   blockVideo: vi.fn(),
   getReportMessages: vi.fn(),
   postReportMessage: vi.fn(),
   replace: vi.fn(),
+  deleteReport: vi.fn(),
+  user: null as { id: string; username: string; role: string } | null,
 }));
 
 vi.mock("@/lib/api", () => ({
   api: {
     getReports: mocks.getReports,
+    getReport: mocks.getReport,
+    resolveReport: mocks.resolveReport,
+    deleteReport: mocks.deleteReport,
     blockVideo: mocks.blockVideo,
     getReportMessages: mocks.getReportMessages,
     postReportMessage: mocks.postReportMessage,
@@ -29,7 +36,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/auth/AuthProvider", () => ({
-  useSession: () => ({ user: { id: "mod-1", username: "mod", role: "moderator" } }),
+  useSession: () => ({ user: mocks.user }),
 }));
 
 const REPORT: Report = {
@@ -47,6 +54,7 @@ const REPORT: Report = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.user = { id: "mod-1", username: "mod", role: "moderator" };
   mocks.getReports.mockResolvedValue({ reports: [REPORT], total: 1, limit: 20, offset: 0 });
   mocks.blockVideo.mockResolvedValue(undefined);
   mocks.getReportMessages.mockResolvedValue({ messages: [], can_reply: true, total: 0, limit: 100, offset: 0 });
@@ -208,5 +216,59 @@ describe("ModerationQueue — row accessible name", () => {
     });
     render(<ModerationQueue />);
     expect(await screen.findByRole("button", { name: "Video report by bob, open" })).toBeTruthy();
+  });
+});
+
+// Where a report notification lands: one report, by id, whatever its status and
+// wherever it sits in the queue.
+describe("ModerationReport", () => {
+  it("opens the report it was asked for without listing the queue", async () => {
+    mocks.getReport.mockResolvedValue(REPORT);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+
+    expect((await screen.findByRole("link", { name: "Control Clip" })).getAttribute("href")).toBe("/videos/v-1");
+    expect(mocks.getReport).toHaveBeenCalledWith("r-1", expect.any(AbortSignal));
+    expect(mocks.getReports).not.toHaveBeenCalled();
+  });
+
+  it("stays on the report after it is resolved, showing the saved outcome and note", async () => {
+    mocks.getReport.mockResolvedValueOnce(REPORT);
+    mocks.getReport.mockResolvedValue({ ...REPORT, status: "accepted", moderator_note: "Took it down" });
+    mocks.resolveReport.mockResolvedValue(undefined);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+
+    expect(await screen.findByText("Took it down")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  it("returns to the queue once an admin deletes the report", async () => {
+    mocks.user = { id: "a-1", username: "ada", role: "admin" };
+    mocks.getReport.mockResolvedValue({ ...REPORT, status: "accepted" });
+    mocks.deleteReport.mockResolvedValue(undefined);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete this video report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/moderation"));
+  });
+
+  it("sends a signed-out visitor from the alert email back to this report", async () => {
+    mocks.user = null;
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toContain("reports%2Fr-1");
+    expect(mocks.getReport).not.toHaveBeenCalled();
+  });
+
+  it("offers a retry when the report cannot be loaded", async () => {
+    mocks.getReport.mockRejectedValueOnce(new Error("404"));
+    mocks.getReport.mockResolvedValue(REPORT);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /try again|retry/i }));
+    expect(await screen.findByRole("link", { name: "Control Clip" })).toBeTruthy();
   });
 });

@@ -193,6 +193,7 @@ import type {
   RejectRegistrationRequest,
   MyReport,
   MyReportListResponse,
+  Report,
   ReportReason,
   CreateReportRequest,
   ReportListResponse,
@@ -2543,6 +2544,10 @@ export const api = {
       },
       signal,
     }),
+
+  /** GET /api/v1/admin/reports/{id} — one report, open or resolved (moderator/admin). */
+  getReport: (id: string, signal?: AbortSignal) =>
+    apiRequest<Report>(`/api/v1/admin/reports/${encodeURIComponent(id)}`, { signal }),
 
   /** POST /api/v1/admin/reports/{id}/resolve — accept/reject a report (moderator/admin, 204). */
   resolveReport: (id: string, body: ResolveReportRequest) =>

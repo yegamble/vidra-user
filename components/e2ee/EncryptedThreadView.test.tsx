@@ -356,3 +356,43 @@ describe("EncryptedThreadView envelope addressing", () => {
     expect(screen.getByText("first send")).toBeTruthy();
   });
 });
+
+// A sighted reader tells who said what from which side a bubble sits on, and
+// sees new ones arrive. Neither is available to a screen reader unless the
+// markup says so: the list is a labelled log, and each bubble names its sender.
+describe("EncryptedThreadView for assistive technology", () => {
+  it("is a labelled log whose bubbles name their sender", async () => {
+    engine.ownMessages.mockResolvedValueOnce([{
+      id: "mine", conversationId: "conversation", text: "on my way", created_at: "2026-09-06T11:00:00Z",
+    }]);
+    decryptable.set("reply", "see you soon");
+    render(<EncryptedThreadView conversationId="conversation" recipientId="peer" myUserId="me" peerName="Ana"
+      envelopes={[envelope({ id: "reply" })]} />);
+    await screen.findByText("see you soon");
+    const log = screen.getByRole("log", { name: "Encrypted conversation with Ana" });
+    const said = [...log.querySelectorAll("li")].map((li) => li.textContent ?? "");
+    expect(said.some((text) => text.startsWith("You: on my way"))).toBe(true);
+    expect(said.some((text) => text.startsWith("Ana: see you soon"))).toBe(true);
+  });
+
+  it("falls back to a generic sender when the other person's name is not known yet", async () => {
+    decryptable.set("reply", "hello");
+    view([envelope({ id: "reply" })]);
+    await screen.findByText("hello");
+    const log = screen.getByRole("log", { name: "Encrypted conversation" });
+    expect(log.querySelector("li")?.textContent).toMatch(/^Other person: hello/);
+  });
+
+  it("keeps the time under a sent message at full contrast", async () => {
+    engine.ownMessages.mockResolvedValueOnce([{
+      id: "mine", conversationId: "conversation", text: "on my way", created_at: "2026-09-06T11:00:00Z",
+    }]);
+    view([]);
+    const bubble = (await screen.findByText("on my way")).parentElement!;
+    const meta = bubble.querySelector("span:last-child")!;
+    // text-accent-fg/70 on the accent fill measures 3.6:1 (light) and 3.3:1
+    // (dark); the full token is 5.7:1 and 5.1:1.
+    expect(meta.className).toContain("text-accent-fg");
+    expect(meta.className).not.toMatch(/text-accent-fg\/\d/);
+  });
+});
