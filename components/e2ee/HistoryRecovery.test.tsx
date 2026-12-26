@@ -101,3 +101,14 @@ it("aborts restoration on unmount and ignores repeated clicks", async () => {
   view.unmount();
   expect(vi.mocked(restoreBackup).mock.calls[0][1].aborted).toBe(true);
 });
+
+// Below desktop width the invitation used to be two unexplained buttons,
+// "Create a passcode" and "Not now": its one sentence of explanation was
+// visually hidden under 1024px.
+it("explains the backup invitation at every width", async () => {
+  vi.mocked(recoveryAvailable).mockResolvedValue(false);
+  render(<HistoryRecovery offerFor="phone" />);
+  await screen.findByRole("button", { name: "Create a passcode" });
+  const why = screen.getByText("Keep your secure messages when you switch devices.");
+  expect(why.className).not.toMatch(/sr-only/);
+});
