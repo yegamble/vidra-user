@@ -139,7 +139,14 @@ test("a blur viewer gets the real flag blurred, badged and captioned", async ({
   // The poster is blurred. seedPublishedChannel's upload leaves has_thumbnail
   // true, so there is a real <img> to carry the treatment (with no poster the
   // card renders its fallback and this would silently assert nothing).
-  await expect(row.locator("img")).toHaveClass(/blur-2xl/);
+  //
+  // Addressed by the poster's own test id, never as "the <img> in the row": the
+  // row holds a second <img>, the channel avatar, until its request fails and
+  // it swaps to initials. Playwright does not retry a strict-mode violation
+  // inside expect(), so `row.locator("img")` failed outright whenever the first
+  // poll landed before that swap. The id sits on the <img> only, so with no
+  // poster this still fails instead of matching the fallback.
+  await expect(row.getByTestId("video-card-preview-poster")).toHaveClass(/blur-2xl/);
 
   // Badged — and the badge's tooltip is the creator's own warning text, which
   // travelled owner -> PATCH /videos/{id} -> Postgres -> search response -> DOM.
