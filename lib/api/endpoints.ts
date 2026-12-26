@@ -90,6 +90,7 @@ import type {
   BlockedUserListResponse,
   Conversation,
   ConversationListResponse,
+  ConversationSummary,
   RecoveryRequest,
   RecoveryResponse,
   HistorySyncRequest,
@@ -2037,6 +2038,15 @@ export const api = {
       query: pageQuery(params),
       signal,
     }),
+
+  /**
+   * GET /api/v1/conversations/{id} — one conversation in the inbox projection
+   * (auth). It names the other participant of a thread opened by id alone (a
+   * notification link, a bookmark, a reload), which the loaded inbox pages may
+   * not contain. A non-participant (or unknown conversation) is 404.
+   */
+  getConversation: (conversationId: string, signal?: AbortSignal) =>
+    apiRequest<ConversationSummary>(`/api/v1/conversations/${encodeURIComponent(conversationId)}`, { signal }),
 
 
   /**

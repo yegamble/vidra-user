@@ -3904,7 +3904,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get one report from the moderation queue
+         * @description One abuse report with the reporter and target context, whatever its status, so a staff notification can open the report it is about. Restricted to moderators/admins.
+         */
+        get: operations["getReport"];
         put?: never;
         post?: never;
         /**
@@ -5409,6 +5413,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one conversation
+         * @description Returns one of the caller's conversations in the same projection as the inbox list: the other participant, the last-message preview and the caller's unread count. Behind auth. Use it to name the other participant of a thread opened by id alone (a notification link, a bookmark, a reload) instead of depending on which inbox pages are loaded. A conversation with no message yet is still returned to its participants. Non-participant/unknown conversation → 404.
+         */
+        get: operations["getConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{id}/messages": {
         parameters: {
             query?: never;
@@ -5484,7 +5508,7 @@ export interface paths {
         put?: never;
         /**
          * Mark a conversation read
-         * @description Advances the caller's read watermark in a conversation (idempotent, advance-only). Behind auth. With a body {message_id} the watermark moves to that message (which must belong to the conversation); without a body it moves to the newest message. The inbox derives unread counts from the watermark and the thread exposes the peer's watermark (subject to their read-receipts toggle). Non-participant/unknown conversation → 404.
+         * @description Advances the caller's read watermark in a conversation (idempotent, advance-only). Behind auth. With a body {message_id} the watermark moves to that message (which must belong to the conversation); without a body it moves to the newest message. The inbox derives unread counts from the watermark and the thread exposes the peer's watermark (subject to their read-receipts toggle). It also marks the caller's unread `message` notifications for this conversation read, for encrypted conversations too, so the notification count stops including messages already seen in the thread. Non-participant/unknown conversation → 404.
          */
         post: operations["markConversationRead"];
         delete?: never;
@@ -6937,7 +6961,7 @@ export interface paths {
         };
         /**
          * List accounts (admin)
-         * @description Admins and moderators can search accounts by username or email substring (q). Results are ordered newest first, with account ID breaking ties. Filter selection precedes pagination. The total counts the selected group. Counts cover every account matching q, independent of the selected group, limit and offset.
+         * @description Admins and moderators can search accounts by a substring (q) of the username, the email, or the handle or name of a channel the account owns. Results are ordered newest first, with account ID breaking ties. Filter selection precedes pagination. The total counts the selected group. Counts cover every account matching q, independent of the selected group, limit and offset.
          */
         get: operations["listUsers"];
         put?: never;
@@ -24154,6 +24178,55 @@ export interface operations {
             };
         };
     };
+    getReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not a moderator or admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Malformed or unknown report id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     deleteReport: {
         parameters: {
             query?: never;
@@ -28959,6 +29032,55 @@ export interface operations {
             };
             /** @description Direct messaging is disabled on this instance (the operator's `messaging_enabled` setting is off; stable code `feature_disabled`). Read `features.messaging` on GET /api/v1/instance and hide the affordance instead of calling this. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSummary"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Direct messaging is disabled on this instance (the operator's `messaging_enabled` setting is off; stable code `feature_disabled`). Read `features.messaging` on GET /api/v1/instance and hide the affordance instead of calling this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such conversation for this caller. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34178,7 +34300,7 @@ export interface operations {
     listUsers: {
         parameters: {
             query?: {
-                /** @description Username/email substring filter. */
+                /** @description Substring filter over username, email, and owned channel handles and names. */
                 q?: string;
                 /** @description All includes deleted-account tombstones. Staff includes every admin and moderator regardless of active status. Deactivated includes inactive accounts without a deletion timestamp. Inactive staff can belong to both staff and deactivated. */
                 filter?: "all" | "staff" | "deactivated";
