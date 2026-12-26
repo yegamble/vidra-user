@@ -25,7 +25,8 @@ test("a new browser recovers earlier and offline messages after the original bro
   await dialog.getByLabel("Username").fill(b.username);
   await dialog.getByLabel("Message").fill(earlier);
   await dialog.getByLabel("End-to-end encrypted", { exact: true }).check();
-  await dialog.getByRole("button", { name: "Continue" }).click();
+  // The recipient has no device yet, so Send keeps this as the thread's draft.
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
   await expect(sender).toHaveURL(/\/messages\/[0-9a-f-]+\?to=/);
   const thread = new URL(sender.url()).pathname;
   const conversationId = thread.split("/").at(-1)!;
