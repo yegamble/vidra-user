@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.spyOn(api, "startConversation").mockResolvedValue({
     id: "c", kind: "direct", other_user_id: "peer", encrypted: true, created_at: "t", updated_at: "t",
   });
+  vi.spyOn(api, "searchAccounts").mockResolvedValue({ query: "", accounts: [], limit: 5, offset: 0, total: 0 });
   vi.spyOn(api, "messageRecovery").mockResolvedValue({ public_key: "" });
   vi.spyOn(api, "sendMessage");
   vi.spyOn(api, "sendEncryptedMessage").mockResolvedValue({

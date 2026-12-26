@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
+import { PeoplePicker } from "@/components/messaging/PeoplePicker";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -11,13 +12,16 @@ import { Toggle } from "@/components/ui/Toggle";
 import { ApiError, api, userAvatarUrl } from "@/lib/api";
 import type { ConversationSummary } from "@/lib/api";
 import { groupErrorMessage, memberName } from "@/lib/messaging/groups";
+import { personName, type Person } from "@/lib/messaging/people";
 
 // GroupInfo is a group thread's details, opened from its header: who is in it
-// (the owner and the reader marked), Remove on each other member for the owner
-// alone, the reader's own mute switch, and Leave behind a confirmation — leaving
-// cannot be undone by the others. Every change is reported through `onChange`
+// (the owner and the reader marked), Add people for any member, Remove on each
+// other member for the owner alone, the reader's own mute switch, and Leave
+// behind a confirmation — leaving cannot be undone by the others. Someone added
+// can read everything written before, so the person adding them is told that,
+// by name, before anything is sent. Every change is reported through `onChange`
 // (null once the reader is out) so the thread header and the inbox row follow
-// without a reload. A sheet on phones, a dialog from sm up. The two views are
+// without a reload. A sheet on phones, a dialog from sm up. The views are
 // keyed apart so each mounts as its own dialog and takes focus when it opens.
 export function GroupInfo({
   conversation,
@@ -36,6 +40,9 @@ export function GroupInfo({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [candidate, setCandidate] = useState<Person | null>(null);
   const [sheet] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches === true);
   const { id } = conversation;
   const members = conversation.members ?? [];
@@ -84,6 +91,16 @@ export function GroupInfo({
     () => api.removeConversationMember(id, meId),
     () => { onChange(null); onClose(); router.push("/messages"); },
   );
+  const add = (person: Person) => run(
+    () => api.addConversationMember(id, person.id ? { userId: person.id } : { username: person.username }).then(onChange),
+    () => { setCandidate(null); setAdding(false); },
+    {
+      403: "messaging.group.error.blocked",
+      404: "messaging.group.error.unknown",
+      409: "messaging.group.error.left",
+      422: "messaging.group.error.full",
+    },
+  );
   const alert = error ? <p role="alert" className="text-sm text-danger">{error}</p> : null;
   const close = () => { if (!busy) onClose(); };
 
@@ -100,6 +117,43 @@ export function GroupInfo({
             <Button variant="danger" size="sm" disabled={busy} onClick={() => void leave()}>
               {t("messaging.group.leave")}
             </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
+  if (adding) {
+    return (
+      <Modal key={candidate ? "confirm" : "add"} title={t("messaging.group.add")} onClose={close} variant={sheet ? "sheet" : "dialog"}>
+        <div className="flex flex-col gap-3">
+          {candidate ? (
+            <p className="text-sm text-fg">{t("messaging.group.addWarning", { name: personName(candidate) })}</p>
+          ) : (
+            <PeoplePicker
+              label={t("messaging.people.label")}
+              placeholder={t("messaging.people.placeholder")}
+              text={typed}
+              onText={setTyped}
+              onAdd={(person) => { setError(null); setCandidate(person); }}
+              exclude={members.map(m => m.user_id)}
+            />
+          )}
+          {alert}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => { setError(null); if (candidate) setCandidate(null); else setAdding(false); }}
+            >
+              {t("common.cancel")}
+            </Button>
+            {candidate ? (
+              <Button size="sm" disabled={busy} onClick={() => void add(candidate)}>
+                {t("messaging.people.add")}
+              </Button>
+            ) : null}
           </div>
         </div>
       </Modal>
@@ -136,6 +190,9 @@ export function GroupInfo({
             </li>
           ))}
         </ul>
+        <Button variant="secondary" size="sm" className="self-start" disabled={busy} onClick={() => { setError(null); setAdding(true); }}>
+          {t("messaging.group.add")}
+        </Button>
         <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-4">
           <span className="flex min-w-0 flex-col">
             <span className="text-subhead font-medium text-fg">{t("messaging.group.mute")}</span>
