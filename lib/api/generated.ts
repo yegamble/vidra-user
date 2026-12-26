@@ -9134,6 +9134,11 @@ export interface components {
         VideoSearchResponse: components["schemas"]["PageMeta"] & {
             /** @example go concurrency */
             query: string;
+            /**
+             * @description What was searched for instead, when `query` matched nothing and has misspelt words: each is replaced by the closest word used in video titles. `videos` and the totals are then about it, so tell the viewer ("Showing results for ..."). Omitted otherwise, and always on the local SQL path.
+             * @example go concurrency
+             */
+            corrected_query?: string;
             videos: components["schemas"]["Video"][];
             /** @description Remote-URI search hits (config-parity W13). Present only on the first page (offset 0) when the query was URI/handle-shaped, the caller's auth-state gate (search_remote_uri_users / search_remote_uri_anonymous) allowed resolution, AND the target resolved within the strict deadline; omitted otherwise — unresolvable/timeout/rate-limited resolution degrades silently to local-only results. */
             remote?: components["schemas"]["RemoteSearchResult"][];

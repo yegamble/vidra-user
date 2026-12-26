@@ -448,6 +448,26 @@ describe("SearchResults remote-URI hits (config-parity W13)", () => {
   });
 });
 
+describe("SearchResults spelling correction", () => {
+  it("says which words the results are for, until a search needs no correction", async () => {
+    searchVideos.mockResolvedValueOnce({
+      videos: [video("v1", "Sunset launch")],
+      corrected_query: "sunset",
+    } as never);
+    const { rerender } = render(<SearchResults query="sunsett" />);
+
+    expect(
+      await screen.findByText("Showing results for “sunset”. Nothing matched “sunsett”."),
+    ).toBeTruthy();
+
+    searchVideos.mockResolvedValueOnce({ videos: [video("v2", "Beach walk")] } as never);
+    rerender(<SearchResults query="beach" />);
+
+    expect(await screen.findByRole("heading", { name: "Beach walk" })).toBeTruthy();
+    expect(screen.queryByText(/Showing results for/)).toBeNull();
+  });
+});
+
 describe("SearchResults counts", () => {
   it("shows the server's per-viewer total, not the page length", async () => {
     searchVideos.mockResolvedValue({

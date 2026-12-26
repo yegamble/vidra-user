@@ -406,6 +406,8 @@ function VideoResults({
   // they are a different question ("what does this pasted link point at") with a
   // different answer shape, and they are not paginated.
   const [remote, setRemote] = useState<RemoteSearchResult[]>([]);
+  // What the server searched for instead when the words as typed matched nothing.
+  const [corrected, setCorrected] = useState("");
   // A search answer is PER VIEWER: core drops the accounts this caller has
   // muted or blocked, and ranks personally for a signed-in caller whose
   // instance and preference allow it. Asking before the refresh cookie has
@@ -430,6 +432,7 @@ function VideoResults({
         .then((res) => {
           if (window.offset === 0) {
             setRemote(readRemoteSearchResults(res));
+            setCorrected(res.corrected_query ?? "");
             // A search was submitted and produced this many local results — the
             // signal the search service learns ranking from.
             trackSearchEvent({ type: "search.submitted", query, count: res.videos.length });
@@ -525,6 +528,11 @@ function VideoResults({
             >
               {t("search.personalizedManage")}
             </Link>
+          </p>
+        ) : null}
+        {corrected ? (
+          <p role="status" className="text-sm wrap-anywhere text-fg">
+            {t("search.corrected", { corrected, query })}
           </p>
         ) : null}
         <ResultCount total={list.total} lowerBound={list.totalIsLowerBound} noun="result" />
