@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useE2EEAvailable } from "@/lib/e2ee/availability";
 import { discardEncryptedDraft, draftSnapshot, prepareEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
-import { expiresInSeconds } from "@/lib/e2ee/envelope";
+import { DISAPPEARING_OPTIONS, expiresInSeconds, type DisappearingOption } from "@/lib/e2ee/envelope";
 import { prepareDevice } from "@/lib/e2ee/prepare";
 import { captureE2EESession } from "@/lib/e2ee/session";
 import { sendEncrypted } from "@/lib/e2ee/send";
@@ -25,8 +26,10 @@ const MAX_MESSAGE_LEN = 5000;
 // conversation rail (/messages). Unlike MessageButton (which already knows a
 // user's id from a comment), here the viewer types the recipient's *username*:
 // the composer resolves it server-side by starting the conversation, sends the
-// first message, then routes to the thread. The visible action can also label an
-// empty-state CTA; its dialog is portaled clear of the split pane's clipping.
+// first message, then routes to the thread. There is one Send button whether or
+// not the message is encrypted; an encrypted message the other person cannot
+// receive yet is kept as that thread's draft instead. The visible action can also
+// label an empty-state CTA; its dialog is portaled clear of the split pane's clipping.
 export function NewMessageButton({ label = "New message" }: { label?: string }) {
   const [open, setOpen] = useState(false);
 
@@ -50,12 +53,13 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
   const [username, setUsername] = useState("");
   const [body, setBody] = useState("");
   const [encrypted, setEncrypted] = useState(false);
+  const [timer, setTimer] = useState<DisappearingOption>("off");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canSend = username.trim() !== "" && body.trim() !== "" && !busy;
 
-  async function submit(sendNow = false) {
+  async function submit() {
     if (!canSend) return;
     setBusy(true);
     setError(null);
@@ -72,24 +76,30 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
         if (!conv.encrypted || !conv.other_user_id) throw new Error("Could not open an encrypted conversation.");
         await prepareEncryptedDraft(conv.id);
         session.assertCurrent();
-        if (sendNow) {
+        const draft = draftSnapshot(conv.id);
+        // The dialog's timer wins; otherwise a draft of this same text keeps the
+        // timer it was given in the thread.
+        const chosen = timer !== "off" ? timer : draft?.body === body ? draft.timer : "off";
+        try {
           await prepareDevice();
           session.assertCurrent();
-          const draft = draftSnapshot(conv.id);
-          const expiry = draft?.body === body ? expiresInSeconds(draft.timer) : undefined;
-          const result = await sendEncrypted(conv.id, conv.other_user_id, session.userId, body.trim(), expiry);
+          const result = await sendEncrypted(conv.id, conv.other_user_id, session.userId, body.trim(), expiresInSeconds(chosen));
           session.assertCurrent();
           if (draft?.body === body && draftSnapshot(conv.id) === draft) discardEncryptedDraft(conv.id);
           if (result.partial) toast({ message: `Encrypted for ${result.partial.reached} of ${result.partial.total} devices.`, durationMs: 0 });
           if (!result.saved) toast({ message: "Sent, but this device could not save a copy.", durationMs: 0 });
-        } else {
+        } catch (err) {
+          if (!(err instanceof Error && err.name === "PeerNotReadyError")) throw err;
+          session.assertCurrent();
+          // Nothing can be delivered until the other person has a device. Keep
+          // the message as that thread's draft, where the composer says why.
           const previous = readEncryptedDraft(conv.id);
           if (previous && previous !== body) {
-            setError("This conversation already has a draft. Finish it before opening another.");
+            setError("They haven't set up secure messaging yet, and that conversation already holds a different draft. Open it to send or clear that one first.");
             setBusy(false);
             return;
           }
-          stashEncryptedDraft(conv.id, body);
+          stashEncryptedDraft(conv.id, body, chosen, true);
         }
         onClose();
         router.push(
@@ -107,9 +117,7 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
       // block either way is a 403, and messaging yourself is a 422 (our request
       // always carries exactly recipient_username, so a 422 can only be self).
       if (started && encrypted) {
-        setError(err instanceof Error && err.name === "PeerNotReadyError"
-          ? "Waiting for the other person to set up secure messaging. Choose Continue to keep this draft in the conversation."
-          : errorMessage(err, "Could not send your encrypted message."));
+        setError(errorMessage(err, "Could not send your encrypted message."));
       } else if (err instanceof ApiError && err.status === 404) {
         setError("No user found with that username.");
       } else if (err instanceof ApiError && err.status === 403) {
@@ -164,9 +172,18 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
               onChange={(e) => setEncrypted(e.target.checked)}
             />
             {encrypted ? (
-              <p className="mt-1 pl-6 text-xs text-fg-muted">
-                Choose Continue to review safety numbers or set a disappearing timer before sending.
-              </p>
+              <div className="mt-2 pl-6">
+                <Select
+                  label="Disappearing messages"
+                  value={timer}
+                  disabled={busy}
+                  onChange={(e) => setTimer(e.target.value as DisappearingOption)}
+                >
+                  {DISAPPEARING_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </Select>
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -174,14 +191,9 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
           <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" variant={encrypted ? "secondary" : "primary"} size="sm" disabled={!canSend}>
-            {encrypted ? "Continue" : busy ? "Sending…" : "Send"}
+          <Button type="submit" size="sm" disabled={!canSend}>
+            {busy ? "Sending…" : "Send"}
           </Button>
-          {encrypted ? (
-            <Button size="sm" disabled={!canSend} onClick={() => void submit(true)}>
-              {busy ? "Working…" : "Send encrypted"}
-            </Button>
-          ) : null}
         </div>
       </form>
     </Modal>
