@@ -85,8 +85,11 @@ export function HistoryRecovery({ inline = false, offerFor }: { inline?: boolean
       setStatus("dismissed");
     };
     return (
-      <aside className="mb-2 flex items-center justify-between gap-x-2 text-sm text-fg">
-        <p className="sr-only text-fg-muted lg:not-sr-only">{t("settings.backup.invite")}</p>
+      // The sentence is the only thing that says what the two buttons are for, so
+      // it shows at every width: stacked above them on a phone, beside them on a
+      // wide screen.
+      <aside className="mb-2 flex flex-col gap-1 text-sm text-fg lg:flex-row lg:items-center lg:justify-between lg:gap-x-2">
+        <p className="text-fg-muted">{t("settings.backup.invite")}</p>
         <div className="flex flex-wrap items-center gap-1 lg:shrink-0">
           <Button variant="tonal" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("settings.backup.start")}</Button>
           <Button variant="ghost" onClick={defer}>{t("settings.backup.later")}</Button>
