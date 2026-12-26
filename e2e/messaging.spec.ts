@@ -354,6 +354,11 @@ test("the sender can delete their message, which tombstones to [deleted]", async
     (r) => /\/messages\/[^/]+$/.test(r.url()) && r.request().method() === "DELETE" && r.ok(),
   );
   await page.getByRole("button", { name: "Delete this message" }).click();
+  // Deleting removes it for both people for good, so it asks first.
+  const confirm = page.getByRole("dialog", { name: "Delete this message?" });
+  await expect(confirm).toBeVisible();
+  expect(deletedId).toBeNull();
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await deleted;
 
   await expect(page.getByText("oops secret")).toHaveCount(0);
