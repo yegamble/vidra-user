@@ -6,6 +6,8 @@ import type { Report } from "@/lib/api";
 
 const mocks = vi.hoisted(() => ({
   getReports: vi.fn(),
+  getReport: vi.fn(),
+  resolveReport: vi.fn(),
   blockVideo: vi.fn(),
   getReportMessages: vi.fn(),
   postReportMessage: vi.fn(),
@@ -15,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({
   api: {
     getReports: mocks.getReports,
+    getReport: mocks.getReport,
+    resolveReport: mocks.resolveReport,
     blockVideo: mocks.blockVideo,
     getReportMessages: mocks.getReportMessages,
     postReportMessage: mocks.postReportMessage,
@@ -208,5 +212,40 @@ describe("ModerationQueue — row accessible name", () => {
     });
     render(<ModerationQueue />);
     expect(await screen.findByRole("button", { name: "Video report by bob, open" })).toBeTruthy();
+  });
+});
+
+// Where a report notification lands: one report, by id, whatever its status and
+// wherever it sits in the queue.
+describe("ModerationReport", () => {
+  it("opens the report it was asked for without listing the queue", async () => {
+    mocks.getReport.mockResolvedValue(REPORT);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+
+    expect((await screen.findByRole("link", { name: "Control Clip" })).getAttribute("href")).toBe("/videos/v-1");
+    expect(mocks.getReport).toHaveBeenCalledWith("r-1", expect.any(AbortSignal));
+    expect(mocks.getReports).not.toHaveBeenCalled();
+  });
+
+  it("stays on the report after it is resolved, showing the saved outcome and note", async () => {
+    mocks.getReport.mockResolvedValueOnce(REPORT);
+    mocks.getReport.mockResolvedValue({ ...REPORT, status: "accepted", moderator_note: "Took it down" });
+    mocks.resolveReport.mockResolvedValue(undefined);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+
+    expect(await screen.findByText("Took it down")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  it("offers a retry when the report cannot be loaded", async () => {
+    mocks.getReport.mockRejectedValueOnce(new Error("404"));
+    mocks.getReport.mockResolvedValue(REPORT);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /try again|retry/i }));
+    expect(await screen.findByRole("link", { name: "Control Clip" })).toBeTruthy();
   });
 });

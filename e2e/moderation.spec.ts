@@ -396,3 +396,40 @@ test("moderators do not get the report Delete control", async ({ page }) => {
   // Hard-delete is an admin-only purge — moderators resolve but cannot delete.
   await expect(page.getByRole("button", { name: /Delete this .* report/ })).toHaveCount(0);
 });
+
+test("a report notification opens that report, not the queue", async ({ page }) => {
+  await signIn(page, "moderator");
+  await page.route(/\/api\/v1\/me\/notifications(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        notifications: [
+          {
+            id: "n1",
+            type: "new_report",
+            read: true,
+            created_at: new Date().toISOString(),
+            actor: { username: "alice", display_name: "" },
+            report_id: "r42",
+            report_status: "open",
+            report_target_type: "video",
+          },
+        ],
+        unread_count: 0,
+        total: 1,
+        limit: 20,
+        offset: 0,
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/admin\/reports\/r42$/, (route) =>
+    route.fulfill({ json: videoReport("r42", "open") }),
+  );
+
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await page.getByRole("link", { name: /alice reported a video/ }).first().click();
+
+  await expect(page).toHaveURL(/\/moderation\/reports\/r42$/);
+  await expect(page.getByRole("link", { name: "Bad clip" })).toBeVisible();
+  await expect(page.getByText("reason-r42")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept" })).toBeVisible();
+});

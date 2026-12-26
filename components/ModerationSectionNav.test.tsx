@@ -100,6 +100,13 @@ describe("ModerationSectionNav", () => {
     expect(screen.queryByRole("menuitem", { name: "Admin console" })).toBe(null);
   });
 
+  it("keeps Queues lit on a single report", () => {
+    nav.pathname = "/moderation/reports/r-1";
+    render(<ModerationSectionNav />);
+    const rail = screen.getByRole("navigation", { name: "Moderation sections" });
+    expect(within(rail).getByRole("link", { name: "Queues" }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("renders nothing for a regular viewer", () => {
     session.user = { id: "u1", role: "user" };
     const { container } = render(<ModerationSectionNav />);

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
@@ -15,13 +16,16 @@ import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { FilterChipGroup } from "@/components/ui/FilterChips";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { api, errorMessage } from "@/lib/api";
 import type { Report, ReportReason, ReportStatus, ReportStatusFilter } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import type { PlainMessageKey, Translate } from "@/lib/i18n";
 import { formatReportRange, reasonLabel, REPORT_REASONS } from "@/lib/report-reasons";
+import { useApiResource } from "@/lib/use-api-resource";
 import { usePagedList } from "@/lib/use-paged-list";
 
 const MAX_NOTE_LEN = 2000;
@@ -68,6 +72,43 @@ export function ModerationQueue() {
         <Queue />
       </ListBoundary>
     </RoleGate>
+  );
+}
+
+// ModerationReport is one report on its own page (/moderation/reports/{id}),
+// where a report notification lands. It is fetched by id rather than picked out
+// of the queue: by the time staff follow the link the report may be resolved,
+// or pages down the list.
+export function ModerationReport({ reportId }: { reportId: string }) {
+  return (
+    <RoleGate minRole="moderator" action="review reports">
+      <SingleReport reportId={reportId} />
+    </RoleGate>
+  );
+}
+
+function SingleReport({ reportId }: { reportId: string }) {
+  const t = useT();
+  const router = useRouter();
+  const report = useApiResource<Report>((signal) => api.getReport(reportId, signal), [reportId]);
+  if (report.status === "loading") {
+    return (
+      <div className="flex justify-center py-24">
+        <Spinner label={t("admin.queue.reportLoading")} />
+      </div>
+    );
+  }
+  if (report.status === "error" || !report.data) {
+    return <ErrorState message={t("admin.queue.reportLoadError")} onRetry={report.retry} />;
+  }
+  return (
+    <ReportDetail
+      key={reportId}
+      report={report.data}
+      // Refetched, not patched: the resolved view shows the saved note too.
+      onResolved={report.retry}
+      onDeleted={() => router.replace("/moderation")}
+    />
   );
 }
 
@@ -350,7 +391,8 @@ function ReportDetail({
   onDeleted,
 }: {
   report: Report;
-  onBack: () => void;
+  /** Returns to the queue list on narrow viewports; omitted on the report's own page. */
+  onBack?: () => void;
   onResolved: (id: string, status: ReportStatus) => void;
   onDeleted: (id: string) => void;
 }) {
@@ -435,14 +477,16 @@ function ReportDetail({
       className="overflow-hidden rounded-2xl bg-surface shadow-soft"
     >
       <div className="flex flex-col gap-3 p-4 sm:p-5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="focus-ring -ml-1 inline-flex items-center gap-1 self-start rounded-lg py-1 pr-2 text-footnote font-semibold text-accent-text transition-colors hover:bg-surface-muted lg:hidden"
-        >
-          <ChevronLeftIcon size={16} aria-hidden />
-          {t("admin.queue.back")}
-        </button>
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="focus-ring -ml-1 inline-flex items-center gap-1 self-start rounded-lg py-1 pr-2 text-footnote font-semibold text-accent-text transition-colors hover:bg-surface-muted lg:hidden"
+          >
+            <ChevronLeftIcon size={16} aria-hidden />
+            {t("admin.queue.back")}
+          </button>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-2 text-footnote text-fg-muted">
           <Badge variant={STATUS_BADGE[report.status]} status>
