@@ -63,6 +63,7 @@ export function EncryptedThreadView({
   envelopes,
   recipientId,
   myUserId,
+  peerName,
   onAtBottomChange,
   hasEarlier = false,
   loadingEarlier = false,
@@ -73,6 +74,8 @@ export function EncryptedThreadView({
   envelopes: EncryptedMessage[];
   recipientId?: string;
   myUserId: string;
+  /** The other person's name, once known: it labels the log and their bubbles for screen readers. */
+  peerName?: string;
   /** Reports whether the reader is at the newest message (read-watermark gate). */
   onAtBottomChange?: (atBottom: boolean) => void;
   /** Older history exists beyond the loaded window (the parent owns the cursor). */
@@ -345,6 +348,7 @@ export function EncryptedThreadView({
             <MessageList
               recoveryKey={myUserId + ":" + conversationId}
               messages={messages}
+              peerName={peerName}
               onAtBottomChange={onAtBottomChange}
               hasEarlier={hasEarlier}
               loadingEarlier={loadingEarlier}
@@ -390,6 +394,7 @@ function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
 function MessageList({
   recoveryKey,
   messages,
+  peerName,
   onAtBottomChange,
   hasEarlier = false,
   loadingEarlier = false,
@@ -398,6 +403,7 @@ function MessageList({
 }: {
   recoveryKey: string;
   messages: ShownMessage[];
+  peerName?: string;
   onAtBottomChange?: (atBottom: boolean) => void;
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
@@ -550,6 +556,12 @@ function MessageList({
           ))}
         </details>
       ) : null}
+      {/* A log, so a message that arrives is announced without moving focus —
+          the same contract as the plaintext timeline. */}
+      <div
+        role="log"
+        aria-label={peerName ? t("settings.secure.logWith", { name: peerName }) : t("settings.secure.log")}
+      >
       <ul className="flex flex-col gap-2.5">
       {messages.filter((message) => !message.overlap).map((m) => m.historyNotice ? (
         <li key={m.key} className="mx-auto max-w-md py-3 text-center text-sm text-fg-muted">
@@ -567,9 +579,13 @@ function MessageList({
                 ? "border border-dashed border-border bg-transparent text-fg-muted"
                 : m.mine
                   ? "rounded-br-md bg-accent text-accent-fg"
-                  : "rounded-bl-md bg-surface-muted text-fg")
+                  : "rounded-bl-md bg-surface-strong text-fg")
             }
           >
+            {/* Which side a bubble sits on is the only visible sign of who sent it. */}
+            <span className="sr-only">
+              {m.mine ? t("settings.secure.sender.you") : peerName || t("settings.secure.sender.other")}:{" "}
+            </span>
             {m.text === null ? (
               <p className="flex items-center gap-1 italic">
                 <LockIcon size={12} />
@@ -580,8 +596,8 @@ function MessageList({
             )}
             <span
               className={
-                "mt-1 block text-right text-[10px] " +
-                (m.mine && m.text !== null ? "text-accent-fg/70" : "text-fg-muted")
+                "mt-1 block text-right text-[11px] " +
+                (m.mine && m.text !== null ? "text-accent-fg" : "text-fg-muted")
               }
             >
               {m.transferred ? t("settings.secure.transferred") + " · " : ""}
@@ -592,6 +608,7 @@ function MessageList({
         </li>
       ))}
       </ul>
+      </div>
       {messages.some(row => row.text === null && !row.expires_at) && <HistoryRecovery key={recoveryKey} inline />}
       <div ref={bottomRef} />
     </>
