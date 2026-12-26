@@ -1,38 +1,72 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import { LinkPreviewCard } from "@/components/messaging/LinkPreviewCard";
 import { MessageAttachments } from "@/components/messaging/MessageAttachments";
 import { ReportButton } from "@/components/ReportButton";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { TimelineRunMessage } from "@/lib/messaging/grouping";
 import { absoluteTime } from "@/lib/messaging/time";
 
-// DeleteAction soft-deletes (tombstones) one of the caller's own messages.
+// DeleteAction soft-deletes (tombstones) one of the caller's own messages. The
+// server overwrites the body for both people and nothing restores it, and on a
+// touch screen the control is always visible beside the bubble, so it asks
+// first. The dialog is portaled: its ancestors here are hidden until hovered.
 function DeleteAction({ id, onDeleted }: { id: string; onDeleted: (id: string) => void }) {
+  const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [failed, setFailed] = useState(false);
   async function del() {
     if (deleting) return;
     setDeleting(true);
+    setFailed(false);
     try {
       await api.deleteMessage(id);
+      setConfirming(false);
       onDeleted(id);
     } catch {
+      setFailed(true);
+    } finally {
       setDeleting(false);
     }
   }
   return (
-    <button
-      type="button"
-      onClick={() => void del()}
-      disabled={deleting}
-      aria-label="Delete this message"
-      className="focus-ring rounded px-1 text-[11px] font-semibold text-fg-muted transition-colors hover:text-danger disabled:opacity-60"
-    >
-      {deleting ? "Deleting…" : "Delete"}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => { setFailed(false); setConfirming(true); }}
+        aria-label="Delete this message"
+        className="focus-ring rounded px-1 text-[11px] font-semibold text-fg-muted transition-colors hover:text-danger"
+      >
+        Delete
+      </button>
+      {confirming ? createPortal(
+        <Modal title="Delete this message?" onClose={() => { if (!deleting) setConfirming(false); }} hideClose={deleting}>
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-fg-muted">
+              It will be removed for both of you. This can&rsquo;t be undone.
+            </p>
+            {failed ? (
+              <p role="alert" className="text-sm text-danger">The message was not deleted. Try again.</p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setConfirming(false)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button variant="danger" size="sm" onClick={() => void del()} disabled={deleting}>
+                {deleting ? "Deleting…" : "Delete"}
+              </Button>
+            </div>
+          </div>
+        </Modal>,
+        document.body,
+      ) : null}
+    </>
   );
 }
 
