@@ -317,6 +317,23 @@ describe("VideoCardPreview", () => {
     expect(poster?.getAttribute("fetchpriority")).toBe("high");
   });
 
+  it("gives the poster image its own test id, and no such element when there is no poster", () => {
+    // A card or result row holds other images beside the poster (the channel
+    // avatar is an <img> until its request fails), so a browser spec that
+    // asserts on the poster needs a hook that names it — "the <img> in the
+    // row" is two elements for as long as the avatar has not fallen back.
+    const { unmount } = renderPreview();
+    const poster = screen.getByTestId("video-card-preview-poster");
+    expect(poster.tagName).toBe("IMG");
+    expect(poster.getAttribute("src")).toBe("/poster.jpg");
+    unmount();
+
+    // The fallback must not carry the id: an assertion on the poster has to
+    // fail when there is none, not pass against a placeholder.
+    renderPreview({ poster: null, fallback: <div>No preview</div> });
+    expect(screen.queryByTestId("video-card-preview-poster")).toBeNull();
+  });
+
   it("waits for deliberate hover, cancels incidental hover, and restores the poster on leave", () => {
     const { container } = renderPreview();
     const surface = screen.getByTestId("video-card-preview");
