@@ -27,13 +27,18 @@ import { Spinner } from "@/components/ui/Spinner";
 //
 // `action` completes the prompt sentence: "Sign in with an admin account to
 // {action}." — e.g. action="manage users".
+//
+// `returnTo` is where signing in should lead back to, for a page people reach
+// from outside the app (an alert email); without it they land on Home.
 export function RoleGate({
   minRole,
   action,
+  returnTo,
   children,
 }: {
   minRole: "admin" | "moderator";
   action: string;
+  returnTo?: string;
   children: ReactNode;
 }) {
   const { status, user } = useSession();
@@ -56,7 +61,7 @@ export function RoleGate({
             <>
               This page is for {audience}.{" "}
               <Link
-                href="/login"
+                href={returnTo ? `/login?return_to=${encodeURIComponent(returnTo)}` : "/login"}
                 className="focus-ring rounded underline underline-offset-2 transition-colors hover:text-fg"
               >
                 Sign in

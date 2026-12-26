@@ -3904,7 +3904,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get one report from the moderation queue
+         * @description One abuse report with the reporter and target context, whatever its status, so a staff notification can open the report it is about. Restricted to moderators/admins.
+         */
+        get: operations["getReport"];
         put?: never;
         post?: never;
         /**
@@ -6937,7 +6941,7 @@ export interface paths {
         };
         /**
          * List accounts (admin)
-         * @description Admins and moderators can search accounts by username or email substring (q). Results are ordered newest first, with account ID breaking ties. Filter selection precedes pagination. The total counts the selected group. Counts cover every account matching q, independent of the selected group, limit and offset.
+         * @description Admins and moderators can search accounts by a substring (q) of the username, the email, or the handle or name of a channel the account owns. Results are ordered newest first, with account ID breaking ties. Filter selection precedes pagination. The total counts the selected group. Counts cover every account matching q, independent of the selected group, limit and offset.
          */
         get: operations["listUsers"];
         put?: never;
@@ -24154,6 +24158,55 @@ export interface operations {
             };
         };
     };
+    getReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not a moderator or admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Malformed or unknown report id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     deleteReport: {
         parameters: {
             query?: never;
@@ -34178,7 +34231,7 @@ export interface operations {
     listUsers: {
         parameters: {
             query?: {
-                /** @description Username/email substring filter. */
+                /** @description Substring filter over username, email, and owned channel handles and names. */
                 q?: string;
                 /** @description All includes deleted-account tombstones. Staff includes every admin and moderator regardless of active status. Deactivated includes inactive accounts without a deletion timestamp. Inactive staff can belong to both staff and deactivated. */
                 filter?: "all" | "staff" | "deactivated";

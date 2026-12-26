@@ -46,6 +46,18 @@ describe("RoleGate", () => {
     expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
   });
 
+  it("brings a visitor back to the page they were sent to after signing in", () => {
+    mocks.session = { status: "anon", user: null };
+    render(
+      <RoleGate minRole="moderator" action="review reports" returnTo="/moderation/reports/r-1">
+        <p>report</p>
+      </RoleGate>,
+    );
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(
+      "/login?return_to=%2Fmoderation%2Freports%2Fr-1",
+    );
+  });
+
   it("does not tell a signed-in viewer to sign in — they already are", () => {
     mocks.session = { status: "authed", user: { role: "user" } };
     render(
