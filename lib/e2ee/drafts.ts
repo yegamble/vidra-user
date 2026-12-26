@@ -3,7 +3,10 @@ import { scopedStore } from "./account-store";
 import { DISAPPEARING_OPTIONS, type DisappearingOption } from "./envelope";
 import { accountDraftPrefix, captureE2EESession, onE2EESessionChange } from "./session";
 
-type Draft = { body: string; timer: DisappearingOption };
+// `held` marks a draft whose send was attempted and could not reach the other
+// person yet. The composer shows why for as long as the draft exists. It is not
+// restored after a reload: the next send attempt reports the current state.
+type Draft = { body: string; timer: DisappearingOption; held?: true };
 const drafts = new Map<string, Draft>();
 let key: Uint8Array | undefined;
 const listeners = new Set<() => void>();
@@ -49,8 +52,13 @@ export function subscribeDrafts(listener: () => void) {
 
 // Save synchronously on every edit. A deferred write can lose the final
 // keystroke on reload or resurrect a draft after a successful send.
-export function stashEncryptedDraft(id: string, body: string, timer = drafts.get(id)?.timer ?? "off"): void {
-  const draft = { body, timer };
+export function stashEncryptedDraft(
+  id: string,
+  body: string,
+  timer = drafts.get(id)?.timer ?? "off",
+  held = drafts.get(id)?.held,
+): void {
+  const draft: Draft = held && body ? { body, timer, held } : { body, timer };
   if (body || timer !== "off") drafts.set(id, draft);
   else drafts.delete(id);
   try {
@@ -59,7 +67,7 @@ export function stashEncryptedDraft(id: string, body: string, timer = drafts.get
     sessionStorage.removeItem(name);
     if (key && body) {
       const nonce = crypto.getRandomValues(new Uint8Array(24));
-      const sealed = cipher(key, nonce, name).encrypt(encoder.encode(JSON.stringify(draft)));
+      const sealed = cipher(key, nonce, name).encrypt(encoder.encode(JSON.stringify({ body, timer })));
       sessionStorage.setItem(name, btoa(String.fromCharCode(...nonce, ...sealed)));
     }
   } catch { /* Keep the in-memory draft. Never fall back to storing plaintext. */ }

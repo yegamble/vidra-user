@@ -357,8 +357,11 @@ test("New message can start an encrypted thread without posting the draft as pla
     });
   });
 
-  // Loading the encrypted thread is a GET. No POST to its messages endpoint may
-  // happen until the user explicitly presses Send in that thread.
+  // Bob has no device yet, so nothing can be delivered to him.
+  await page.route(USER_DEVICES, (route) => route.fulfill({ json: { devices: [] } }));
+
+  // Loading the encrypted thread is a GET. A message nobody can receive yet must
+  // not be posted to its messages endpoint, encrypted or otherwise.
   let messagePosts = 0;
   await page.route(ENC_MESSAGES, (route) => {
     if (route.request().method() === "POST") {
@@ -383,18 +386,22 @@ test("New message can start an encrypted thread without posting the draft as pla
   await dialog.getByLabel("Username").fill("bob");
   await dialog.getByLabel("Message").fill("meet at the west gate");
   await encrypted.check();
-  await expect(dialog.getByRole("button", { name: "Continue" })).toBeEnabled();
+  // One Send button, encrypted or not: there is no separate "Continue" step.
+  await expect(dialog.getByRole("button", { name: "Continue" })).toHaveCount(0);
+  const send = dialog.getByRole("button", { name: "Send", exact: true });
+  await expect(send).toBeEnabled();
 
-  await dialog.getByRole("button", { name: "Continue" }).click();
+  await send.click();
   await expect(page).toHaveURL(/\/messages\/enc1\?to=u2$/);
   expect(startBody).toEqual({ recipient_username: "bob", encrypted: true });
   expect(messagePosts).toBe(0);
 
-  // Automatic preparation keeps the modal draft client-side and hands it to the
-  // encrypted composer without sending it.
+  // The message is kept client-side as the thread's draft, with the reason it
+  // was not sent, and nothing was posted.
   await expect(page.getByLabel("Write an encrypted message")).toHaveValue(
     "meet at the west gate",
   );
+  await expect(page.getByText(/Waiting for the other person/)).toBeVisible();
   expect(messagePosts).toBe(0);
 });
 
