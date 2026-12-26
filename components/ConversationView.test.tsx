@@ -12,7 +12,7 @@ vi.mock("@/components/messaging/Composer", () => ({ Composer: () => null }));
 vi.mock("@/components/messaging/ThreadHeader", () => ({ ThreadHeader: () => null }));
 vi.mock("@/components/SignInGate", () => ({ SignInGate: () => null }));
 vi.mock("@/components/messaging/MessageGroup", () => ({ MessageGroup: ({ run }: { run: { messages: { message: { id: string; body: string } }[] } }) => <>{run.messages.map(({ message }) => <p key={message.id}>{message.body}</p>)}</> }));
-vi.mock("@/lib/api", async original => ({ ...await original<typeof import("@/lib/api")>(), api: { getConversationMessages: vi.fn(), markConversationRead: vi.fn(async () => undefined) } }));
+vi.mock("@/lib/api", async original => ({ ...await original<typeof import("@/lib/api")>(), api: { getConversationMessages: vi.fn(), getConversation: vi.fn(async () => { throw new Error("no detail in these tests"); }), markConversationRead: vi.fn(async () => undefined) } }));
 const getMessages = vi.mocked(api.getConversationMessages);
 const message = (n: number) => ({ id: `m${n}`, conversation_id: "conversation", sender_id: "me", body: `message ${n}`, created_at: new Date(Date.UTC(2026, 8, 5, 0, 0, n)).toISOString() });
 const firstPage = Array.from({ length: 100 }, (_, i) => message(100 - i));

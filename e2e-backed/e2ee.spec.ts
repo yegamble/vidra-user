@@ -82,9 +82,11 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
 
   // --- B: sign in and open the conversation. Automatic preparation publishes B's
   // keys so A can claim one without asking B to configure encryption.
+  // B opens the thread by its id alone — no inbox row, no `?to=` hint and no
+  // message yet — which is how a notification link or a reload arrives. The
+  // server names the other participant, so the composer below must still appear.
   await login(pageB, b.email);
-  await pageB.getByRole("link", { name: "Messages" }).first().click();
-  await pageB.getByRole("link", { name: /Encrypted conversation/ }).first().click();
+  await pageB.goto(`/messages/${conversationId}`);
   await expect(pageB).toHaveURL(/\/messages\//);
   await expect(pageB.getByText("End-to-end encrypted")).toBeVisible();
   await expect(pageB.getByLabel("Write an encrypted message")).toBeVisible();

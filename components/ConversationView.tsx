@@ -13,7 +13,7 @@ import { ApiError, api } from "@/lib/api";
 import type { EncryptedMessage, Message } from "@/lib/api";
 import type { DisplayMessage } from "@/lib/messaging/grouping";
 import { SignInGate } from "@/components/SignInGate";
-import { useConversationSummary } from "@/lib/messaging/conversation-cache";
+import { rememberConversations, useConversationSummary } from "@/lib/messaging/conversation-cache";
 
 const POLL_INTERVAL_MS = 10_000;
 const INITIAL_LIMIT = 100;
@@ -146,6 +146,23 @@ function Thread({
       mountedRef.current = false;
     };
   }, []);
+
+  // A thread opened by id alone has no inbox row in memory. Ask the server who
+  // the other participant is, and file the answer where the rail's rows go, so
+  // the header and the encrypted composer get a peer without a `?to=` hint or
+  // an inbound message. A failure leaves the existing fallbacks in place.
+  const hasSummary = summary !== null;
+  useEffect(() => {
+    if (!meId || hasSummary) return;
+    const controller = new AbortController();
+    api
+      .getConversation(conversationId, controller.signal)
+      .then((found) => {
+        if (!controller.signal.aborted) rememberConversations(meId, [found]);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [conversationId, meId, hasSummary]);
 
   // Initial load (and manual retry — retry() resets loading state before bumping
   // reloadKey, so the effect body never calls setState directly).
