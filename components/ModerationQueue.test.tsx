@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   getReportMessages: vi.fn(),
   postReportMessage: vi.fn(),
   replace: vi.fn(),
+  deleteReport: vi.fn(),
+  user: null as { id: string; username: string; role: string } | null,
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -19,6 +21,7 @@ vi.mock("@/lib/api", () => ({
     getReports: mocks.getReports,
     getReport: mocks.getReport,
     resolveReport: mocks.resolveReport,
+    deleteReport: mocks.deleteReport,
     blockVideo: mocks.blockVideo,
     getReportMessages: mocks.getReportMessages,
     postReportMessage: mocks.postReportMessage,
@@ -33,7 +36,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/auth/AuthProvider", () => ({
-  useSession: () => ({ user: { id: "mod-1", username: "mod", role: "moderator" } }),
+  useSession: () => ({ user: mocks.user }),
 }));
 
 const REPORT: Report = {
@@ -51,6 +54,7 @@ const REPORT: Report = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.user = { id: "mod-1", username: "mod", role: "moderator" };
   mocks.getReports.mockResolvedValue({ reports: [REPORT], total: 1, limit: 20, offset: 0 });
   mocks.blockVideo.mockResolvedValue(undefined);
   mocks.getReportMessages.mockResolvedValue({ messages: [], can_reply: true, total: 0, limit: 100, offset: 0 });
@@ -238,6 +242,25 @@ describe("ModerationReport", () => {
 
     expect(await screen.findByText("Took it down")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  it("returns to the queue once an admin deletes the report", async () => {
+    mocks.user = { id: "a-1", username: "ada", role: "admin" };
+    mocks.getReport.mockResolvedValue({ ...REPORT, status: "accepted" });
+    mocks.deleteReport.mockResolvedValue(undefined);
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete this video report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/moderation"));
+  });
+
+  it("sends a signed-out visitor from the alert email back to this report", async () => {
+    mocks.user = null;
+    const { ModerationReport } = await import("./ModerationQueue");
+    render(<ModerationReport reportId="r-1" />);
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toContain("reports%2Fr-1");
+    expect(mocks.getReport).not.toHaveBeenCalled();
   });
 
   it("offers a retry when the report cannot be loaded", async () => {

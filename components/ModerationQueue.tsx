@@ -81,7 +81,11 @@ export function ModerationQueue() {
 // or pages down the list.
 export function ModerationReport({ reportId }: { reportId: string }) {
   return (
-    <RoleGate minRole="moderator" action="review reports">
+    <RoleGate
+      minRole="moderator"
+      action="review reports"
+      returnTo={`/moderation/reports/${encodeURIComponent(reportId)}`}
+    >
       <SingleReport reportId={reportId} />
     </RoleGate>
   );
