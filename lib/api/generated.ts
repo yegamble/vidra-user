@@ -5508,7 +5508,7 @@ export interface paths {
         put?: never;
         /**
          * Mark a conversation read
-         * @description Advances the caller's read watermark in a conversation (idempotent, advance-only). Behind auth. With a body {message_id} the watermark moves to that message (which must belong to the conversation); without a body it moves to the newest message. The inbox derives unread counts from the watermark and the thread exposes the peer's watermark (subject to their read-receipts toggle). Non-participant/unknown conversation → 404.
+         * @description Advances the caller's read watermark in a conversation (idempotent, advance-only). Behind auth. With a body {message_id} the watermark moves to that message (which must belong to the conversation); without a body it moves to the newest message. The inbox derives unread counts from the watermark and the thread exposes the peer's watermark (subject to their read-receipts toggle). It also marks the caller's unread `message` notifications for this conversation read, for encrypted conversations too, so the notification count stops including messages already seen in the thread. Non-participant/unknown conversation → 404.
          */
         post: operations["markConversationRead"];
         delete?: never;
