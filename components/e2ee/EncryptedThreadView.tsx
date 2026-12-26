@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 
 import { HistoryRecovery } from "@/components/e2ee/HistoryRecovery";
 import { DeviceSetup } from "@/components/e2ee/DeviceSetup";
+import { EncryptionDetails } from "@/components/e2ee/EncryptionDetails";
 import { useT } from "@/components/I18nProvider";
 import { useFinePointer } from "@/components/messaging/Composer";
 import { LockIcon } from "@/components/icons";
@@ -12,7 +13,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ApiError, errorMessage } from "@/lib/api";
 import type { EncryptedMessage } from "@/lib/api";
 import {
-  type DeviceFingerprint,
   type LocalDevice,
   getEngine,
 } from "@/lib/e2ee/engine";
@@ -20,7 +20,6 @@ import {
   type DisappearingOption,
   DISAPPEARING_OPTIONS,
   expiresInSeconds,
-  formatSafetyNumber,
 } from "@/lib/e2ee/envelope";
 import { discardEncryptedDraft, draftSnapshot, prepareEncryptedDraft, stashEncryptedDraft, subscribeDrafts } from "@/lib/e2ee/drafts";
 import { onHistoryImported } from "@/lib/e2ee/history-events";
@@ -328,7 +327,7 @@ export function EncryptedThreadView({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-4">
-      <LockHeader recipientId={effectiveRecipientId} />
+      <EncryptionDetails recipientId={effectiveRecipientId} />
 
       {device === "needs-setup" ? (
         <DeviceSetup onReady={onSetupReady} />
@@ -370,101 +369,6 @@ export function EncryptedThreadView({
           </div>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function LockHeader({ recipientId }: { recipientId?: string }) {
-  const t = useT();
-  const [showSafety, setShowSafety] = useState(false);
-  // The sticky ThreadHeader now carries the "End-to-end encrypted" status line
-  // (design §3.7), so this in-body card leads with a plain-language restatement
-  // instead of repeating that exact label — it stays the detailed trust explainer
-  // (what E2EE does and doesn't protect) plus the safety-numbers affordance.
-  return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface-muted/50 p-4">
-      <div className="flex items-center gap-2 text-fg">
-        <LockIcon size={16} />
-        <span className="text-sm font-semibold">Only you two can read this</span>
-      </div>
-      <p className="text-xs text-fg-muted">
-        Only you and the people in this conversation can read these messages. The server still sees
-        who you talk to and when.
-      </p>
-      <div className="flex flex-wrap gap-x-2">
-        <Link href="/settings/devices" className="focus-ring inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent hover:underline">
-          {t("settings.backup.manage")}
-        </Link>
-        <button
-          type="button"
-          onClick={() => setShowSafety((v) => !v)}
-          aria-expanded={showSafety}
-          className="focus-ring min-h-11 rounded-xl px-2 text-sm font-semibold text-accent transition-opacity hover:opacity-80"
-        >
-          {showSafety ? "Hide safety numbers" : "View safety numbers"}
-        </button>
-      </div>
-      {showSafety ? <SafetyNumbers recipientId={recipientId} /> : null}
-    </div>
-  );
-}
-
-function SafetyNumbers({ recipientId }: { recipientId?: string }) {
-  const [mine, setMine] = useState<DeviceFingerprint | null>(null);
-  const [peers, setPeers] = useState<DeviceFingerprint[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const engine = await getEngine();
-        const local = await engine.localFingerprint();
-        const remote = recipientId ? await engine.peerFingerprints(recipientId) : [];
-        if (!active) return;
-        setMine(local);
-        setPeers(remote);
-        setStatus("ready");
-      } catch {
-        if (active) setStatus("error");
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [recipientId]);
-
-  if (status === "loading") {
-    return <p className="text-xs text-fg-muted">Loading safety numbers…</p>;
-  }
-  if (status === "error") {
-    return <p className="text-xs text-danger">Could not load safety numbers.</p>;
-  }
-
-  return (
-    <div className="flex flex-col gap-3 text-xs">
-      <p className="text-fg-muted">
-        Compare these numbers with the other person over a channel you trust (in person, a call). If
-        they match, no one is intercepting. The server could substitute keys for anyone you never
-        verify.
-      </p>
-      {mine ? <FingerprintRow label={`This device (${mine.device_name})`} fp={mine} /> : null}
-      {peers.length === 0 ? (
-        <p className="text-fg-muted">The other person has no devices yet.</p>
-      ) : (
-        peers.map((p) => <FingerprintRow key={p.device_id} label={p.device_name} fp={p} />)
-      )}
-    </div>
-  );
-}
-
-function FingerprintRow({ label, fp }: { label: string; fp: DeviceFingerprint }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="font-medium text-fg">{label}</span>
-      <code className="break-all font-mono text-[11px] text-fg-muted">
-        {formatSafetyNumber(fp.fingerprint)}
-      </code>
     </div>
   );
 }
