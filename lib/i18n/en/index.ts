@@ -12,6 +12,7 @@ import { create } from "./create";
 import { header } from "./header";
 import { home } from "./home";
 import { live } from "./live";
+import { messaging } from "./messaging";
 import { nav } from "./nav";
 import { notifications } from "./notifications";
 import { panels } from "./panels";
@@ -36,7 +37,7 @@ import { watch } from "./watch";
  * Values are plain text. `{name}` placeholders become `t()`'s typed vars; a
  * plural is an object of CLDR forms (`one`, `other`, …) picked by `count`.
  */
-export const EN_NAMESPACES = { a11y, account, admin, analytics, auth, channel, comments, common, create, header, home, live, nav, notifications, panels, playlists, report, search, settings, state, studio, theme, watch };
+export const EN_NAMESPACES = { a11y, account, admin, analytics, auth, channel, comments, common, create, header, home, live, messaging, nav, notifications, panels, playlists, report, search, settings, state, studio, theme, watch };
 
 export const en = {
   ...a11y,
@@ -51,6 +52,7 @@ export const en = {
   ...header,
   ...home,
   ...live,
+  ...messaging,
   ...nav,
   ...notifications,
   ...panels,

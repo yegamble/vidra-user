@@ -22,7 +22,7 @@ vi.mock("@/lib/api", async original => ({
 const getMessages = vi.mocked(api.getConversationMessages);
 const getConversation = vi.mocked(api.getConversation);
 const summary = (id: string, over: Partial<ConversationSummary> = {}): ConversationSummary => ({
-  id, updated_at: "2026-09-05T00:00:00Z", encrypted: true, other_user_id: "ana-id", other_username: "ana",
+  id, kind: "direct", updated_at: "2026-09-05T00:00:00Z", encrypted: true, other_user_id: "ana-id", other_username: "ana",
   other_display_name: "Ana", last_message_body: "", last_message_at: "2026-09-05T00:00:00Z", unread_count: 0, ...over,
 });
 const emptyEncrypted = { limit: 100, offset: 0, envelopes: [] };

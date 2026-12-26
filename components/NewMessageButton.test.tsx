@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   engine.encryptMessage.mockResolvedValue({ sender_device_id: "here", envelopes, skipped: [] });
   vi.spyOn(api, "startConversation").mockResolvedValue({
-    id: "c", other_user_id: "peer", encrypted: true, created_at: "t", updated_at: "t",
+    id: "c", kind: "direct", other_user_id: "peer", encrypted: true, created_at: "t", updated_at: "t",
   });
   vi.spyOn(api, "messageRecovery").mockResolvedValue({ public_key: "" });
   vi.spyOn(api, "sendMessage");

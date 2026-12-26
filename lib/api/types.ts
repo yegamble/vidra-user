@@ -556,6 +556,7 @@ export type ATProtoStatus = Schemas["ATProtoStatus"];
 // --- Messaging --------------------------------------------------------------
 export type Conversation = Schemas["Conversation"];
 export type ConversationSummary = Schemas["ConversationSummary"];
+export type ConversationMember = Schemas["ConversationMember"];
 export type ConversationListResponse = Schemas["ConversationListResponse"];
 export type Message = Schemas["Message"];
 export type DMAttachmentKind = NonNullable<Schemas["DMAttachment"]["kind"]>;
