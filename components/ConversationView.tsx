@@ -14,6 +14,7 @@ import type { EncryptedMessage, Message } from "@/lib/api";
 import type { DisplayMessage } from "@/lib/messaging/grouping";
 import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations, useConversationSummary } from "@/lib/messaging/conversation-cache";
+import { notifyConversationRead, onConversationRevisited } from "@/lib/messaging/thread-events";
 
 const POLL_INTERVAL_MS = 10_000;
 const INITIAL_LIMIT = 100;
@@ -164,6 +165,25 @@ function Thread({
     return () => controller.abort();
   }, [conversationId, meId, hasSummary]);
 
+  // Advance the read watermark, and say so once the server has recorded it:
+  // that write also reads this conversation's message notifications, so the
+  // unread badges refetch. Announced only when the newest message changed since
+  // the last mark, so a quiet thread's 10s poll does not refetch them each time.
+  const newestMarkedRef = useRef<string | undefined>(undefined);
+  const markRead = useCallback(
+    (newestId: string | undefined) => {
+      const fresh = newestId !== newestMarkedRef.current;
+      newestMarkedRef.current = newestId;
+      void api
+        .markConversationRead(conversationId)
+        .then(() => {
+          if (fresh) notifyConversationRead();
+        })
+        .catch(() => {});
+    },
+    [conversationId],
+  );
+
   // Initial load (and manual retry — retry() resets loading state before bumping
   // reloadKey, so the effect body never calls setState directly).
   useEffect(() => {
@@ -176,14 +196,14 @@ function Thread({
           setHasEarlier(res.messages.length === INITIAL_LIMIT);
           setPeerReadId(res.peer_last_read_message_id);
           setEnvelopes(null);
-          void api.markConversationRead(conversationId).catch(() => {});
+          markRead(res.messages[0]?.id);
         } else {
           setEnvelopes(res.envelopes);
           setHasEarlier(res.envelopes.length === INITIAL_LIMIT);
           // An encrypted thread carries an unread badge like any other — the
           // server counts envelopes, not plaintext — so its read watermark has to
           // advance here too, or the badge sticks until a plaintext DM arrives.
-          void api.markConversationRead(conversationId).catch(() => {});
+          markRead(res.envelopes[0]?.id);
         }
         setStatus("ready");
       })
@@ -193,7 +213,7 @@ function Thread({
         setStatus("error");
       });
     return () => controller.abort();
-  }, [conversationId, reloadKey]);
+  }, [conversationId, reloadKey, markRead]);
 
   // Poll page 1 every 10s while visible; merge by id (server wins), advance the
   // read watermark only when at the bottom and focused (never in the background).
@@ -215,22 +235,22 @@ function Thread({
         // The encrypted view reports its own at-bottom state (onAtBottomChange),
         // so the watermark advances under exactly the plaintext rule below.
         setEnvelopes((prev) => mergeEnvelopes(prev, res.envelopes));
-        if (atBottomRef.current && document.hasFocus()) {
-          void api.markConversationRead(conversationId).catch(() => {});
-        }
+        if (atBottomRef.current && document.hasFocus()) markRead(res.envelopes[0]?.id);
         return;
       }
       setMessages((prev) => mergeMessages(prev, [...res.messages].reverse()));
       setPeerReadId(res.peer_last_read_message_id);
-      if (atBottomRef.current && document.hasFocus()) {
-        void api.markConversationRead(conversationId).catch(() => {});
-      }
+      if (atBottomRef.current && document.hasFocus()) markRead(res.messages[0]?.id);
     } catch {
       if (!mountedRef.current) return;
       pollFailuresRef.current += 1;
       if (pollFailuresRef.current >= 2) setOffline(true);
     }
-  }, [conversationId]);
+  }, [conversationId, markRead]);
+
+  // A notification for THIS thread, followed while it is already on screen,
+  // does not change the route — fetch now rather than at the next poll.
+  useEffect(() => onConversationRevisited(conversationId, () => void poll()), [conversationId, poll]);
 
   useEffect(() => {
     if (status !== "ready") return;
