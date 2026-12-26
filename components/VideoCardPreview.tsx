@@ -353,6 +353,7 @@ export function VideoCardPreview({
       {poster ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          data-testid="video-card-preview-poster"
           src={poster}
           alt=""
           loading={posterPriority ? "eager" : "lazy"}
