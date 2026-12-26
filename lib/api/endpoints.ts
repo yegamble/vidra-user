@@ -2148,6 +2148,28 @@ export const api = {
   },
 
   /**
+   * DELETE /api/v1/conversations/{id}/members/{userId} — take a member out of a
+   * group (auth). With the caller's own id it is "leave", open to every member,
+   * after which every route on the conversation is 404 for them; with anyone
+   * else's it is "remove", which only the group's owner_id may do (403).
+   */
+  removeConversationMember: (conversationId: string, userId: string) =>
+    apiRequest<void>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    ),
+
+  /**
+   * PUT /api/v1/conversations/{id}/mute — turn the caller's own notifications
+   * for a group off or on (auth; groups only). Unread still counts while muted.
+   */
+  muteConversation: (conversationId: string, muted: boolean) =>
+    apiRequest<void>(`/api/v1/conversations/${encodeURIComponent(conversationId)}/mute`, {
+      method: "PUT",
+      body: { muted },
+    }),
+
+  /**
    * POST /api/v1/conversations/{id}/read — advance the caller's read watermark
    * (auth, idempotent, advance-only). With `messageId` it pins to that message;
    * without it, to the newest message. Non-participant/unknown → 404.

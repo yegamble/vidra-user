@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/messages", useRouter: () => ({ push: vi.fn() }) }));
@@ -16,6 +16,7 @@ vi.mock("@/lib/api", () => ({
 
 import { api } from "@/lib/api";
 import type { ConversationSummary } from "@/lib/api";
+import { notifyConversationChanged } from "@/lib/messaging/thread-events";
 import { ConversationRail } from "./ConversationRail";
 
 const member = (id: string, name: string, has_avatar = true) => ({ user_id: id, username: id, display_name: name, has_avatar });
@@ -78,4 +79,20 @@ it("shows a neutral group mark, not a stranger's face, when everyone else has le
   expect(await screen.findByText("Just you")).toBeTruthy();
   expect(container.querySelector("li img")).toBeNull();
   expect(container.querySelector("li svg")).toBeTruthy();
+});
+
+// The rail keeps every row it has loaded, so a group the reader just left, or
+// muted from its thread, would stay as it was until the page was reloaded.
+it("drops a row the reader is no longer in, and redraws one that changed, when the thread says so", async () => {
+  inbox(group({ title: "Launch crew" }), group({ id: "g2", title: "Book club" }));
+  render(<ConversationRail titleAsH1 />);
+  await screen.findByText("Launch crew");
+  act(() => notifyConversationChanged("g2", group({ id: "g2", title: "Book club", muted: true })));
+  expect(screen.getByLabelText("Muted")).toBeTruthy();
+  // The server no longer lists the group either, and counts one conversation fewer.
+  inbox(group({ id: "g2", title: "Book club", muted: true }));
+  await act(async () => notifyConversationChanged("g1", null));
+  expect(screen.queryByText("Launch crew")).toBeNull();
+  expect(rows()).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Load more conversations" })).toBeNull();
 });

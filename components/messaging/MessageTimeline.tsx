@@ -22,6 +22,7 @@ export function MessageTimeline({
   peerReadId,
   unreadCount = 0,
   otherName,
+  group = false,
   onDeleted,
   onRetry,
   onDiscard,
@@ -36,6 +37,8 @@ export function MessageTimeline({
   peerReadId?: string;
   unreadCount?: number;
   otherName: string;
+  /** A group thread: name each incoming run's sender. */
+  group?: boolean;
   onDeleted: (id: string) => void;
   onRetry: (clientId: string) => void;
   onDiscard: (clientId: string) => void;
@@ -184,6 +187,7 @@ export function MessageTimeline({
                     <MessageGroup
                       run={item}
                       otherName={otherName}
+                      showSender={group}
                       onDeleted={onDeleted}
                       onRetry={onRetry}
                       onDiscard={onDiscard}

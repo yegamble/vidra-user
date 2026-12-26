@@ -4,17 +4,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSession } from "@/components/auth/AuthProvider";
 import { EncryptedThreadView } from "@/components/e2ee/EncryptedThreadView";
+import { useT } from "@/components/I18nProvider";
 import { Composer } from "@/components/messaging/Composer";
+import { GroupInfo } from "@/components/messaging/GroupInfo";
 import { MessageTimeline } from "@/components/messaging/MessageTimeline";
 import { ThreadHeader } from "@/components/messaging/ThreadHeader";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 import { ApiError, api } from "@/lib/api";
-import type { EncryptedMessage, Message } from "@/lib/api";
+import type { ConversationSummary, EncryptedMessage, Message } from "@/lib/api";
 import type { DisplayMessage } from "@/lib/messaging/grouping";
 import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations, useConversationSummary } from "@/lib/messaging/conversation-cache";
-import { notifyConversationRead, onConversationRevisited } from "@/lib/messaging/thread-events";
+import { conversationName, isGroup, otherMembers } from "@/lib/messaging/groups";
+import { notifyConversationChanged, notifyConversationRead, onConversationRevisited } from "@/lib/messaging/thread-events";
 
 const POLL_INTERVAL_MS = 10_000;
 const INITIAL_LIMIT = 100;
@@ -107,8 +110,11 @@ function Thread({
   unreadCount?: number;
 }) {
   const { user } = useSession();
+  const t = useT();
   const meId = user?.id;
   const summary = useConversationSummary(conversationId, meId);
+  const group = isGroup(summary);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [status, setStatus] = useState<Status>("loading");
   const [notFound, setNotFound] = useState(false);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
@@ -209,7 +215,10 @@ function Thread({
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+        if (err instanceof ApiError && err.status === 404) {
+          setNotFound(true);
+          notifyConversationChanged(conversationId, null);
+        }
         setStatus("error");
       });
     return () => controller.abort();
@@ -241,8 +250,16 @@ function Thread({
       setMessages((prev) => mergeMessages(prev, [...res.messages].reverse()));
       setPeerReadId(res.peer_last_read_message_id);
       if (atBottomRef.current && document.hasFocus()) markRead(res.messages[0]?.id);
-    } catch {
+    } catch (err) {
       if (!mountedRef.current) return;
+      // Someone who left a group, or was removed from it, gets 404 from every
+      // route. That is not a lost connection: stop polling, say so, drop the row.
+      if (err instanceof ApiError && err.status === 404) {
+        setNotFound(true);
+        setStatus("error");
+        notifyConversationChanged(conversationId, null);
+        return;
+      }
       pollFailuresRef.current += 1;
       if (pollFailuresRef.current >= 2) setOffline(true);
     }
@@ -380,9 +397,19 @@ function Thread({
     [messages, pending],
   );
 
+  // The group changed from its info panel: the header reads the cached row,
+  // and the inbox rail is told, since it holds its own copy (null: left).
+  const onGroupChange = useCallback(
+    (next: ConversationSummary | null) => {
+      if (next && meId) rememberConversations(meId, [next]);
+      notifyConversationChanged(conversationId, next);
+    },
+    [conversationId, meId],
+  );
+
   const encrypted = status === "ready" && envelopes !== null;
   const other = messages.find((m) => m.sender_id !== meId);
-  const otherName = summary?.other_display_name || summary?.other_username || other?.sender_display_name || other?.sender_username || "Conversation";
+  const otherName = (summary && conversationName(summary, meId, t)) || other?.sender_display_name || other?.sender_username || "Conversation";
   const otherUsername = summary?.other_username || other?.sender_username;
   const otherUserId = summary?.other_user_id || other?.sender_id || recipientHint;
 
@@ -393,7 +420,13 @@ function Thread({
         username={otherUsername}
         otherUserId={otherUserId}
         encrypted={encrypted}
+        group={summary && group
+          ? { members: otherMembers(summary, meId), count: summary.members?.length ?? 0, onInfo: () => setInfoOpen(true) }
+          : undefined}
       />
+      {infoOpen && summary && group && meId ? (
+        <GroupInfo conversation={summary} meId={meId} onChange={onGroupChange} onClose={() => setInfoOpen(false)} />
+      ) : null}
 
       {offline ? (
         <div
@@ -442,7 +475,8 @@ function Thread({
             earlierError={earlierError}
             onLoadEarlier={loadEarlier}
             meId={meId}
-            peerReadId={peerReadId}
+            peerReadId={group ? undefined : peerReadId}
+            group={group}
             unreadCount={unreadCount}
             otherName={otherName}
             onDeleted={onDeleted}

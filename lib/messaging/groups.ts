@@ -1,5 +1,6 @@
+import { ApiError } from "@/lib/api";
 import type { ConversationMember, ConversationSummary } from "@/lib/api";
-import type { Translate } from "@/lib/i18n";
+import type { PlainMessageKey, Translate } from "@/lib/i18n";
 
 // How many of a nameless group's members are spelled out before "and N others".
 const NAMED = 3;
@@ -26,4 +27,22 @@ export function conversationName(c: ConversationSummary, meId: string | undefine
   const names = others.slice(0, NAMED).map(memberName).join(", ");
   const count = others.length - NAMED;
   return count > 0 ? t("messaging.group.namesMore", { names, count }) : names;
+}
+
+/**
+ * A short sentence for a failed group action, never the server's own text.
+ * `byStatus` says what a status means for THIS action: a 403 is "not the owner"
+ * on a removal and "blocked" on an add, so no single table can hold both.
+ */
+export function groupErrorMessage(
+  err: unknown,
+  t: Translate,
+  byStatus: Partial<Record<number, PlainMessageKey>> = {},
+): string {
+  const status = err instanceof ApiError ? err.status : 0;
+  const fallback: PlainMessageKey =
+    status === 429 ? "messaging.group.error.rateLimited"
+    : status === 404 ? "messaging.group.error.gone"
+    : "messaging.group.error.generic";
+  return t(byStatus[status] ?? fallback);
 }

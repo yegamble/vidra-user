@@ -21,6 +21,7 @@ import { relativeTime } from "@/lib/format";
 import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations } from "@/lib/messaging/conversation-cache";
 import { conversationName, isGroup, memberName, otherMembers } from "@/lib/messaging/groups";
+import { onConversationChanged } from "@/lib/messaging/thread-events";
 
 type Status = "loading" | "error" | "ready";
 
@@ -165,6 +166,19 @@ function Rail({
   }, [refresh]);
 
   useEffect(() => { void restoreEncryptedDrafts(); }, []);
+
+  // A thread changed its own conversation (a group muted, a member removed) or
+  // the reader is out of it (null). Rows here are only ever merged, never
+  // dropped, so without this a group just left would stay listed until reload.
+  // A dropped row also changes the total the pager counts against: refetch it.
+  useEffect(
+    () =>
+      onConversationChanged((id, next) => {
+        setItems(previous => (next ? previous.map(c => (c.id === id ? next : c)) : previous.filter(c => c.id !== id)));
+        if (!next) void refresh();
+      }),
+    [refresh],
+  );
 
   // Each draft's conversation is asked for once. One that is gone stays out.
   useEffect(() => {
