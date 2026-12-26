@@ -406,6 +406,7 @@ function Thread({
               envelopes={envelopes}
               recipientId={otherUserId}
               myUserId={meId ?? ""}
+              peerName={summary || other ? otherName : undefined}
               onAtBottomChange={setAtBottom}
               hasEarlier={hasEarlier}
               loadingEarlier={loadingEarlier}
