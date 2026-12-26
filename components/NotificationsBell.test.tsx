@@ -10,7 +10,8 @@ vi.mock("next/navigation", async () => (await import("@/lib/test-navigation")).n
 vi.mock("@/components/auth/AuthProvider", () => ({
   useSession: () => ({ status: "authed", user: { id: "u1", role: "user" } }),
 }));
-vi.mock("@/lib/unread-notification-count", () => ({
+vi.mock("@/lib/unread-notification-count", async original => ({
+  ...await original<typeof import("@/lib/unread-notification-count")>(),
   fetchUnreadNotificationCount: () => Promise.resolve(mocks.count),
 }));
 
