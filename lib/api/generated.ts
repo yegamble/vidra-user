@@ -5382,7 +5382,7 @@ export interface paths {
         put?: never;
         /**
          * Start (or get) a direct conversation
-         * @description Returns the 1:1 conversation with the recipient, creating it if it does not exist (idempotent). Behind auth. Messaging yourself is 422; an unknown recipient is 404. Pass {encrypted: true} to start the pair's ENCRYPTED conversation instead — a distinct thread whose type is immutable and which stores only opaque per-device ciphertext envelopes (see the E2EE endpoints; the server holds no keys and cannot decrypt).
+         * @description Returns the 1:1 conversation with the recipient, creating it if it does not exist (idempotent). Behind auth. Messaging yourself is 422; an unknown recipient is 404. Pass {encrypted: true} to start the pair's ENCRYPTED conversation instead — a distinct thread whose type is immutable and which stores only opaque per-device ciphertext envelopes (see the E2EE endpoints; the server holds no keys and cannot decrypt). Starting a conversation sends nothing and notifies nobody: it is not listed in either participant's inbox until a message is sent, and until then its created_at and updated_at read as the time of the request, so neither participant can tell that the other opened it.
          *
          *     Gated by the instance's messaging_enabled setting (403 feature_disabled while off); {encrypted: true} is additionally gated by messaging_e2ee_enabled. Read GET /api/v1/instance features.messaging and features.messaging_e2ee to hide the affordances in lock-step.
          */
@@ -5402,7 +5402,7 @@ export interface paths {
         };
         /**
          * List my conversations
-         * @description Returns the caller's conversations, most-recently-active first, each with the other participant and a last-message preview. Behind auth. Paginated via limit (1–100, default 20) and offset.
+         * @description Returns the caller's conversations, most-recently-active first, each with the other participant and a last-message preview. Behind auth. Paginated via limit (1–100, default 20) and offset. A conversation appears here, and counts toward total, only once a message has been sent in it: one that was opened and left unwritten is listed for neither participant (it stays readable by id), and one whose messages have all since expired or been deleted stays listed.
          */
         get: operations["listConversations"];
         put?: never;
@@ -5422,7 +5422,7 @@ export interface paths {
         };
         /**
          * Get one conversation
-         * @description Returns one of the caller's conversations in the same projection as the inbox list: the other participant, the last-message preview and the caller's unread count. Behind auth. Use it to name the other participant of a thread opened by id alone (a notification link, a bookmark, a reload) instead of depending on which inbox pages are loaded. A conversation with no message yet is still returned to its participants. Non-participant/unknown conversation → 404.
+         * @description Returns one of the caller's conversations in the same projection as the inbox list: the other participant, the last-message preview and the caller's unread count. Behind auth. Use it to name the other participant of a thread opened by id alone (a notification link, a bookmark, a reload) instead of depending on which inbox pages are loaded. A conversation with no message yet is still returned to its participants, with updated_at and last_message_at reading as the time of the request. Non-participant/unknown conversation → 404.
          */
         get: operations["getConversation"];
         put?: never;

@@ -107,7 +107,7 @@ export function MessageBubble({
       title={abs}
       className={cn(
         "max-w-full rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-normal",
-        mediaOnly ? "overflow-hidden p-0" : mine ? "bg-accent text-accent-fg" : "bg-surface-muted text-fg",
+        mediaOnly ? "overflow-hidden p-0" : mine ? "bg-accent text-accent-fg" : "bg-surface-strong text-fg",
         pending && "opacity-60",
       )}
     >

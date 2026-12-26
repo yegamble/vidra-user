@@ -62,7 +62,8 @@ const SECTIONS: Section[] = [
 ];
 
 function isActive(pathname: string, href: string): boolean {
-  if (href === "/moderation") return pathname === "/moderation";
+  // "Queues" stays lit on a single report, which lives under it.
+  if (href === "/moderation") return pathname === href || pathname.startsWith("/moderation/reports/");
   // "Blocked videos" stays lit on its Local/Remote sub-routes.
   if (href === "/moderation/blocked") return pathname.startsWith("/moderation/blocked");
   return pathname === href || pathname.startsWith(`${href}/`);

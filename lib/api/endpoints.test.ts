@@ -1145,6 +1145,11 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/reports?status=resolved");
   });
 
+  it("getReport reads one report by id", async () => {
+    await api.getReport("r1");
+    expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/reports/r1");
+  });
+
   it("resolveReport POSTs the status + note to the resolve endpoint", async () => {
     await api.resolveReport("r1", { status: "accepted", note: "spam" });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

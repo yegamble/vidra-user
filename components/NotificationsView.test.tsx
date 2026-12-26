@@ -41,7 +41,7 @@ describe("describeNotification", () => {
     }
   });
 
-  it("renders report_message for staff as the reporter writing, linking to the queue", () => {
+  it("renders report_message for staff as the reporter writing, linking to that report", () => {
     const { lead, rest, href } = describeNotification(
       notif({
         type: "report_message",
@@ -52,10 +52,10 @@ describe("describeNotification", () => {
     );
     expect(lead).toBe("bob");
     expect(rest).toBe(" sent a message about their video report");
-    expect(href).toBe("/moderation");
+    expect(href).toBe("/moderation/reports/r-1");
   });
 
-  it("renders new_report as the reporter filing a report, linking to the admin queue", () => {
+  it("renders new_report as the reporter filing a report, linking to that report", () => {
     const { lead, rest, href } = describeNotification(
       notif({
         type: "new_report",
@@ -67,7 +67,7 @@ describe("describeNotification", () => {
     );
     expect(lead).toBe("bob");
     expect(rest).toContain("reported a video");
-    expect(href).toBe("/admin");
+    expect(href).toBe("/moderation/reports/r-1");
   });
 
   // The regression this slice exists for: a reply used to notify only the
@@ -311,7 +311,7 @@ describe("describeNotification is exhaustive over the type union", () => {
     comment_mention: { href: "/videos/v-1", rest: /mentioned you/ },
     message: { href: "/messages/conv-1", rest: /sent you a message/ },
     new_video: { href: "/videos/v-1", rest: /published/ },
-    new_report: { href: "/admin", rest: /reported a/ },
+    new_report: { href: "/moderation", rest: /reported a/ },
     new_registration_request: {
       href: "/admin/registration-requests",
       rest: /waiting for approval/,
