@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConversationView } from "./ConversationView";
 import { ApiError, api, type ConversationSummary } from "@/lib/api";
+import { notifyConversationRevisited, onConversationRead } from "@/lib/messaging/thread-events";
 
 const session = vi.hoisted(() => ({ status: "authed", user: { id: "me" } }));
 vi.mock("@/components/auth/AuthProvider", () => ({ useSession: () => session }));
@@ -52,5 +53,34 @@ describe("opening a thread by id alone", () => {
     getConversation.mockRejectedValue(new ApiError({ status: 404, code: "not_found", message: "not found" }));
     render(<ConversationView conversationId="cold-3" recipientHint="hinted" />);
     expect(await screen.findByText("recipient:hinted")).toBeTruthy();
+  });
+});
+
+// The notification link for the thread already on screen does not change the
+// route, so the thread has to be told; and the badge can only drop once the
+// thread has actually been marked read.
+describe("a thread that is already open", () => {
+  it("fetches at once when its notification is followed, instead of waiting for the next poll", async () => {
+    getMessages.mockResolvedValue(emptyEncrypted);
+    getConversation.mockResolvedValue(summary("open-1"));
+    render(<ConversationView conversationId="open-1" />);
+    await screen.findByText("recipient:ana-id");
+    const before = getMessages.mock.calls.length;
+    act(() => notifyConversationRevisited("open-1"));
+    await waitFor(() => expect(getMessages.mock.calls.length).toBe(before + 1));
+    // Another thread's notification is not this thread's business.
+    act(() => notifyConversationRevisited("someone-else"));
+    expect(getMessages.mock.calls.length).toBe(before + 1);
+  });
+
+  it("announces that it was read once the server has recorded it", async () => {
+    const read = vi.fn();
+    const off = onConversationRead(read);
+    getMessages.mockResolvedValue({ limit: 100, offset: 0, envelopes: [{ id: "e1", conversation_id: "open-2", sender_user_id: "ana-id", sender_device_id: "d", recipient_device_id: "mine", message_type: 1, ciphertext: "x", created_at: "2026-09-05T00:00:00Z" }] } as never);
+    getConversation.mockResolvedValue(summary("open-2"));
+    render(<ConversationView conversationId="open-2" />);
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect(vi.mocked(api.markConversationRead)).toHaveBeenCalledWith("open-2");
+    off();
   });
 });

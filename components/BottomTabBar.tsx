@@ -14,7 +14,7 @@ import {
   PlusSquareIcon,
   SearchIcon,
 } from "@/components/icons";
-import { fetchUnreadNotificationCount } from "@/lib/unread-notification-count";
+import { fetchUnreadNotificationCount, useUnreadRefreshStamp } from "@/lib/unread-notification-count";
 import { isStandaloneRoute } from "@/lib/app-shell";
 import type { PlainMessageKey } from "@/lib/i18n";
 
@@ -76,6 +76,7 @@ export function BottomTabBar() {
   const t = useT();
   const { status } = useSession();
   const [unread, setUnread] = useState(0);
+  const refreshStamp = useUnreadRefreshStamp();
   const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
@@ -83,7 +84,7 @@ export function BottomTabBar() {
     // below so a stale count can never render after sign-out.
     if (status !== "authed") return;
     let live = true;
-    fetchUnreadNotificationCount(pathname)
+    fetchUnreadNotificationCount(`${pathname}#${refreshStamp}`)
       .then((n) => {
         if (live) setUnread(n);
       })
@@ -93,7 +94,7 @@ export function BottomTabBar() {
     return () => {
       live = false;
     };
-  }, [status, pathname]);
+  }, [status, pathname, refreshStamp]);
 
   if (isStandaloneRoute(pathname)) {
     return null;

@@ -14,7 +14,8 @@ import {
 import { Spinner } from "@/components/ui/Spinner";
 import { api } from "@/lib/api";
 import type { Notification } from "@/lib/api";
-import { fetchUnreadNotificationCount } from "@/lib/unread-notification-count";
+import { fetchUnreadNotificationCount, useUnreadRefreshStamp } from "@/lib/unread-notification-count";
+import { notifyConversationRevisited } from "@/lib/messaging/thread-events";
 
 // How many recent notifications the popover shows; the full list lives on
 // /notifications ("See all notifications").
@@ -37,6 +38,7 @@ export function NotificationsBell() {
   const { status } = useSession();
   const pathname = usePathname();
   const [count, setCount] = useState(0);
+  const refreshStamp = useUnreadRefreshStamp();
   const [open, setOpen] = useState(false);
   const [panelStatus, setPanelStatus] = useState<PanelStatus>("loading");
   const [items, setItems] = useState<Notification[]>([]);
@@ -47,7 +49,7 @@ export function NotificationsBell() {
   useEffect(() => {
     if (status !== "authed") return;
     let live = true;
-    fetchUnreadNotificationCount(pathname)
+    fetchUnreadNotificationCount(`${pathname}#${refreshStamp}`)
       .then((n) => {
         if (live) setCount(n);
       })
@@ -57,7 +59,7 @@ export function NotificationsBell() {
     return () => {
       live = false;
     };
-  }, [status, pathname]);
+  }, [status, pathname, refreshStamp]);
 
   // Route changes (following a notification, or any other navigation) close
   // the popover quietly — adjusted during render (the React-recommended
@@ -135,6 +137,16 @@ export function NotificationsBell() {
     });
   }
 
+  // Following a notification closes the popover here, not on the route change:
+  // the target may be the page already showing (a message for the thread that
+  // is open), where the route never changes. That thread is told to fetch now.
+  function follow(n: Notification, href: string) {
+    markReadQuietly(n);
+    setOpen(false);
+    if (n.conversation_id) notifyConversationRevisited(n.conversation_id);
+    if (href === pathname) buttonRef.current?.focus();
+  }
+
   return (
     <div className="relative">
       <button
@@ -195,7 +207,7 @@ export function NotificationsBell() {
                     <li key={n.id}>
                       <Link
                         href={href}
-                        onClick={() => markReadQuietly(n)}
+                        onClick={() => follow(n, href)}
                         className={
                           "focus-ring flex items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-muted " +
                           (n.read ? "" : "bg-surface-muted")
