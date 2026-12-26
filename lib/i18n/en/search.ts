@@ -22,6 +22,7 @@ export const search = {
   "search.typeVideo": "Video",
   "search.typeChannel": "Channel",
   "search.typeTag": "Tag",
+  "search.corrected": "Showing results for “{corrected}”. Nothing matched “{query}”.",
   "search.personalizedHint": "Results are personalized for you.",
   "search.end": "End of results.",
   "search.endRefine": "End of results. Narrow your search to see more.",

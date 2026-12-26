@@ -17,6 +17,7 @@ export const search = {
   "search.typeVideo": "Vidéo",
   "search.typeChannel": "Chaîne",
   "search.typeTag": "Tag",
+  "search.corrected": "Résultats pour «\u00a0{corrected}\u00a0». Rien ne correspond à «\u00a0{query}\u00a0».",
   "search.personalizedHint": "Les résultats sont personnalisés pour vous.",
   "search.end": "Fin des résultats.",
   "search.endRefine": "Fin des résultats. Précisez votre recherche pour en voir d’autres.",
