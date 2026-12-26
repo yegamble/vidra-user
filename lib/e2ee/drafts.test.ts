@@ -6,9 +6,11 @@ import { IndexedDBStore } from "./store";
 import {
   __resetEncryptedDraftsForTest,
   discardEncryptedDraft,
+  draftBodies,
   draftSnapshot,
   prepareEncryptedDraft,
   readEncryptedDraft,
+  restoreEncryptedDrafts,
   stashEncryptedDraft,
 } from "./drafts";
 
@@ -36,6 +38,19 @@ describe("secure drafts after a reload", () => {
     __resetEncryptedDraftsForTest();
     await prepareEncryptedDraft("c1");
     expect(readEncryptedDraft("c1")).toBeUndefined();
+  });
+  it("lists every conversation holding unsent text, including after a reload", async () => {
+    await prepareEncryptedDraft("c/2");
+    stashEncryptedDraft("c/2", "second");
+    stashEncryptedDraft("c3", "", "1h");
+    expect([...draftBodies()]).toEqual([["c1", body], ["c/2", "second"]]);
+    __resetEncryptedDraftsForTest();
+    expect(draftBodies().size).toBe(0);
+    await restoreEncryptedDrafts();
+    expect(new Map(draftBodies())).toEqual(new Map([["c1", body], ["c/2", "second"]]));
+    setE2EEUser(null);
+    await restoreEncryptedDrafts();
+    expect(draftBodies().size).toBe(0);
   });
   it("rejects a ciphertext copied into another conversation and clears on account change", async () => {
     const sealed = sessionStorage.getItem(sessionStorage.key(0)!)!;
