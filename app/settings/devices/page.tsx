@@ -10,8 +10,9 @@ export default function DevicesPage() {
         title="Encrypted-messaging devices"
         description={
           <>
-            Each device you use encrypted messaging on has its own keys. Compare a device&rsquo;s
-            safety number with the other person out of band to verify no one is intercepting.
+            Each device you use encrypted messaging on has its own keys. You can compare a
+            device&rsquo;s safety number with the other person over a channel you trust to check
+            that you are both shown the same devices.
           </>
         }
       />

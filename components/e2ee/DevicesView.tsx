@@ -218,7 +218,8 @@ function DeviceRow({
       {armed ? (
         <p className="text-xs text-fg-muted">
           Transfer your history before removing this device. Removing it permanently deletes the
-          encrypted messages stored for it on the server. Encrypted backups and copies on other devices may remain.
+          encrypted messages stored for it on the server, and the messages it sent also disappear
+          from the other person&rsquo;s conversation. Encrypted backups and copies on other devices may remain.
         </p>
       ) : null}
       <div className="flex flex-col gap-0.5">
