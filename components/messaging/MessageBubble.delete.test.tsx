@@ -28,7 +28,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-// Deleting removes the message for both people and cannot be undone, and the
+// Deleting removes the message for everyone in the chat and cannot be undone, and the
 // control sits a few pixels from the bubble on a touch screen.
 describe("deleting a message", () => {
   it("asks first, and deletes nothing when cancelled", async () => {
@@ -36,7 +36,9 @@ describe("deleting a message", () => {
     show();
     fireEvent.click(screen.getByRole("button", { name: "Delete this message" }));
     const dialog = within(screen.getByRole("dialog", { name: "Delete this message?" }));
-    expect(dialog.getByText(/for both of you/)).toBeTruthy();
+    // A chat can hold more than two people, so the warning names everyone in it.
+    expect(dialog.getByText(/for everyone in this chat/)).toBeTruthy();
+    expect(dialog.queryByText(/both of you/)).toBeNull();
     expect(del).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
