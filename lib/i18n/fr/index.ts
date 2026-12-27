@@ -12,6 +12,7 @@ import { create } from "./create";
 import { header } from "./header";
 import { home } from "./home";
 import { live } from "./live";
+import { messaging } from "./messaging";
 import { nav } from "./nav";
 import { notifications } from "./notifications";
 import { panels } from "./panels";
@@ -47,6 +48,7 @@ export const FR_NAMESPACES = {
   header,
   home,
   live,
+  messaging,
   nav,
   notifications,
   panels,
@@ -73,6 +75,7 @@ export const fr = {
   ...header,
   ...home,
   ...live,
+  ...messaging,
   ...nav,
   ...notifications,
   ...panels,

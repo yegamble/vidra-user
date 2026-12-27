@@ -1395,6 +1395,11 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?limit=20");
   });
 
+  it("getConversations asks for group conversations only when told to", async () => {
+    await api.getConversations({ limit: 20, includeGroups: true });
+    expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?include_groups=true&limit=20");
+  });
+
   it("sendMessage POSTs the body to a conversation's messages", async () => {
     await api.sendMessage("c1", "hi");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

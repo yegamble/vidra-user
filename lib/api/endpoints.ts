@@ -2033,10 +2033,15 @@ export const api = {
     return apiRequest<Conversation>("/api/v1/conversations", { method: "POST", body });
   },
 
-  /** GET /api/v1/me/conversations — the caller's inbox, most-recently-active first (auth). */
-  getConversations: (params: PageParams = {}, signal?: AbortSignal) =>
+  /**
+   * GET /api/v1/me/conversations — the caller's inbox, most-recently-active
+   * first (auth). The server leaves group conversations out, and out of total,
+   * unless `includeGroups` asks for them: a caller that does not render a group
+   * would otherwise show one as a pair.
+   */
+  getConversations: (params: PageParams & { includeGroups?: boolean } = {}, signal?: AbortSignal) =>
     apiRequest<ConversationListResponse>("/api/v1/me/conversations", {
-      query: pageQuery(params),
+      query: { include_groups: params.includeGroups || undefined, ...pageQuery(params) },
       signal,
     }),
 
