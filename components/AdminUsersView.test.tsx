@@ -831,6 +831,15 @@ describe("AdminUsersView as a moderator", () => {
     );
   });
 
+  it("opens an ordinary account's history on demand, and never offers a staff one", async () => {
+    render(<AdminUsersView />);
+    await screen.findAllByText("uma");
+    expect(mocks.listAccountSanctions).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Enforcement history: staffer" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Enforcement history: uma" }));
+    await waitFor(() => expect(mocks.listAccountSanctions).toHaveBeenCalledWith("user-1", expect.anything()));
+  });
+
   it("cannot ban staff and shows a banned user's reason", async () => {
     render(<AdminUsersView />);
     await screen.findAllByText("staffer");

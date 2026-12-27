@@ -226,7 +226,11 @@ function UsersList({
   const onUpdated = useCallback(
     (updated: AdminUser) => {
       const previous = users.find((user) => user.id === updated.id);
-      if (previous?.role !== updated.role || previous?.is_active !== updated.is_active) {
+      if (
+        previous?.role !== updated.role ||
+        previous?.is_active !== updated.is_active ||
+        previous?.suspended_until !== updated.suspended_until
+      ) {
         // The account may move between groups and another row may enter the page.
         reload();
       } else {
@@ -1064,7 +1068,8 @@ function UserDetail({
           {error ? <p className="px-1 text-sm text-danger">{error}</p> : null}
         </div>
 
-        {/* Right column: real facts only. */}
+        {/* Right column: real facts, then what staff have done. */}
+        <div className="flex flex-col gap-3.5">
         <dl className="divide-y divide-border-subtle overflow-hidden rounded-2xl bg-surface-muted">
           <Fact k={t("admin.users.col.role")} v={<RolePill role={user.role} />} />
           <Fact
@@ -1113,9 +1118,10 @@ function UserDetail({
             v={user.bypass_quarantine ? t("admin.users.fact.exempt") : t("admin.users.fact.standard")}
           />
         </dl>
+        {/* Core refuses a moderator the history of a staff account. */}
+        {!deleted && (viewerIsAdmin || canBan) ? <EnforcementHistory user={user} /> : null}
+        </div>
       </div>
-
-      {deleted ? null : <EnforcementHistory user={user} canAct={canBan || (viewerIsAdmin && !isSelf)} />}
     </div>
   );
 }
@@ -1155,6 +1161,8 @@ function UserRow({
   // Two-step permanent delete: an explicit arm click, then a type-the-username
   // confirmation (the same double-confirm as the self-serve delete).
   const [deleteArmed, setDeleteArmed] = useState(false);
+  // Opened on demand: a page of cards must not fetch a history each.
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
   // A moderator may only ban/unban ordinary accounts (core: 403 otherwise).
   const canBan = guard.allowed && (viewerIsAdmin || (user.role === "user" && !user.is_owner));
@@ -1312,6 +1320,20 @@ function UserRow({
       ) : null}
 
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+      {!deleted && (viewerIsAdmin || canBan) ? (
+        <div className="mt-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label={`${t("admin.enforce.history")}: ${user.username}`}
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen((open) => !open)}
+          >
+            {t("admin.enforce.history")}
+          </Button>
+          {historyOpen ? <EnforcementHistory user={user} /> : null}
+        </div>
+      ) : null}
     </article>
   );
 }

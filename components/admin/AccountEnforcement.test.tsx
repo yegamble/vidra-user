@@ -126,7 +126,7 @@ describe("EnforcementHistory", () => {
   it("shows entries, marks staff-only text, and adds a note", async () => {
     const entry = { id: "s1", kind: "suspension", reason: "cool off", internal_note: "third time", hide_content: true, ends_at: LATER, created_at: LATER, created_by: "mo", lifted_at: null, lifted_by: null, acknowledged_at: null };
     mocks.list.mockResolvedValueOnce({ sanctions: [entry] }).mockResolvedValue({ sanctions: [] });
-    render(<EnforcementHistory user={user()} canAct />);
+    render(<EnforcementHistory user={user()} />);
     expect(await screen.findByText("cool off")).toBeTruthy();
     expect(screen.getByText(/third time/).textContent).toContain("Staff only:");
     fireEvent.change(screen.getByLabelText("Add a staff note"), { target: { value: " watch " } });

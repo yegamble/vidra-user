@@ -273,10 +273,12 @@ test("an admin can set and reset a user's storage quota override", async ({ page
 
 test("an admin can suspend and then ban a user", async ({ page }) => {
   await signIn(page, "admin");
+  // Stateful, because the page reloads the list after every change of standing.
+  let alice: Record<string, unknown> = adminUser("u2", "alice", "user");
   await page.route(USERS, (route) =>
     route.fulfill({
       json: {
-        users: [adminUser("u1", "boss", "admin"), adminUser("u2", "alice", "user")],
+        users: [adminUser("u1", "boss", "admin"), alice],
         counts: { all: 2, staff: 1, deactivated: 0, suspended: 0 },
         total: 2,
         limit: 100,
@@ -287,7 +289,12 @@ test("an admin can suspend and then ban a user", async ({ page }) => {
   const sent: unknown[] = [];
   await page.route(/\/admin\/users\/u2\/sanctions$/, (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { sanctions: [] } });
-    sent.push(route.request().postDataJSON());
+    const body = route.request().postDataJSON() as { kind: string; reason: string };
+    sent.push(body);
+    alice =
+      body.kind === "ban"
+        ? { ...alice, is_active: false, suspended_until: null, ban_reason: body.reason, banned_at: "2026-12-01T00:00:00Z" }
+        : { ...alice, suspended_until: "2099-01-01T00:00:00Z" };
     return route.fulfill({ status: 204 });
   });
 

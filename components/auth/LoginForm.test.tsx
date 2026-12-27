@@ -280,6 +280,21 @@ describe("LoginForm (provider sign-up refused for want of the terms)", () => {
   });
 });
 
+it("tells a suspended person when it ends and why", async () => {
+  loginMock.mockRejectedValue(
+    new ApiError({
+      status: 403,
+      code: "account_suspended",
+      message: "this account is suspended",
+      suspendedUntil: "2099-03-04T12:00:00Z",
+      suspensionReason: "posting spam",
+    }),
+  );
+  await signIn("ada");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toMatch(/suspended until .*2099.*Reason: posting spam/);
+});
+
 // Self-service reactivation: login answers 403 `account_deactivated_self` only
 // once the password is proven and the account's OWNER deactivated it. That
 // refusal is the moment to offer the way back, with the credentials already in

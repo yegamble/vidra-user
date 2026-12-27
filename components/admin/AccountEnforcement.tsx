@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
@@ -290,8 +290,9 @@ function SanctionDialog({
 }
 
 /** EnforcementHistory — everything staff did to the account, plus private notes. */
-export function EnforcementHistory({ user, canAct }: { user: AdminUser; canAct: boolean }) {
+export function EnforcementHistory({ user }: { user: AdminUser }) {
   const t = useT();
+  const headingId = useId();
   const [rows, setRows] = useState<AccountSanction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -335,8 +336,8 @@ export function EnforcementHistory({ user, canAct }: { user: AdminUser; canAct: 
   };
 
   return (
-    <section aria-labelledby="enforcement-history" className="rounded-2xl bg-surface-muted p-4">
-      <h3 id="enforcement-history" className="text-[13.5px] font-semibold text-fg">
+    <section aria-labelledby={headingId} className="rounded-2xl bg-surface-muted p-4">
+      <h3 id={headingId} className="text-[13.5px] font-semibold text-fg">
         {t("admin.enforce.history")}
       </h3>
       {error ? (
@@ -370,27 +371,25 @@ export function EnforcementHistory({ user, canAct }: { user: AdminUser; canAct: 
           ))}
         </ul>
       )}
-      {canAct ? (
-        <form
-          className="mt-3 flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (note.trim() && !saving) void addNote();
-          }}
-        >
-          <Textarea
-            label={t("admin.enforce.addNote")}
-            rows={2}
-            maxLength={MAX_NOTE}
-            hint={t("admin.enforce.noteHint")}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <Button type="submit" variant="secondary" size="sm" className="self-start" disabled={saving || !note.trim()}>
-            {t("admin.enforce.saveNote")}
-          </Button>
-        </form>
-      ) : null}
+      <form
+        className="mt-3 flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (note.trim() && !saving) void addNote();
+        }}
+      >
+        <Textarea
+          label={t("admin.enforce.addNote")}
+          rows={2}
+          maxLength={MAX_NOTE}
+          hint={t("admin.enforce.noteHint")}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <Button type="submit" variant="secondary" size="sm" className="self-start" disabled={saving || !note.trim()}>
+          {t("admin.enforce.saveNote")}
+        </Button>
+      </form>
     </section>
   );
 }
