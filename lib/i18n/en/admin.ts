@@ -78,7 +78,7 @@ export const admin = {
   "admin.enforce.changeSuspension": "Change suspension",
   "admin.enforce.endSuspension": "End suspension",
   "admin.enforce.demoteFirst": "Change this administrator's role before warning, suspending or banning them.",
-  "admin.enforce.body.warning": "Emails {username} a warning. It does not restrict their account.",
+  "admin.enforce.body.warning": "Sends {username} a warning by email and in their notifications. It does not restrict their account.",
   "admin.enforce.body.suspension": "Signs {username} out and blocks sign-in until the time is up. The suspension then ends by itself.",
   "admin.enforce.body.change": "Currently suspended until {when}. The new length replaces it and counts from now.",
   "admin.enforce.body.ban": "Signs {username} out, hides their content and blocks sign-in until someone lifts the ban.",

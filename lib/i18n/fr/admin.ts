@@ -143,7 +143,7 @@ export const admin = {
   "admin.enforce.changeSuspension": "Modifier la suspension",
   "admin.enforce.endSuspension": "Terminer la suspension",
   "admin.enforce.demoteFirst": "Changez le rôle de cet administrateur avant de l’avertir, de le suspendre ou de le bannir.",
-  "admin.enforce.body.warning": "Envoie un avertissement par e-mail à {username}. Ne restreint pas son compte.",
+  "admin.enforce.body.warning": "Envoie un avertissement à {username} par e-mail et dans ses notifications. Ne restreint pas son compte.",
   "admin.enforce.body.suspension": "Déconnecte {username} et bloque la connexion jusqu’à la fin du délai. La suspension prend ensuite fin d’elle-même.",
   "admin.enforce.body.change": "Suspension en cours jusqu’au {when}. La nouvelle durée la remplace et commence maintenant.",
   "admin.enforce.body.ban": "Déconnecte {username}, masque son contenu et bloque la connexion jusqu’à la levée du bannissement.",
