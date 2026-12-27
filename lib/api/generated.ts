@@ -417,6 +417,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/appeals/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the action an appeal token was made for
+         * @description For someone who cannot sign in. The token comes from the link in their suspension or ban notice, or from a refused login. It shows that one action and its appeal, never the rest of the record, and opens no session. The mailed token lasts 365 days and the one from login an hour. A POST, so the token stays out of API URLs and request logs.
+         */
+        post: operations["lookupAppealToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/appeals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appeal a suspension or ban without signing in
+         * @description The same one appeal per action as POST /api/v1/me/sanctions/{id}/appeal, with an appeal token (see POST /api/v1/auth/appeals/lookup) instead of a session.
+         */
+        post: operations["appealWithToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/reactivate": {
         parameters: {
             query?: never;
@@ -7412,6 +7452,10 @@ export interface components {
                 suspended_until?: string;
                 /** @description The reason staff gave. Present ONLY on account_suspended. */
                 suspension_reason?: string;
+                /** @description The reason staff gave. Present ONLY on account_banned. */
+                ban_reason?: string;
+                /** @description Opens POST /api/v1/auth/appeals for this one action, for an hour. Present ONLY on account_suspended and account_banned from login, and only when the holder may use it from here. It also shows an appeal already sent. */
+                appeal_token?: string;
                 /**
                  * @description How an outbound mail send failed. Present ONLY on `mail_test_failed` (502).
                  *
@@ -14192,8 +14236,131 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Account is disabled (code `forbidden`, message "account is disabled") — or `account_suspended`, once the password is proven, with `suspended_until` and `suspension_reason` — or, with the stable code `account_deactivated_self`, the account's owner deactivated it and may reactivate it with POST /api/v1/auth/reactivate (same identifier and password); that code is returned only after the password is proven, and only when the reactivation would be accepted, so every other disabled account (suspended, deleted, deactivated by staff or before self-service reactivation existed, or two-factor-enrolled) keeps the generic answer — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
+            /** @description Account is disabled (code `forbidden`, message "account is disabled") — or `account_suspended`, once the password is proven, with `suspended_until` and `suspension_reason` — or `account_banned`, likewise, with `ban_reason`; both carry `appeal_token` when an appeal can be written from here (POST /api/v1/auth/appeals; not for a two-factor account, whose link is in the mail) — or, with the stable code `account_deactivated_self`, the account's owner deactivated it and may reactivate it with POST /api/v1/auth/reactivate (same identifier and password); that code is returned only after the password is proven, and only when the reactivation would be accepted, so every other disabled account (deleted, deactivated by staff or before self-service reactivation existed, or two-factor-enrolled) keeps the generic answer — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    lookupAppealToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The action, with the appeal if one was written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySanction"];
+                };
+            };
+            /** @description The token is invalid or expired, or the record is gone. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing token. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many attempts. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    appealWithToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    message: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Filed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token is invalid or expired. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record is gone. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already appealed, or no longer in force. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing token, or an empty or too long message. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many attempts. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14232,7 +14399,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The password is right but this account cannot be reactivated by its owner (code `forbidden`, message "account is disabled" — identical to login's answer for a disabled account). Contact an administrator. */
+            /** @description The password is right but this account cannot be reactivated by its owner (code `forbidden`, message "account is disabled", whatever the reason; login says more to a suspended or banned account). Contact an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;

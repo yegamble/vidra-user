@@ -41,6 +41,10 @@ export class ApiError extends Error {
   /** When a suspension ends and why, sent ONLY on `account_suspended` (403). */
   readonly suspendedUntil?: string;
   readonly suspensionReason?: string;
+  /** Why staff banned the account, sent ONLY on `account_banned` (403). */
+  readonly banReason?: string;
+  /** Opens /appeal for that one action; on those two codes, when it is offered. */
+  readonly appealToken?: string;
 
   constructor(args: {
     status: number;
@@ -54,6 +58,8 @@ export class ApiError extends Error {
     mailPort?: number;
     suspendedUntil?: string;
     suspensionReason?: string;
+    banReason?: string;
+    appealToken?: string;
   }) {
     super(args.message);
     this.name = "ApiError";
@@ -67,6 +73,8 @@ export class ApiError extends Error {
     this.mailPort = args.mailPort;
     this.suspendedUntil = args.suspendedUntil;
     this.suspensionReason = args.suspensionReason;
+    this.banReason = args.banReason;
+    this.appealToken = args.appealToken;
   }
 }
 
@@ -137,6 +145,8 @@ export function apiErrorFromBody(status: number, text: string, retryAfter?: stri
   let mailPort: number | undefined;
   let suspendedUntil: string | undefined;
   let suspensionReason: string | undefined;
+  let banReason: string | undefined;
+  let appealToken: string | undefined;
   try {
     const body = JSON.parse(text) as Partial<ApiErrorEnvelope>;
     if (body.error) {
@@ -149,6 +159,8 @@ export function apiErrorFromBody(status: number, text: string, retryAfter?: stri
       mailPort = body.error.port;
       suspendedUntil = body.error.suspended_until;
       suspensionReason = body.error.suspension_reason;
+      banReason = body.error.ban_reason;
+      appealToken = body.error.appeal_token;
     }
   } catch {
     // Non-JSON or empty body — keep the generic message.
@@ -165,6 +177,8 @@ export function apiErrorFromBody(status: number, text: string, retryAfter?: stri
     mailPort,
     suspendedUntil,
     suspensionReason,
+    banReason,
+    appealToken,
   });
 }
 

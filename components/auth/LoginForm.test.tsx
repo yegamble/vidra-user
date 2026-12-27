@@ -295,6 +295,25 @@ it("tells a suspended person when it ends and why", async () => {
   expect(alert.textContent).toMatch(/suspended until .*2099.*Reason: posting spam/);
 });
 
+it("offers an appeal when a proven password meets a ban, until the details change", async () => {
+  loginMock.mockRejectedValue(
+    new ApiError({ status: 403, code: "account_banned", message: "this account is banned", banReason: "spam", appealToken: "a.b+c" }),
+  );
+  await signIn("ada");
+  expect((await screen.findByRole("alert")).textContent).toBe("This account is banned. Reason: spam");
+  const link = screen.getByRole("link", { name: "Appeal this decision" });
+  expect(link.getAttribute("href")).toBe("/appeal?token=a.b%2Bc");
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "other" } });
+  expect(screen.queryByRole("link", { name: "Appeal this decision" })).toBeNull();
+});
+
+it("points to the email when no appeal can be written from here", async () => {
+  loginMock.mockRejectedValue(new ApiError({ status: 403, code: "account_banned", message: "this account is banned" }));
+  await signIn("ada");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/banned\. To appeal, use the link in the email/);
+  expect(screen.queryByRole("link", { name: "Appeal this decision" })).toBeNull();
+});
+
 // Self-service reactivation: login answers 403 `account_deactivated_self` only
 // once the password is proven and the account's OWNER deactivated it. That
 // refusal is the moment to offer the way back, with the credentials already in

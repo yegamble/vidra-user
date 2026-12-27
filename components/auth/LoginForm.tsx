@@ -15,6 +15,7 @@ import { useSoftwareBrandHidden } from "@/components/SoftwareBrandProvider";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { LinkButton } from "@/components/ui/LinkButton";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { Spinner } from "@/components/ui/Spinner";
 import { ApiError, api, authApi, errorMessage } from "@/lib/api";
@@ -30,7 +31,18 @@ function suspensionMessage(err: unknown): string {
   const { suspendedUntil, suspensionReason } = err instanceof ApiError ? err : {};
   const until = suspendedUntil ? ` until ${formatDateTime(suspendedUntil)}` : "";
   const why = suspensionReason ? ` Reason: ${suspensionReason}` : "";
-  return `This account is suspended${until}. You can sign in again after that.${why}`;
+  return `This account is suspended${until}. You can sign in again after that.${why}${appealHint(err)}`;
+}
+
+function banMessage(err: unknown): string {
+  const reason = err instanceof ApiError ? err.banReason : undefined;
+  return `This account is banned.${reason ? ` Reason: ${reason}` : ""}${appealHint(err)}`;
+}
+
+// Without a token (a two-factor account, or an older ban) the way in is the
+// link in the notice.
+function appealHint(err: unknown): string {
+  return err instanceof ApiError && err.appealToken ? "" : " To appeal, use the link in the email we sent you about this. If there is no link, contact the people who run this site.";
 }
 
 // LoginForm drives the whole sign-in surface:
@@ -129,6 +141,8 @@ export function LoginForm({
   // anywhere else). An older backend never sends the code, so the offer never
   // appears there. Editing either field withdraws it.
   const [reactivatable, setReactivatable] = useState(false);
+  // Set when a proven password met a suspension or ban that can be appealed.
+  const [appealToken, setAppealToken] = useState<string | null>(null);
   const [reactivating, setReactivating] = useState(false);
   // Synchronous double-submit guard: state updates land after the handler.
   const reactivatingRef = useRef(false);
@@ -193,6 +207,7 @@ export function LoginForm({
     setError(null);
     setVerificationBlocked(null);
     setReactivatable(false);
+    setAppealToken(null);
     setLandingDismissed(true); // a manual attempt supersedes the OAuth landing
     setSubmitting(true);
     try {
@@ -220,6 +235,7 @@ export function LoginForm({
       if (err instanceof ApiError && err.code === "account_deactivated_self") {
         setReactivatable(true);
       }
+      if (err instanceof ApiError && err.appealToken) setAppealToken(err.appealToken);
       const message =
         errorMessage(err, "Something went wrong. Please try again.", {
           // Identifier-neutral: the attempt may have used a username.
@@ -236,6 +252,7 @@ export function LoginForm({
           email_verification_required:
             "Verify your email address first — check your inbox for the verification link, then sign in again.",
           account_suspended: suspensionMessage(err),
+          account_banned: banMessage(err),
           // Only sent once the password is proven and reactivation would succeed.
           account_deactivated_self:
             "This account was deactivated by its owner. If it is yours, you can reactivate it and sign in with the details above.",
@@ -295,6 +312,10 @@ export function LoginForm({
   // Changing the credentials after the offer appeared withdraws it: the offer
   // was made for exactly the pair that proved the password.
   function editCredentials() {
+    if (appealToken) {
+      setAppealToken(null);
+      setError(null);
+    }
     if (reactivatable) {
       setReactivatable(false);
       setError(null);
@@ -469,6 +490,11 @@ export function LoginForm({
 
       {errorBanner}
       {verificationBlocked ? <ResendVerification email={verificationBlocked} /> : null}
+      {appealToken ? (
+        <LinkButton href={`/appeal?token=${encodeURIComponent(appealToken)}`} variant="secondary" size="lg" className="w-full">
+          Appeal this decision
+        </LinkButton>
+      ) : null}
       {reactivatable ? (
         <Button
           type="button"

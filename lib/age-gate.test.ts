@@ -42,7 +42,7 @@ describe("age gate", () => {
   });
 
   it("leaves the sign-in and about pages open, and nothing else", () => {
-    for (const open of ["/login", "/signup", "/about", "/about/instance", "/reset-password", "/verify-email"]) {
+    for (const open of ["/login", "/signup", "/about", "/about/instance", "/reset-password", "/verify-email", "/appeal"]) {
       expect(ageGateExempt(open), open).toBe(true);
     }
     for (const gated of ["/", "/aboutus", "/videos/abc", "/embed/abc", "/w/abc", null]) {

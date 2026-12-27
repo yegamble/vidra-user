@@ -105,7 +105,7 @@ export function oauthErrorMessage(code: string, t?: Translate): string {
     case "email_required":
       return "The provider did not share a verified email address, which this instance requires.";
     case "account_disabled":
-      return "This account is disabled.";
+      return "This account is disabled. If staff suspended or banned it, use the link in the email we sent you to appeal, or contact the people who run this site.";
     case "conflict":
       return "An account could not be created — the username or email is already taken.";
     // First run: the server has no owner yet, so no signup path can succeed.

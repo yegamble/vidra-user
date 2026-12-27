@@ -97,14 +97,23 @@ function Standing() {
     <ul className="flex flex-col gap-3">
       {rows.map((s) => (
         <li key={s.id}>
-          <Entry sanction={s} onChanged={load} />
+          <SanctionEntry sanction={s} onAppeal={(message) => api.appealMySanction(s.id, message)} onChanged={load} />
         </li>
       ))}
     </ul>
   );
 }
 
-function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: () => Promise<void> }) {
+/** SanctionEntry — one action and its appeal; also the whole of the signed-out appeal page. */
+export function SanctionEntry({
+  sanction: s,
+  onAppeal,
+  onChanged,
+}: {
+  sanction: MySanction;
+  onAppeal: (message: string) => Promise<void>;
+  onChanged: () => Promise<void>;
+}) {
   const t = useT();
   const { formatDateTime } = useFormat();
   const [writing, setWriting] = useState(false);
@@ -112,6 +121,8 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // Sent, even if the refresh that would show the appeal failed.
+  const [sent, setSent] = useState(false);
   const card = useRef<HTMLElement>(null);
 
   // The button that was pressed goes away, so put focus somewhere that stays.
@@ -128,13 +139,19 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
   async function run(action: () => Promise<void>, done: string) {
     setBusy(true);
     setError(null);
+    setSaved(null);
     try {
       await action();
       setSaved(done);
       await onChanged();
       close();
     } catch (err) {
-      setError(errorMessage(err, t("settings.standing.saveError")));
+      setError(
+        errorMessage(err, t("settings.standing.saveError"), {
+          "409": t("settings.standing.settled"),
+          "429": t("settings.standing.tooMany"),
+        }),
+      );
       // Already appealed from another tab, or no longer in force: show what is true now.
       if (err instanceof ApiError && err.status === 409) {
         await onChanged();
@@ -150,6 +167,7 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
       ? t("settings.standing.until", { when: formatDateTime(s.ends_at) })
       : t("settings.standing.inForce")
     : t("settings.standing.over");
+  const canAppeal = s.in_force && !s.appeal && !sent;
   const unread = s.kind === "warning" && s.in_force && !s.acknowledged_at;
 
   return (
@@ -185,7 +203,7 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
           className="mt-3 flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (message.trim() && !busy) void run(() => api.appealMySanction(s.id, message.trim()), t("settings.standing.appealSent"));
+            if (message.trim() && !busy) void run(() => onAppeal(message.trim()).then(() => setSent(true)), t("settings.standing.appealSent"));
           }}
         >
           <Textarea
@@ -205,21 +223,21 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
             </Button>
           </div>
         </form>
-      ) : unread || (s.in_force && !s.appeal) ? (
+      ) : unread || canAppeal ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {unread ? (
             <Button size="sm" disabled={busy} onClick={() => void run(() => api.acknowledgeMyWarning(s.id), t("settings.standing.acknowledged"))}>
               {t("settings.standing.acknowledge")}
             </Button>
           ) : null}
-          {s.in_force && !s.appeal ? (
+          {canAppeal ? (
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => setWriting(true)}>
               {t("settings.standing.appealAction")}
             </Button>
           ) : null}
         </div>
       ) : null}
-      <p role="status" className="sr-only">
+      <p role="status" className={saved ? "mt-2 text-sm text-fg-muted" : "sr-only"}>
         {saved}
       </p>
       {error ? (
