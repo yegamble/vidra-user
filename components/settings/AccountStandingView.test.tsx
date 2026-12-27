@@ -12,9 +12,20 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/use-settled-session", () => ({
   useSettledSession: () => ({ settled: true, authed: true, viewerId: "u1", viewerKey: "authed:u1" }),
 }));
-vi.mock("@/lib/api", () => ({ api: mocks, errorMessage: (_e: unknown, fallback: string) => fallback }));
+vi.mock("@/lib/api", () => ({
+  api: mocks,
+  ApiError: class ApiError extends Error {
+    status: number;
+    constructor({ status, message }: { status: number; message: string }) {
+      super(message);
+      this.status = status;
+    }
+  },
+  errorMessage: (_e: unknown, fallback: string) => fallback,
+}));
 
 import { AccountStandingView } from "@/components/settings/AccountStandingView";
+import { ApiError } from "@/lib/api";
 
 const AT = "2026-12-01T00:00:00Z";
 const warning = {
@@ -33,8 +44,9 @@ afterEach(cleanup);
 describe("AccountStandingView", () => {
   it("acknowledges a warning once", async () => {
     render(<AccountStandingView />);
-    fireEvent.click(await screen.findByRole("button", { name: "I have read this" }));
+    const button = await screen.findByRole("button", { name: "I have read this" });
     mocks.listMySanctions.mockResolvedValue({ sanctions: [{ ...warning, acknowledged_at: AT }] });
+    fireEvent.click(button);
     await waitFor(() => expect(screen.queryByRole("button", { name: "I have read this" })).toBeNull());
     expect(mocks.acknowledgeMyWarning).toHaveBeenCalledWith("s1");
     // Reading a warning does not use up the appeal.
@@ -62,6 +74,19 @@ describe("AccountStandingView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send appeal" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/could not save/i);
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("please read");
+  });
+
+  it("shows the truth when it was already appealed elsewhere", async () => {
+    mocks.appealMySanction.mockRejectedValue(new ApiError({ status: 409, code: "conflict", message: "settled" }));
+    render(<AccountStandingView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Appeal" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "again" } });
+    mocks.listMySanctions.mockResolvedValue({ sanctions: [{ ...warning, appeal }] });
+    fireEvent.click(screen.getByRole("button", { name: "Send appeal" }));
+    expect(await screen.findByText("Waiting for an answer")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Warning" }));
   });
 
   it("offers nothing to appeal once the action is over, and shows the answer", async () => {

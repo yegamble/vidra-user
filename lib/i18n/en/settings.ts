@@ -329,6 +329,8 @@ export const settings = {
   "settings.standing.appealLabel": "Why should this be taken back?",
   "settings.standing.appealHint": "You can appeal this once, so include everything the moderators should know.",
   "settings.standing.appealSend": "Send appeal",
+  "settings.standing.appealSent": "Your appeal was sent.",
+  "settings.standing.acknowledged": "Thanks. The moderators can see that you read this.",
   "settings.standing.saveError": "Could not save that. Please try again.",
   "settings.standing.yourAppeal": "Your appeal",
   "settings.standing.answer": "Answer from the moderators",

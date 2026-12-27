@@ -400,7 +400,7 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
                   </p>
                   <p className="break-words whitespace-pre-line text-fg">{s.appeal.message}</p>
                   {s.appeal.decided_at ? (
-                    <p className="break-words">
+                    <p className="break-words whitespace-pre-line">
                       <span className="font-semibold">
                         {t("admin.appeals.decidedBy", { name: s.appeal.decided_by ?? t("admin.enforce.formerStaff") })}
                       </span>{" "}

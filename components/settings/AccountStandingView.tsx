@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useT } from "@/components/I18nProvider";
+import { useFormat, useT } from "@/components/I18nProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { SignInGate } from "@/components/SignInGate";
 import { ShieldIcon } from "@/components/icons";
@@ -13,9 +13,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 import { Textarea } from "@/components/ui/Textarea";
-import { api, errorMessage } from "@/lib/api";
+import { ApiError, api, errorMessage } from "@/lib/api";
 import type { MySanction } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
 import type { PlainMessageKey } from "@/lib/i18n";
 import { useSettledSession } from "@/lib/use-settled-session";
 
@@ -63,24 +62,26 @@ function Standing() {
   const t = useT();
   const [rows, setRows] = useState<MySanction[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [version, setVersion] = useState(0);
-  const reload = () => setVersion((v) => v + 1);
+
+  // Resolves once the new list is in place, so an entry can stay busy until then.
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await api.listMySanctions(signal);
+      if (signal?.aborted) return;
+      setRows(res.sanctions);
+      setFailed(false);
+    } catch {
+      if (!signal?.aborted) setFailed(true);
+    }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    api
-      .listMySanctions(controller.signal)
-      .then((res) => {
-        setRows(res.sanctions);
-        setFailed(false);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
+    void Promise.resolve().then(() => load(controller.signal));
     return () => controller.abort();
-  }, [version]);
+  }, [load]);
 
-  if (failed) return <ErrorState message={t("settings.standing.error")} onRetry={reload} />;
+  if (failed) return <ErrorState message={t("settings.standing.error")} onRetry={() => void load()} />;
   if (rows === null) return <Spinner label={t("settings.standing.loading")} />;
   if (rows.length === 0) {
     return (
@@ -95,29 +96,49 @@ function Standing() {
     <ul className="flex flex-col gap-3">
       {rows.map((s) => (
         <li key={s.id}>
-          <Entry sanction={s} onChanged={reload} />
+          <Entry sanction={s} onChanged={load} />
         </li>
       ))}
     </ul>
   );
 }
 
-function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: () => void }) {
+function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: () => Promise<void> }) {
   const t = useT();
+  const { formatDateTime } = useFormat();
   const [writing, setWriting] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const card = useRef<HTMLElement>(null);
 
-  async function run(action: () => Promise<void>) {
+  // The button that was pressed goes away, so put focus somewhere that stays.
+  const focus = (selector: "h2" | "textarea") => card.current?.querySelector<HTMLElement>(selector)?.focus();
+  useEffect(() => {
+    if (writing) focus("textarea");
+  }, [writing]);
+
+  function close() {
+    setWriting(false);
+    focus("h2");
+  }
+
+  async function run(action: () => Promise<void>, done: string) {
     setBusy(true);
     setError(null);
     try {
       await action();
-      setWriting(false);
-      onChanged();
+      setSaved(done);
+      await onChanged();
+      close();
     } catch (err) {
       setError(errorMessage(err, t("settings.standing.saveError")));
+      // Already appealed from another tab, or no longer in force: show what is true now.
+      if (err instanceof ApiError && err.status === 409) {
+        await onChanged();
+        close();
+      }
     } finally {
       setBusy(false);
     }
@@ -131,8 +152,8 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
   const unread = s.kind === "warning" && s.in_force && !s.acknowledged_at;
 
   return (
-    <article className="rounded-2xl bg-surface p-4 shadow-soft">
-      <h2 className="text-[15px] font-semibold text-fg">{t(KIND[s.kind])}</h2>
+    <article ref={card} className="rounded-2xl bg-surface p-4 shadow-soft">
+      <h2 tabIndex={-1} className="focus-ring rounded text-[15px] font-semibold text-fg">{t(KIND[s.kind])}</h2>
       <p className="text-[13px] text-fg-muted">
         {formatDateTime(s.created_at)}
         <span aria-hidden> · </span>
@@ -163,7 +184,7 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
           className="mt-3 flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (message.trim() && !busy) void run(() => api.appealMySanction(s.id, message.trim()));
+            if (message.trim() && !busy) void run(() => api.appealMySanction(s.id, message.trim()), t("settings.standing.appealSent"));
           }}
         >
           <Textarea
@@ -178,7 +199,7 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
             <Button type="submit" disabled={busy || !message.trim()}>
               {t("settings.standing.appealSend")}
             </Button>
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => setWriting(false)}>
+            <Button type="button" variant="secondary" disabled={busy} onClick={close}>
               {t("common.cancel")}
             </Button>
           </div>
@@ -186,7 +207,7 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
       ) : unread || (s.in_force && !s.appeal) ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {unread ? (
-            <Button size="sm" disabled={busy} onClick={() => void run(() => api.acknowledgeMyWarning(s.id))}>
+            <Button size="sm" disabled={busy} onClick={() => void run(() => api.acknowledgeMyWarning(s.id), t("settings.standing.acknowledged"))}>
               {t("settings.standing.acknowledge")}
             </Button>
           ) : null}
@@ -197,6 +218,9 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
           ) : null}
         </div>
       ) : null}
+      <p role="status" className="sr-only">
+        {saved}
+      </p>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-danger">
           {error}

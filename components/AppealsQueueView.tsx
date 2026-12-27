@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { useT } from "@/components/I18nProvider";
+import { useFormat, useT } from "@/components/I18nProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { RoleGate } from "@/components/RoleGate";
 import { ListBoundary } from "@/components/admin/ListBoundary";
@@ -14,9 +14,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FilterChipGroup } from "@/components/ui/FilterChips";
 import { Textarea } from "@/components/ui/Textarea";
-import { api, errorMessage } from "@/lib/api";
+import { ApiError, api, errorMessage } from "@/lib/api";
 import type { AppealListResponse, DecideAppealRequest } from "@/lib/api";
-import { formatDateTime, relativeTime } from "@/lib/format";
 import type { PlainMessageKey } from "@/lib/i18n";
 import { usePagedList } from "@/lib/use-paged-list";
 
@@ -61,48 +60,76 @@ function Queue() {
         .then((res) => ({ items: res.appeals, total: res.total, limit: res.limit, offset: res.offset })),
   });
   const status: Filter = list.filters.status === "all" ? "all" : "waiting";
-  const { patch } = list;
+  const [outcome, setOutcome] = useState<{ text: string } | null>(null);
+  const outcomeRef = useRef<HTMLParagraphElement>(null);
+
+  // The answered row and its buttons go away, so focus moves to what happened.
+  useEffect(() => {
+    if (outcome) outcomeRef.current?.focus();
+  }, [outcome]);
+
+  // Always ask the server again: answered appeals leave the waiting list, which
+  // shifts every later page.
+  function settled(text: string) {
+    setOutcome({ text });
+    if (status === "waiting" && list.items.length === 1 && list.offset > 0) {
+      list.setOffset(Math.max(0, list.offset - list.limit));
+    } else {
+      list.reload();
+    }
+  }
 
   return (
-    <PagedListShell
-      list={list}
-      noun="appeal"
-      toolbar={
-        <FilterChipGroup<Filter>
-          label={t("admin.appeals.filterLabel")}
-          options={[
-            { value: "waiting", label: t("admin.appeals.filter.waiting") },
-            { value: "all", label: t("admin.appeals.filter.all") },
-          ]}
-          value={status}
-          onChange={(next) => list.setFilter("status", next === "all" ? "all" : "")}
-        />
-      }
-      errorMessage={t("admin.appeals.loadError")}
-      emptyIcon={<ShieldIcon size={24} />}
-      emptyTitle={t(status === "all" ? "admin.appeals.empty.all" : "admin.appeals.empty.waiting")}
-      emptyMessage={t("admin.appeals.empty.message")}
-    >
-      <ul className="flex flex-col gap-3">
-        {list.items.map((a) => (
-          <li key={a.id}>
-            {/* An answered row stays, showing its outcome, until the next load. */}
-            <AppealRow
-              appeal={a}
-              onDecided={(decided) => patch((rows) => rows.map((r) => (r.id === decided.id ? decided : r)))}
-            />
-          </li>
-        ))}
-      </ul>
-    </PagedListShell>
+    <>
+      <p
+        ref={outcomeRef}
+        tabIndex={-1}
+        role="status"
+        className={outcome ? "focus-ring mb-3 rounded-xl bg-surface-muted px-3.5 py-2 text-sm text-fg" : "sr-only"}
+      >
+        {outcome?.text}
+      </p>
+      <PagedListShell
+        list={list}
+        noun="appeal"
+        toolbar={
+          <FilterChipGroup<Filter>
+            label={t("admin.appeals.filterLabel")}
+            options={[
+              { value: "waiting", label: t("admin.appeals.filter.waiting") },
+              { value: "all", label: t("admin.appeals.filter.all") },
+            ]}
+            value={status}
+            onChange={(next) => list.setFilter("status", next === "all" ? "all" : "")}
+          />
+        }
+        errorMessage={t("admin.appeals.loadError")}
+        emptyIcon={<ShieldIcon size={24} />}
+        emptyTitle={t(status === "all" ? "admin.appeals.empty.all" : "admin.appeals.empty.waiting")}
+        emptyMessage={t("admin.appeals.empty.message")}
+      >
+        <ul className="flex flex-col gap-3">
+          {list.items.map((a) => (
+            <li key={a.id}>
+              <AppealRow appeal={a} onSettled={settled} />
+            </li>
+          ))}
+        </ul>
+      </PagedListShell>
+    </>
   );
 }
 
-function AppealRow({ appeal: a, onDecided }: { appeal: QueuedAppeal; onDecided: (a: QueuedAppeal) => void }) {
+function AppealRow({ appeal: a, onSettled }: { appeal: QueuedAppeal; onSettled: (outcome: string) => void }) {
   const t = useT();
+  const { formatDateTime, relativeTime } = useFormat();
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const acceptLabel = t(
+    a.kind === "ban" ? "admin.appeals.acceptBan" : a.kind === "suspension" ? "admin.appeals.acceptSuspension" : "admin.appeals.acceptWarning",
+  );
 
   async function decide(decision: DecideAppealRequest["decision"]) {
     setBusy(true);
@@ -110,9 +137,11 @@ function AppealRow({ appeal: a, onDecided }: { appeal: QueuedAppeal; onDecided: 
     const text = reply.trim();
     try {
       await api.decideAppeal(a.id, text ? { decision, reply: text } : { decision });
-      onDecided({ ...a, status: decision === "accept" ? "accepted" : "declined", reply: text, decided_at: new Date().toISOString() });
+      onSettled(t(decision === "accept" ? "admin.appeals.accepted" : "admin.appeals.declined", { name: a.username }));
     } catch (err) {
-      setError(errorMessage(err, t("admin.appeals.decideError")));
+      // Someone else answered first, or the action ended.
+      if (err instanceof ApiError && err.status === 409) onSettled(t("admin.appeals.alreadySettled"));
+      else setError(errorMessage(err, t("admin.appeals.decideError")));
     } finally {
       setBusy(false);
     }
@@ -167,16 +196,16 @@ function AppealRow({ appeal: a, onDecided }: { appeal: QueuedAppeal; onDecided: 
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              aria-label={t("admin.appeals.acceptAria", { name: a.username })}
+              aria-label={`${acceptLabel}: ${a.username}, ${t(KIND[a.kind])}, ${formatDateTime(a.sanctioned_at)}`}
               disabled={busy}
               onClick={() => void decide("accept")}
             >
-              {t(a.kind === "ban" ? "admin.appeals.acceptBan" : a.kind === "suspension" ? "admin.appeals.acceptSuspension" : "admin.appeals.acceptWarning")}
+              {acceptLabel}
             </Button>
             <Button
               size="sm"
               variant="secondary"
-              aria-label={t("admin.appeals.declineAria", { name: a.username })}
+              aria-label={`${t("admin.appeals.decline")}: ${a.username}, ${t(KIND[a.kind])}, ${formatDateTime(a.sanctioned_at)}`}
               disabled={busy}
               onClick={() => void decide("decline")}
             >
@@ -184,9 +213,12 @@ function AppealRow({ appeal: a, onDecided }: { appeal: QueuedAppeal; onDecided: 
             </Button>
           </div>
         </div>
-      ) : a.reply ? (
-        <p className="mt-2 text-[13px] break-words text-fg-muted">
-          <span className="font-semibold">{t("admin.appeals.answered")}</span> {a.reply}
+      ) : a.decided_at ? (
+        <p className="mt-2 text-[13px] break-words whitespace-pre-line text-fg-muted">
+          <span className="font-semibold">
+            {t("admin.appeals.decidedBy", { name: a.decided_by ?? t("admin.enforce.formerStaff") })}
+          </span>{" "}
+          {a.reply}
         </p>
       ) : null}
       {error ? (
