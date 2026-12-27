@@ -5382,7 +5382,7 @@ export interface paths {
         put?: never;
         /**
          * Start (or get) a direct conversation, or make a group
-         * @description With recipient_ids naming two or more other people, makes a GROUP: always a new conversation, so the same people can have several, with an optional title and at most 20 members. It is in the caller's inbox at once and in the others' when someone writes in it; every member can read all of it. A group cannot be encrypted (422), is refused across a block between the caller and anyone named (403), and spends the caller's hourly budget for putting people into groups (429). Audited as `messaging.group.create`. recipient_ids naming one other person is the pair, exactly as recipient_id.
+         * @description With recipient_ids and/or recipient_usernames naming two or more other people, makes a GROUP: always a new conversation, so the same people can have several, with an optional title and at most 20 members. It is in the caller's inbox at once and in the others' when someone writes in it; every member can read all of it. A group cannot be encrypted (422), is refused across a block between the caller and anyone named (403), and spends the caller's hourly budget for putting people into groups (429). Audited as `messaging.group.create`. A list naming one other person is the pair, exactly as recipient_id.
          *
          *     Otherwise returns the 1:1 conversation with the recipient, creating it if it does not exist (idempotent). Behind auth. Messaging yourself is 422; an unknown recipient is 404. Pass {encrypted: true} to start the pair's ENCRYPTED conversation instead — a distinct thread whose type is immutable and which stores only opaque per-device ciphertext envelopes (see the E2EE endpoints; the server holds no keys and cannot decrypt). Starting a conversation sends nothing and notifies nobody: it is not listed in either participant's inbox until a message is sent, and until then its created_at and updated_at read as the time of the request, so neither participant can tell that the other opened it.
          *
@@ -10819,7 +10819,7 @@ export interface components {
             user_id?: string;
             username?: string;
         };
-        /** @description Names the other participant by EXACTLY ONE of recipient_id, recipient_username or recipient_ids — providing more than one, or none, is a 422 field error. recipient_username is resolved server-side (case-insensitive, active accounts only); an unknown or deactivated username is a 404, exactly like an unknown recipient_id, so existence is not leaked differently. Resolving to yourself is a 422 (cannot message yourself). */
+        /** @description Names ONE other participant by exactly one of recipient_id or recipient_username, or SEVERAL with recipient_ids and/or recipient_usernames (at most 19 entries between them). Mixing the single and list forms, or giving neither, is a 422 field error. recipient_username is resolved server-side (case-insensitive, active accounts only); an unknown or deactivated username is a 404, exactly like an unknown recipient_id, so existence is not leaked differently. Resolving to yourself is a 422 (cannot message yourself). */
         StartConversationRequest: {
             /**
              * Format: uuid
@@ -10830,6 +10830,8 @@ export interface components {
             recipient_username?: string;
             /** @description Several people at once. Two or more others (the caller and repeats do not count) make a new group; exactly one other is the pair, as recipient_id. */
             recipient_ids?: string[];
+            /** @description Several people at once, by username; may be combined with recipient_ids. Resolved as recipient_username is (case-insensitive, active accounts only; an unknown one is a 404). */
+            recipient_usernames?: string[];
             /** @description A group's optional name. Only valid when a group is made. */
             title?: string;
             /**
