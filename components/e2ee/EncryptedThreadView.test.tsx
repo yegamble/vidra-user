@@ -9,6 +9,7 @@ import { recoveryAvailable } from "@/lib/e2ee/recovery";
 import { api } from "@/lib/api";
 import { notifyHistoryImported } from "@/lib/e2ee/history-events";
 import { __resetEncryptedDraftsForTest } from "@/lib/e2ee/drafts";
+import { absoluteTime } from "@/lib/messaging/time";
 
 // The list endpoint returns every envelope addressed to ANY of the caller's
 // devices (see vidra-core ListE2EEMessagesForRecipient), so a two-device account
@@ -370,9 +371,27 @@ describe("EncryptedThreadView for assistive technology", () => {
       envelopes={[envelope({ id: "reply" })]} />);
     await screen.findByText("see you soon");
     const log = screen.getByRole("log", { name: "Encrypted conversation with Ana" });
+    // "{sender}, {time}: {text}", the same reading as a standard thread's bubble.
     const said = [...log.querySelectorAll("li")].map((li) => li.textContent ?? "");
-    expect(said.some((text) => text.startsWith("You: on my way"))).toBe(true);
-    expect(said.some((text) => text.startsWith("Ana: see you soon"))).toBe(true);
+    expect(said.some((text) => text.startsWith(`You, ${absoluteTime("2026-09-06T11:00:00Z")}: on my way`))).toBe(true);
+    expect(said.some((text) => text.startsWith(`Ana, ${absoluteTime("2026-09-06T12:00:00.000Z")}: see you soon`))).toBe(true);
+  });
+
+  // Nothing here can be deleted for both people, reported or attached to: the
+  // shared bubble's actions are switched off for an encrypted thread.
+  it("offers no Delete, Report, Seen receipt or attachment control", async () => {
+    engine.ownMessages.mockResolvedValueOnce([{
+      id: "mine", conversationId: "conversation", text: "on my way", created_at: "2026-09-06T11:00:00Z",
+    }]);
+    decryptable.set("reply", "see you soon");
+    view([envelope({ id: "reply" })]);
+    await screen.findByText("see you soon");
+    expect(screen.getByText("on my way")).toBeTruthy();
+    for (const name of [/delete/i, /report/i, /attach/i]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+      expect(screen.queryByRole("link", { name })).toBeNull();
+    }
+    expect(screen.queryByText("Seen")).toBeNull();
   });
 
   it("falls back to a generic sender when the other person's name is not known yet", async () => {
@@ -380,7 +399,9 @@ describe("EncryptedThreadView for assistive technology", () => {
     view([envelope({ id: "reply" })]);
     await screen.findByText("hello");
     const log = screen.getByRole("log", { name: "Encrypted conversation" });
-    expect(log.querySelector("li")?.textContent).toMatch(/^Other person: hello/);
+    expect(log.querySelector("li")?.textContent).toBe(
+      `Other person, ${absoluteTime("2026-09-06T12:00:00.000Z")}: hello` + log.querySelector("li span:last-child")?.textContent,
+    );
   });
 
   it("keeps the time under a sent message at full contrast", async () => {

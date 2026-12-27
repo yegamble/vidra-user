@@ -8,6 +8,7 @@ import { DeviceSetup } from "@/components/e2ee/DeviceSetup";
 import { EncryptionDetails } from "@/components/e2ee/EncryptionDetails";
 import { useT } from "@/components/I18nProvider";
 import { useFinePointer } from "@/components/messaging/Composer";
+import { ENCRYPTED_CAPABILITIES, MessageBubble } from "@/components/messaging/MessageBubble";
 import { LockIcon } from "@/components/icons";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ApiError, errorMessage } from "@/lib/api";
@@ -572,39 +573,7 @@ function MessageList({
         </li>
       ) : (
         <li key={m.key} className={"flex " + (m.mine ? "justify-end" : "justify-start")}>
-          <div
-            className={
-              "max-w-[78%] rounded-[18px] px-3.5 py-2.5 text-[14.5px] leading-normal " +
-              (m.text === null
-                ? "border border-dashed border-border bg-transparent text-fg-muted"
-                : m.mine
-                  ? "rounded-br-md bg-accent text-accent-fg"
-                  : "rounded-bl-md bg-surface-strong text-fg")
-            }
-          >
-            {/* Which side a bubble sits on is the only visible sign of who sent it. */}
-            <span className="sr-only">
-              {m.mine ? t("settings.secure.sender.you") : peerName || t("settings.secure.sender.other")}:{" "}
-            </span>
-            {m.text === null ? (
-              <p className="flex items-center gap-1 italic">
-                <LockIcon size={12} />
-                Message can&rsquo;t be decrypted on this device
-              </p>
-            ) : (
-              <p className="whitespace-pre-wrap break-words">{m.text}</p>
-            )}
-            <span
-              className={
-                "mt-1 block text-right text-[11px] " +
-                (m.mine && m.text !== null ? "text-accent-fg" : "text-fg-muted")
-              }
-            >
-              {m.transferred ? t("settings.secure.transferred") + " · " : ""}
-              {relativeTime(m.created_at)}
-              {m.expires_at ? " · disappears" : ""}
-            </span>
-          </div>
+          <ThreadMessage m={m} peerName={peerName} />
         </li>
       ))}
       </ul>
@@ -612,6 +581,51 @@ function MessageList({
       {messages.some(row => row.text === null && !row.expires_at) && <HistoryRecovery key={recoveryKey} inline />}
       <div ref={bottomRef} />
     </>
+  );
+}
+
+// The shared bubble's handlers for actions this thread never offers.
+const unused = () => {};
+
+// One message. A readable one is the standard thread's bubble with every
+// capability off, so the two kinds of thread look and read the same. One this
+// device cannot decrypt keeps its own dashed placeholder: the shared bubble has
+// no shape for a message without content.
+function ThreadMessage({ m, peerName }: { m: ShownMessage; peerName?: string }) {
+  const t = useT();
+  // Which side a bubble sits on is the only visible sign of who sent it.
+  const sender = m.mine ? t("settings.secure.sender.you") : peerName || t("settings.secure.sender.other");
+  const meta = (
+    <>
+      {m.transferred ? t("settings.secure.transferred") + " · " : ""}
+      {relativeTime(m.created_at)}
+      {m.expires_at ? " · disappears" : ""}
+    </>
+  );
+  if (m.text !== null) {
+    return (
+      <MessageBubble
+        // `mine` alone decides the side; this list has no sender ids to give.
+        rm={{ message: { id: m.key, sender_id: "", body: m.text, created_at: m.created_at }, position: "single", seen: false }}
+        mine={m.mine}
+        capabilities={ENCRYPTED_CAPABILITIES}
+        senderName={sender}
+        meta={meta}
+        onDeleted={unused}
+        onRetry={unused}
+        onDiscard={unused}
+      />
+    );
+  }
+  return (
+    <div className="max-w-[78%] rounded-[18px] border border-dashed border-border bg-transparent px-3.5 py-2.5 text-[14.5px] leading-normal text-fg-muted">
+      <span className="sr-only">{sender}: </span>
+      <p className="flex items-center gap-1 italic">
+        <LockIcon size={12} />
+        Message can&rsquo;t be decrypted on this device
+      </p>
+      <span className="mt-1 block text-right text-[11px] text-fg-muted">{meta}</span>
+    </div>
   );
 }
 

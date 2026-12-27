@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { LinkPreviewCard } from "@/components/messaging/LinkPreviewCard";
@@ -70,6 +70,22 @@ function DeleteAction({ id, onDeleted }: { id: string; onDeleted: (id: string) =
   );
 }
 
+// What a thread lets a reader do with, and see on, one of its messages. A flag
+// that is off removes the control or the content outright, never just hides it.
+export interface BubbleCapabilities {
+  /** Delete on the reader's own message. */
+  delete: boolean;
+  /** Report on the other person's message. */
+  report: boolean;
+  /** The message's attachments (and so the bubble-less media-only shape). */
+  attachments: boolean;
+  /** The "Seen" read receipt. */
+  seen: boolean;
+}
+const STANDARD_CAPABILITIES: BubbleCapabilities = { delete: true, report: true, attachments: true, seen: true };
+// An end-to-end-encrypted thread offers none of them.
+export const ENCRYPTED_CAPABILITIES: BubbleCapabilities = { delete: false, report: false, attachments: false, seen: false };
+
 // MessageBubble renders one message: the bubble (uniform rounded-2xl, tail-less
 // iMessage look — own = solid accent, other = surface-muted), its inline
 // attachments/link-preview, a hover/focus-revealed action
@@ -77,30 +93,41 @@ function DeleteAction({ id, onDeleted }: { id: string; onDeleted: (id: string) =
 // "Seen" / optimistic "Sending…" / "Not sent · Retry" status row. The visible
 // bubble carries NO timestamp; the exact time lives in a visually-hidden
 // `<time>` + the bubble's `title`, and in the accessible name prefix.
+// Both thread kinds render through it: `capabilities` says what this thread
+// offers (default: everything, the standard thread), `senderName` replaces the
+// name it would work out from the message, and `meta` is a thread's own small
+// note under the text, inside the bubble.
 export function MessageBubble({
   rm,
   mine,
+  capabilities = STANDARD_CAPABILITIES,
+  senderName: givenSenderName,
+  meta,
   onDeleted,
   onRetry,
   onDiscard,
 }: {
   rm: TimelineRunMessage;
   mine: boolean;
+  capabilities?: BubbleCapabilities;
+  senderName?: string;
+  meta?: ReactNode;
   onDeleted: (id: string) => void;
   onRetry: (clientId: string) => void;
   onDiscard: (clientId: string) => void;
 }) {
   const { message: m, seen } = rm;
-  const senderName = mine
+  const senderName = givenSenderName ?? (mine
     ? "You"
-    : m.sender_display_name || m.sender_username || "They";
+    : m.sender_display_name || m.sender_username || "They");
   const abs = absoluteTime(m.created_at);
   const pending = m.sendState === "sending";
   const failed = m.sendState === "failed";
+  const attachments = capabilities.attachments ? m.attachments : undefined;
   // A message that is only media (no body) drops the bubble chrome — the masked
   // media is the bubble (spec §4). A tombstone always keeps a bubble.
   const mediaOnly =
-    !m.deleted && !m.body && (m.attachments?.length ?? 0) > 0;
+    !m.deleted && !m.body && (attachments?.length ?? 0) > 0;
 
   const bubble = (
     <div
@@ -124,16 +151,23 @@ export function MessageBubble({
           {m.body ? (
             <p className="whitespace-pre-wrap break-words">{m.body}</p>
           ) : null}
-          <MessageAttachments attachments={m.attachments} />
+          <MessageAttachments attachments={attachments} />
           {m.preview ? <LinkPreviewCard preview={m.preview} /> : null}
         </>
       )}
+      {meta ? (
+        // Full-strength token: a faded accent-fg falls under AA on the accent fill.
+        <span className={cn("mt-1 block text-right text-[11px]", mine && !mediaOnly ? "text-accent-fg" : "text-fg-muted")}>
+          {meta}
+        </span>
+      ) : null}
     </div>
   );
 
   // The per-message action (Delete/Report) sits beside the bubble, revealed on
   // hover/focus (always shown on coarse pointers, where hover is unavailable).
-  const showAction = !m.deleted && !pending && !failed;
+  const showAction =
+    !m.deleted && !pending && !failed && (mine ? capabilities.delete : capabilities.report);
 
   return (
     <div className={cn("flex max-w-[78%] flex-col", mine ? "items-end" : "items-start")}>
@@ -159,7 +193,7 @@ export function MessageBubble({
         ) : null}
       </div>
 
-      {seen ? (
+      {seen && capabilities.seen ? (
         <span className="mt-0.5 text-[11px] text-fg-muted">Seen</span>
       ) : null}
       {pending ? (
