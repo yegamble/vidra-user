@@ -868,6 +868,83 @@ export async function conversationMessages(
 }
 
 /**
+ * startGroup makes a NEW group of the owner and `memberIds` via the API as the
+ * owner (naming two or more others always makes one, never finds one),
+ * optionally writing a first message: until somebody writes in a group only
+ * its creator's inbox lists it. A refusal fails here, with the server's answer.
+ */
+export async function startGroup(
+  request: APIRequestContext,
+  ownerToken: string,
+  memberIds: string[],
+  title: string,
+  firstMessage?: string,
+): Promise<{ id: string; kind: string }> {
+  const auth = { Authorization: `Bearer ${ownerToken}` };
+  const res = await request.post(`${API_URL}/api/v1/conversations`, {
+    headers: auth,
+    data: { recipient_ids: memberIds, title },
+  });
+  expect(res.status(), `seed group failed: ${res.status()} ${await res.text()}`).toBe(201);
+  const group = (await res.json()) as { id: string; kind: string };
+  if (firstMessage) {
+    const sent = await request.post(`${API_URL}/api/v1/conversations/${group.id}/messages`, {
+      headers: auth,
+      data: { body: firstMessage },
+    });
+    expect(sent.status(), `seed group message failed: ${sent.status()} ${await sent.text()}`).toBe(201);
+  }
+  return group;
+}
+
+// An inbox row as read with groups included. `members` and `owner_id` are sent
+// for a group only; a group's members include the reader.
+interface GroupInboxRow {
+  id: string;
+  kind: string;
+  title?: string;
+  owner_id?: string;
+  members?: Array<{ user_id: string; username: string }>;
+  last_message_body: string;
+  unread_count: number;
+}
+
+/**
+ * groupInboxFor reads a user's inbox WITH groups (the server leaves them out
+ * unless include_groups=true asks) via the API as that user's token: each row's
+ * kind, title, owner, members, last-message preview and unread count — so a
+ * test can prove what a group looks like to each of its members.
+ */
+export async function groupInboxFor(request: APIRequestContext, token: string): Promise<GroupInboxRow[]> {
+  const res = await request.get(`${API_URL}/api/v1/me/conversations?include_groups=true&limit=100`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return ((await res.json()) as { conversations: GroupInboxRow[] }).conversations;
+}
+
+/** conversationStatus returns the HTTP status of reading one conversation as the given token (404 = not in it). */
+export async function conversationStatus(request: APIRequestContext, conversationId: string, token: string): Promise<number> {
+  const res = await request.get(`${API_URL}/api/v1/conversations/${conversationId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.status();
+}
+
+/** addGroupMemberStatus asks, as a member's token, to put `userId` into a group; returns the HTTP status (409 = they left it). */
+export async function addGroupMemberStatus(
+  request: APIRequestContext,
+  conversationId: string,
+  token: string,
+  userId: string,
+): Promise<number> {
+  const res = await request.post(`${API_URL}/api/v1/conversations/${conversationId}/members`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { user_id: userId },
+  });
+  return res.status();
+}
+
+/**
  * ownerVideoDetail reads a video's detail AS ITS OWNER (a non-published video —
  * draft/scheduled/quarantined/failed — is 404 to the public), returning the
  * status plus the lifecycle fields a scheduling/quarantine test asserts on.
