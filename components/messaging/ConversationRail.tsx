@@ -22,7 +22,7 @@ import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations } from "@/lib/messaging/conversation-cache";
 import { subscribeThreadDrafts, threadDraftBodies } from "@/lib/messaging/drafts";
 import { conversationName, isGroup, memberName, otherMembers } from "@/lib/messaging/groups";
-import { onConversationChanged } from "@/lib/messaging/thread-events";
+import { onConversationChanged, onConversationRead } from "@/lib/messaging/thread-events";
 
 type Status = "loading" | "error" | "ready";
 
@@ -168,6 +168,30 @@ function Rail({
       clearInterval(interval);
       window.removeEventListener("focus", refresh);
     };
+  }, [refresh]);
+
+  // A thread was marked read on the server. That clears a badge here, and for
+  // a chat or group just started from New message (whose thread reads itself
+  // as it opens) it is the first moment its row exists. Signals that arrive
+  // while a request is out share one further request, never one each.
+  const readRef = useRef({ running: false, again: false });
+  useEffect(() => {
+    const reload = () => {
+      const state = readRef.current;
+      if (state.running) {
+        state.again = true;
+        return;
+      }
+      state.running = true;
+      void refresh().finally(() => {
+        state.running = false;
+        if (state.again && mountedRef.current) {
+          state.again = false;
+          reload();
+        }
+      });
+    };
+    return onConversationRead(reload);
   }, [refresh]);
 
   useEffect(() => { void restoreEncryptedDrafts(); }, []);
