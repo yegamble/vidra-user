@@ -14,7 +14,7 @@ import type { TimelineRunMessage } from "@/lib/messaging/grouping";
 import { absoluteTime } from "@/lib/messaging/time";
 
 // DeleteAction soft-deletes (tombstones) one of the caller's own messages. The
-// server overwrites the body for both people and nothing restores it, and on a
+// server overwrites the body for everyone in the chat and nothing restores it, and on a
 // touch screen the control is always visible beside the bubble, so it asks
 // first. The dialog is portaled: its ancestors here are hidden until hovered.
 function DeleteAction({ id, onDeleted }: { id: string; onDeleted: (id: string) => void }) {
@@ -49,7 +49,7 @@ function DeleteAction({ id, onDeleted }: { id: string; onDeleted: (id: string) =
         <Modal title="Delete this message?" onClose={() => { if (!deleting) setConfirming(false); }} hideClose={deleting}>
           <div className="flex flex-col gap-3">
             <p className="text-sm text-fg-muted">
-              It will be removed for both of you. This can&rsquo;t be undone.
+              It will be removed for everyone in this chat. This can&rsquo;t be undone.
             </p>
             {failed ? (
               <p role="alert" className="text-sm text-danger">The message was not deleted. Try again.</p>
