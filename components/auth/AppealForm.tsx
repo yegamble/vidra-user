@@ -18,6 +18,7 @@ import type { MySanction } from "@/lib/api";
 export function AppealForm({ token }: { token: string }) {
   const t = useT();
   const [sanction, setSanction] = useState<MySanction | null>(null);
+  const [expired, setExpired] = useState(false);
   const [problem, setProblem] = useState<"link" | "load" | "busy" | null>(token ? null : "link");
 
   const load = useCallback(
@@ -49,6 +50,7 @@ export function AppealForm({ token }: { token: string }) {
     } catch (err) {
       // The link ran out while they wrote: the text is still in the box.
       if (err instanceof ApiError && err.status === 400) {
+        setExpired(true);
         throw new ApiError({ status: 400, code: err.code, message: t("auth.appeal.expired") });
       }
       throw err;
@@ -67,7 +69,7 @@ export function AppealForm({ token }: { token: string }) {
         {sanction.appeal?.status === "open" ? (
           <p className="text-center text-sm text-fg-muted">{t("auth.appeal.comeBack")}</p>
         ) : null}
-        {sanction.in_force ? null : <SignInLink />}
+        {sanction.in_force && !expired ? null : <SignInLink />}
       </div>
     );
   }

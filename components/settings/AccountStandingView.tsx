@@ -139,6 +139,7 @@ export function SanctionEntry({
   async function run(action: () => Promise<void>, done: string) {
     setBusy(true);
     setError(null);
+    setSaved(null);
     try {
       await action();
       setSaved(done);

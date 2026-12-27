@@ -428,7 +428,7 @@ export interface paths {
         put?: never;
         /**
          * Read the action an appeal token was made for
-         * @description For someone who cannot sign in. The token comes from the link in their suspension or ban notice, or from a refused login. It shows that one action and its appeal, never the rest of the record, and opens no session. A POST, so the token stays out of URLs and logs.
+         * @description For someone who cannot sign in. The token comes from the link in their suspension or ban notice, or from a refused login. It shows that one action and its appeal, never the rest of the record, and opens no session. The mailed token lasts 365 days and the one from login an hour. A POST, so the token stays out of API URLs and request logs.
          */
         post: operations["lookupAppealToken"];
         delete?: never;
@@ -7454,7 +7454,7 @@ export interface components {
                 suspension_reason?: string;
                 /** @description The reason staff gave. Present ONLY on account_banned. */
                 ban_reason?: string;
-                /** @description Opens POST /api/v1/auth/appeals for this one action, for an hour. Present ONLY on account_suspended and account_banned from login, and only when an appeal can be written from here. */
+                /** @description Opens POST /api/v1/auth/appeals for this one action, for an hour. Present ONLY on account_suspended and account_banned from login, and only when the holder may use it from here. It also shows an appeal already sent. */
                 appeal_token?: string;
                 /**
                  * @description How an outbound mail send failed. Present ONLY on `mail_test_failed` (502).
@@ -14399,7 +14399,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The password is right but this account cannot be reactivated by its owner (code `forbidden`, message "account is disabled" — identical to login's answer for a disabled account). Contact an administrator. */
+            /** @description The password is right but this account cannot be reactivated by its owner (code `forbidden`, message "account is disabled", whatever the reason; login says more to a suspended or banned account). Contact an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;

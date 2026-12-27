@@ -15,5 +15,5 @@ export const auth = {
   "auth.appeal.badLink": "Ce lien n’est pas valide ou a expiré. Si votre compte est suspendu ou banni, essayez de vous connecter avec votre mot de passe, ou contactez les responsables de ce site.",
   "auth.appeal.expired": "Ce lien a expiré. Copiez votre texte, puis connectez-vous avec votre mot de passe pour obtenir un nouveau lien.",
   "auth.appeal.tooMany": "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
-  "auth.appeal.comeBack": "Gardez le lien reçu par e-mail : la réponse y apparaîtra. Nous vous l’enverrons aussi par e-mail.",
+  "auth.appeal.comeBack": "Utilisez le lien reçu par e-mail, ou reconnectez-vous, pour voir la réponse ici. Nous vous l’enverrons aussi par e-mail.",
 } satisfies Messages;

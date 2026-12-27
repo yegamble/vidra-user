@@ -188,7 +188,7 @@ test("white-label hides the software name everywhere, and turning it off brings 
           .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
         expect(icons.some((href) => href && PRODUCT_ICON.test(href)), `${path} uses a product icon`).toBe(false);
         // Federation badges keep their protocol indicator; only product decoration disappears.
-        const productRibbons = ["/login", "/signup", "/reset-password"].includes(path)
+        const productRibbons = ["/login", "/signup", "/reset-password", "/appeal"].includes(path)
           ? ".protocol-ribbon"
           : 'header .protocol-ribbon, [aria-labelledby="about-network-heading"] > div:first-child .protocol-ribbon';
         await expect(page.locator(productRibbons)).toHaveCount(0);

@@ -13,5 +13,5 @@ export const auth = {
   "auth.appeal.badLink": "This link is invalid or has expired. If your account is suspended or banned, try signing in with your password, or contact the people who run this site.",
   "auth.appeal.expired": "This link has expired. Copy your text, then sign in with your password to get a new one.",
   "auth.appeal.tooMany": "Too many attempts. Wait a few minutes, then try again.",
-  "auth.appeal.comeBack": "Keep the link from the email: it is where the answer will appear. We will also email you.",
+  "auth.appeal.comeBack": "Use the link in the email, or sign in again, to see the answer here. We will also email it to you.",
 } as const;

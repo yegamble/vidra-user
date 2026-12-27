@@ -64,13 +64,14 @@ it("keeps the text when the link runs out while writing", async () => {
   await write("a long story");
   expect((await screen.findByRole("alert")).textContent).toMatch(/Copy your text/);
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("a long story");
+  expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
 });
 
 it("does not promise an answer that already came", async () => {
   mocks.lookupAppeal.mockResolvedValue({ ...ban, appeal: { ...appeal, status: "declined", reply: "it stands" } });
   render(<AppealForm token="tok" />);
   expect(await screen.findByText("it stands")).toBeTruthy();
-  expect(screen.queryByText(/answer will appear/)).toBeNull();
+  expect(screen.queryByText(/to see the answer here/)).toBeNull();
 });
 
 it("tells a bad link from a failed load", async () => {
