@@ -853,7 +853,7 @@ function TransferOwnershipCard({
 /* ── Desktop user detail ───────────────────────────────────────────────────── */
 
 // UserDetail — the design's two-column user detail: a 64px identity header with
-// the Deactivate / Delete actions top-right, then a Role card + Storage-quota
+// the enforcement / Delete actions top-right, then a Role card + Storage-quota
 // card + deletion caveat on the left, and a real-facts list on the right. Every
 // fact is drawn straight from the AdminUser contract (no fabricated per-user
 // video/report/session counts, which the contract does not expose — spec §5.6).

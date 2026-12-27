@@ -121,8 +121,11 @@ export function EnforcementActions({
           </Button>
         </>
       ) : null}
-      {status !== "banned" ? action("ban", "admin.enforce.ban", true) : null}
-      {/* A moderator may lift a ban, but not reopen an account its owner closed. */}
+      {/* A moderator may lift a ban but not reopen an account its owner closed, so
+          core does not let them ban one either. */}
+      {status !== "banned" && (status !== "deactivated" || viewerIsAdmin)
+        ? action("ban", "admin.enforce.ban", true)
+        : null}
       {status === "banned" || (status === "deactivated" && viewerIsAdmin) ? (
         <Button
           variant="tonal"
@@ -169,7 +172,9 @@ function SanctionDialog({
   const [note, setNote] = useState("");
   const [preset, setPreset] = useState(String(DAY));
   const [customDays, setCustomDays] = useState("14");
-  const [hide, setHide] = useState(false);
+  // A new suspension replaces the old one, so start from what is hidden now:
+  // an unticked box would quietly put the content back up.
+  const [hide, setHide] = useState(accountStatus(user) === "suspended" && !user.is_active);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -180,8 +185,9 @@ function SanctionDialog({
   const daysValid = Number.isInteger(days) && days >= 1 && days <= MAX_DAYS;
   const seconds = custom ? days * DAY : Number(preset);
   const ready = reason.trim() !== "" && (!suspending || !custom || daysValid) && !busy;
+  const changing = suspending && accountStatus(user) === "suspended";
   const verb = t(
-    kind === "ban" ? "admin.enforce.ban" : suspending ? "admin.enforce.suspend" : "admin.enforce.warn",
+    kind === "ban" ? "admin.enforce.ban" : changing ? "admin.enforce.changeSuspension" : suspending ? "admin.enforce.suspend" : "admin.enforce.warn",
   );
 
   async function submit() {
@@ -215,7 +221,13 @@ function SanctionDialog({
   }
 
   return (
-    <Modal title={`${verb} ${username}`} onClose={onClose}>
+    <Modal
+      title={changing ? `${verb}: ${username}` : `${verb} ${username}`}
+      onClose={() => {
+        // A failure after closing would go unseen.
+        if (!busy) onClose();
+      }}
+    >
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -227,7 +239,9 @@ function SanctionDialog({
           {kind === "ban"
             ? t("admin.enforce.body.ban", { username })
             : suspending
-              ? t("admin.enforce.body.suspension", { username })
+              ? changing && user.suspended_until
+                ? t("admin.enforce.body.change", { when: formatDateTime(user.suspended_until) })
+                : t("admin.enforce.body.suspension", { username })
               : t("admin.enforce.body.warning", { username })}
         </p>
         {suspending ? (
@@ -278,9 +292,9 @@ function SanctionDialog({
         ) : null}
         <div className="flex items-center gap-2">
           <Button type="submit" variant={kind === "warning" ? "primary" : "danger"} disabled={!ready}>
-            {busy ? t("admin.enforce.busy") : `${verb} ${username}`}
+            {busy ? t("admin.enforce.busy") : changing ? verb : `${verb} ${username}`}
           </Button>
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>
         </div>
@@ -296,6 +310,7 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
   const [rows, setRows] = useState<AccountSanction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [version, setVersion] = useState(0);
 
@@ -316,12 +331,13 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
 
   async function addNote() {
     setSaving(true);
+    setNoteError(null);
     try {
       await api.createAccountSanction(user.id, { kind: "note", internal_note: note.trim() });
       setNote("");
       setVersion((v) => v + 1);
     } catch (err) {
-      setError(errorMessage(err, t("admin.users.updateError")));
+      setNoteError(errorMessage(err, t("admin.users.updateError")));
     } finally {
       setSaving(false);
     }
@@ -341,9 +357,14 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
         {t("admin.enforce.history")}
       </h3>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {error}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+          <Button variant="secondary" size="sm" onClick={() => setVersion((v) => v + 1)}>
+            {t("common.retry")}
+          </Button>
+        </div>
       ) : rows === null ? (
         <Spinner />
       ) : rows.length === 0 ? (
@@ -384,6 +405,7 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
           maxLength={MAX_NOTE}
           hint={t("admin.enforce.noteHint")}
           value={note}
+          error={noteError ?? undefined}
           onChange={(e) => setNote(e.target.value)}
         />
         <Button type="submit" variant="secondary" size="sm" className="self-start" disabled={saving || !note.trim()}>

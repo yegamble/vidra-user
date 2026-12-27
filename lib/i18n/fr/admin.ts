@@ -119,8 +119,9 @@ export const admin = {
   "admin.enforce.changeSuspension": "Modifier la suspension",
   "admin.enforce.endSuspension": "Terminer la suspension",
   "admin.enforce.demoteFirst": "Changez le rôle de cet administrateur avant de l’avertir, de le suspendre ou de le bannir.",
-  "admin.enforce.body.warning": "Envoie un avertissement par e-mail à {username}. Le compte reste utilisable.",
+  "admin.enforce.body.warning": "Envoie un avertissement par e-mail à {username}. Ne restreint pas son compte.",
   "admin.enforce.body.suspension": "Déconnecte {username} et bloque la connexion jusqu’à la fin du délai. La suspension prend ensuite fin d’elle-même.",
+  "admin.enforce.body.change": "Suspension en cours jusqu’au {when}. La nouvelle durée la remplace et commence maintenant.",
   "admin.enforce.body.ban": "Déconnecte {username}, masque son contenu et bloque la connexion jusqu’à la levée du bannissement.",
   "admin.enforce.duration": "Durée",
   "admin.enforce.for.1h": "1 heure",
@@ -141,8 +142,8 @@ export const admin = {
   "admin.enforce.historyEmpty": "Aucun avertissement, suspension, bannissement ni note.",
   "admin.enforce.historyError": "Impossible de charger l’historique.",
   "admin.enforce.until": "Suspendu jusqu’au {when}.",
-  "admin.enforce.ended": "Terminée le {when}",
-  "admin.enforce.liftedBy": "Levée par {name}, le {when}",
+  "admin.enforce.ended": "Fin : {when}",
+  "admin.enforce.liftedBy": "Fin décidée par {name}, le {when}",
   "admin.enforce.contentHidden": "Contenu masqué.",
   "admin.enforce.formerStaff": "ancien membre de l’équipe",
   "admin.enforce.staffOnly": "Équipe uniquement :",
@@ -434,7 +435,7 @@ export const admin = {
 
   // User list, safety guards and account status.
   "admin.users.guard.self": "Vous ne pouvez pas modifier votre propre rôle ou statut, ni supprimer votre propre compte.",
-  "admin.users.guard.owner": "Ce compte appartient au propriétaire de l’instance : c’est celui qui a effectué la configuration initiale. Aucun autre administrateur ne peut modifier son rôle, le désactiver ou le supprimer.",
+  "admin.users.guard.owner": "Ce compte appartient au propriétaire de l’instance : c’est celui qui a effectué la configuration initiale. Aucun autre administrateur ne peut modifier son rôle, le suspendre, le bannir ou le supprimer.",
   "admin.users.guard.lastAdmin": "Il s’agit du dernier administrateur actif de ce site. Nommez d’abord un autre administrateur ; sinon, personne ne pourra accéder à cette console.",
   "admin.users.transfer.deleted": "Ce compte a été supprimé ; il ne pourra donc jamais se connecter pour devenir propriétaire.",
   "admin.users.transfer.notAdmin": "La propriété ne peut être transférée qu’à un autre administrateur. Modifiez d’abord le rôle de ce compte.",
@@ -493,7 +494,7 @@ export const admin = {
   "admin.users.mfa.none": "Ce compte n’a pas de second facteur.",
   "admin.users.transfer.error": "Impossible de transférer la propriété.",
   "admin.users.transfer.title": "Propriété de l’instance",
-  "admin.users.transfer.body": "Vous êtes propriétaire de cette instance. Transférer la propriété à {name} lui donne votre protection actuelle : aucun autre administrateur ne pourra modifier son rôle, désactiver son compte ou le supprimer. Vous perdez cette protection. Vous restez administrateur, mais seul le nouveau propriétaire pourra à nouveau transférer la propriété. Vous en serez tous les deux informés par e-mail.",
+  "admin.users.transfer.body": "Vous êtes propriétaire de cette instance. Transférer la propriété à {name} lui donne votre protection actuelle : aucun autre administrateur ne pourra modifier son rôle, le suspendre, le bannir ou le supprimer. Vous perdez cette protection. Vous restez administrateur, mais seul le nouveau propriétaire pourra à nouveau transférer la propriété. Vous en serez tous les deux informés par e-mail.",
   "admin.users.transfer.busy": "Transfert…",
   "admin.users.transfer.submit": "Transférer la propriété",
   "admin.users.back": "Tous les utilisateurs",
@@ -527,7 +528,7 @@ export const admin = {
 
   // Mobile cards and quota controls.
   "admin.users.deletePermanently": "Supprimer définitivement",
-  "admin.users.deleteWarningMobile": "Cette action supprime définitivement le compte de {name} : ses chaînes et vidéos sont effacées pour toujours et ses commentaires sont remplacés par la mention « [supprimé] ». Cette action est irréversible. La désactivation est une solution réversible.",
+  "admin.users.deleteWarningMobile": "Cette action supprime définitivement le compte de {name} : ses chaînes et vidéos sont effacées pour toujours et ses commentaires sont remplacés par la mention « [supprimé] ». Cette action est irréversible. Le bannissement est une solution réversible.",
   "admin.users.quota.storageTitle": "Quota de stockage",
   "admin.users.quota.dailyTitle": "Quota d’envoi quotidien",
   "admin.users.quota.usedDefault": "{used} · valeur par défaut de l’instance",

@@ -52,9 +52,9 @@ describe("EnforcementActions", () => {
     expect(names()).toEqual([...expected]);
   });
 
-  it("does not let a moderator reopen an account its owner closed", () => {
+  it("gives a moderator no way to reopen an account its owner closed", () => {
     actions({ is_active: false }, { viewerIsAdmin: false });
-    expect(names()).toEqual(["Ban"]);
+    expect(names()).toEqual([]);
   });
 
   it("asks for an administrator to be demoted first", () => {
@@ -82,6 +82,16 @@ describe("EnforcementActions", () => {
       }),
     );
     expect(onUpdated.mock.calls[0][0]).toMatchObject({ is_active: true, suspended_until: expect.any(String) });
+  });
+
+  it("keeps hidden content hidden when a suspension is changed", async () => {
+    actions({ suspended_until: LATER, is_active: false });
+    fireEvent.click(screen.getByRole("button", { name: "Change suspension uma" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/currently suspended until/i)).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText("Reason"), { target: { value: "longer" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Change suspension" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith("u1", expect.objectContaining({ hide_content: true })));
   });
 
   it("checks a custom length and can hide content", async () => {
@@ -123,6 +133,18 @@ describe("EnforcementActions", () => {
 });
 
 describe("EnforcementHistory", () => {
+  it("keeps the list when a note fails to save, and retries a failed load", async () => {
+    mocks.list.mockRejectedValueOnce(new Error("no")).mockResolvedValue({ sanctions: [] });
+    mocks.create.mockRejectedValue(new Error("no"));
+    render(<EnforcementHistory user={user()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/no warnings, suspensions/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Add a staff note"), { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect(await screen.findByText(/could not/i)).toBeTruthy();
+    expect(screen.getByText(/no warnings, suspensions/i)).toBeTruthy();
+  });
+
   it("shows entries, marks staff-only text, and adds a note", async () => {
     const entry = { id: "s1", kind: "suspension", reason: "cool off", internal_note: "third time", hide_content: true, ends_at: LATER, created_at: LATER, created_by: "mo", lifted_at: null, lifted_by: null, acknowledged_at: null };
     mocks.list.mockResolvedValueOnce({ sanctions: [entry] }).mockResolvedValue({ sanctions: [] });

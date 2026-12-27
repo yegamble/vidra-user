@@ -42,7 +42,7 @@ export const admin = {
   "admin.modNav.registrations": "Registrations",
   "admin.modNav.autosuggest": "Autosuggest",
 
-  // BanUserDialog.
+  // AccountEnforcement.
   "admin.enforce.kind.note": "Note",
   "admin.enforce.kind.warning": "Warning",
   "admin.enforce.kind.suspension": "Suspension",
@@ -54,8 +54,9 @@ export const admin = {
   "admin.enforce.changeSuspension": "Change suspension",
   "admin.enforce.endSuspension": "End suspension",
   "admin.enforce.demoteFirst": "Change this administrator's role before warning, suspending or banning them.",
-  "admin.enforce.body.warning": "Emails {username} a warning. They can still use their account.",
+  "admin.enforce.body.warning": "Emails {username} a warning. It does not restrict their account.",
   "admin.enforce.body.suspension": "Signs {username} out and blocks sign-in until the time is up. The suspension then ends by itself.",
+  "admin.enforce.body.change": "Currently suspended until {when}. The new length replaces it and counts from now.",
   "admin.enforce.body.ban": "Signs {username} out, hides their content and blocks sign-in until someone lifts the ban.",
   "admin.enforce.duration": "Length",
   "admin.enforce.for.1h": "1 hour",
@@ -454,7 +455,7 @@ export const admin = {
 
   // AdminUsersView: list, table, flags, guards.
   "admin.users.guard.self": "You can't change your own role or status, or delete your own account.",
-  "admin.users.guard.owner": "This is the instance owner's account — the account that completed first-run setup. Another administrator can't change its role, deactivate it or delete it.",
+  "admin.users.guard.owner": "This is the instance owner's account — the account that completed first-run setup. Another administrator can't change its role, suspend, ban or delete it.",
   "admin.users.guard.lastAdmin": "This is the last active administrator on this site. Promote another admin first, or nobody would be able to reach this console.",
   "admin.users.transfer.deleted": "This account is deleted, so it can never sign in to own anything.",
   "admin.users.transfer.notAdmin": "Ownership can only go to another administrator. Change this account's role first.",
@@ -513,7 +514,7 @@ export const admin = {
   "admin.users.mfa.none": "This account has no second factor.",
   "admin.users.transfer.error": "Could not transfer ownership.",
   "admin.users.transfer.title": "Instance ownership",
-  "admin.users.transfer.body": "You own this instance. Handing ownership to {name} gives them the protection you have — no other administrator can change their role, deactivate them or delete them — and takes it from you. You stay an administrator, but you will not be able to transfer ownership again, and only they will. Both of you are emailed.",
+  "admin.users.transfer.body": "You own this instance. Handing ownership to {name} gives them the protection you have — no other administrator can change their role, suspend, ban or delete them — and takes it from you. You stay an administrator, but you will not be able to transfer ownership again, and only they will. Both of you are emailed.",
   "admin.users.transfer.busy": "Transferring…",
   "admin.users.transfer.submit": "Transfer ownership",
   "admin.users.back": "All users",
@@ -547,7 +548,7 @@ export const admin = {
 
   // AdminUsersView: mobile card and quota card.
   "admin.users.deletePermanently": "Delete permanently",
-  "admin.users.deleteWarningMobile": "This permanently deletes {name}'s account: their channels and videos are removed for good, their comments become “[deleted]” tombstones, and this cannot be undone. Deactivate is the reversible alternative.",
+  "admin.users.deleteWarningMobile": "This permanently deletes {name}'s account: their channels and videos are removed for good, their comments become “[deleted]” tombstones, and this cannot be undone. Banning is the reversible alternative.",
   "admin.users.quota.storageTitle": "Storage quota",
   "admin.users.quota.dailyTitle": "Daily upload quota",
   "admin.users.quota.usedDefault": "{used} · instance default",
