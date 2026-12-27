@@ -104,6 +104,7 @@ export const admin = {
   "admin.enforce.ended": "Ended {when}",
   "admin.enforce.liftedBy": "Lifted by {name}, {when}",
   "admin.enforce.contentHidden": "Content hidden.",
+  "admin.enforce.read": "Read by the user {when}",
   "admin.enforce.formerStaff": "former staff member",
   "admin.enforce.staffOnly": "Staff only:",
   "admin.enforce.addNote": "Add a staff note",

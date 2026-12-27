@@ -68,16 +68,26 @@ function Queue() {
     if (outcome) outcomeRef.current?.focus();
   }, [outcome]);
 
+  // Held here because a reload unmounts the rows: a reply half written for one
+  // appeal must survive answering another. One decision at a time, for the same
+  // reason: its error belongs to a row that has to still be there.
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
   // Always ask the server again: answered appeals leave the waiting list, which
   // shifts every later page.
   function settled(text: string) {
     setOutcome({ text });
-    if (status === "waiting" && list.items.length === 1 && list.offset > 0) {
-      list.setOffset(Math.max(0, list.offset - list.limit));
-    } else {
-      list.reload();
-    }
+    list.reload();
   }
+
+  // Answering the last appeal on a page leaves earlier pages to go back to.
+  const { status: loadStatus, items, total, offset, limit, setOffset } = list;
+  useEffect(() => {
+    if (loadStatus === "ready" && items.length === 0 && total > 0 && offset > 0) {
+      setOffset(Math.max(0, offset - limit));
+    }
+  }, [loadStatus, items, total, offset, limit, setOffset]);
 
   return (
     <>
@@ -100,7 +110,10 @@ function Queue() {
               { value: "all", label: t("admin.appeals.filter.all") },
             ]}
             value={status}
-            onChange={(next) => list.setFilter("status", next === "all" ? "all" : "")}
+            onChange={(next) => {
+              setOutcome(null);
+              list.setFilter("status", next === "all" ? "all" : "");
+            }}
           />
         }
         errorMessage={t("admin.appeals.loadError")}
@@ -111,7 +124,14 @@ function Queue() {
         <ul className="flex flex-col gap-3">
           {list.items.map((a) => (
             <li key={a.id}>
-              <AppealRow appeal={a} onSettled={settled} />
+              <AppealRow
+                appeal={a}
+                reply={replies[a.id] ?? ""}
+                onReply={(text) => setReplies((prev) => ({ ...prev, [a.id]: text }))}
+                busy={busy}
+                onBusy={setBusy}
+                onSettled={settled}
+              />
             </li>
           ))}
         </ul>
@@ -120,11 +140,23 @@ function Queue() {
   );
 }
 
-function AppealRow({ appeal: a, onSettled }: { appeal: QueuedAppeal; onSettled: (outcome: string) => void }) {
+function AppealRow({
+  appeal: a,
+  reply,
+  onReply,
+  busy,
+  onBusy,
+  onSettled,
+}: {
+  appeal: QueuedAppeal;
+  reply: string;
+  onReply: (text: string) => void;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
+  onSettled: (outcome: string) => void;
+}) {
   const t = useT();
   const { formatDateTime, relativeTime } = useFormat();
-  const [reply, setReply] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const acceptLabel = t(
@@ -132,7 +164,7 @@ function AppealRow({ appeal: a, onSettled }: { appeal: QueuedAppeal; onSettled: 
   );
 
   async function decide(decision: DecideAppealRequest["decision"]) {
-    setBusy(true);
+    onBusy(true);
     setError(null);
     const text = reply.trim();
     try {
@@ -143,7 +175,7 @@ function AppealRow({ appeal: a, onSettled }: { appeal: QueuedAppeal; onSettled: 
       if (err instanceof ApiError && err.status === 409) onSettled(t("admin.appeals.alreadySettled"));
       else setError(errorMessage(err, t("admin.appeals.decideError")));
     } finally {
-      setBusy(false);
+      onBusy(false);
     }
   }
 
@@ -191,7 +223,7 @@ function AppealRow({ appeal: a, onSettled }: { appeal: QueuedAppeal; onSettled: 
             rows={2}
             maxLength={MAX_REPLY}
             value={reply}
-            onChange={(e) => setReply(e.target.value)}
+            onChange={(e) => onReply(e.target.value)}
           />
           <div className="flex flex-wrap gap-2">
             <Button

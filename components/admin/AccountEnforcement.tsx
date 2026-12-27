@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 
-import { useT } from "@/components/I18nProvider";
+import { useFormat, useT } from "@/components/I18nProvider";
 import { APPEAL_STATUS } from "@/components/settings/AccountStandingView";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -13,7 +13,6 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Textarea } from "@/components/ui/Textarea";
 import { api, errorMessage } from "@/lib/api";
 import type { AccountSanction, AdminUser, CreateAccountSanctionRequest } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
 import type { PlainMessageKey } from "@/lib/i18n";
 
 type Kind = AccountSanction["kind"];
@@ -169,6 +168,7 @@ function SanctionDialog({
   onDone: (user: AdminUser) => void;
 }) {
   const t = useT();
+  const { formatDateTime } = useFormat();
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [preset, setPreset] = useState(String(DAY));
@@ -307,6 +307,7 @@ function SanctionDialog({
 /** EnforcementHistory — everything staff did to the account, plus private notes. */
 export function EnforcementHistory({ user }: { user: AdminUser }) {
   const t = useT();
+  const { formatDateTime } = useFormat();
   const headingId = useId();
   const [rows, setRows] = useState<AccountSanction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -383,6 +384,7 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
               </p>
               {outcome(s) ? <p>{outcome(s)}</p> : null}
               {s.hide_content ? <p>{t("admin.enforce.contentHidden")}</p> : null}
+              {s.acknowledged_at ? <p>{t("admin.enforce.read", { when: formatDateTime(s.acknowledged_at) })}</p> : null}
               {s.reason ? <p className="break-words text-fg">{s.reason}</p> : null}
               {s.internal_note ? (
                 <p className="break-words">

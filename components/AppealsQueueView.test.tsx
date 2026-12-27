@@ -71,12 +71,29 @@ describe("AppealsQueueView", () => {
     expect(screen.getByRole("button", { name: /^Accept and unban: uma/ })).toBeTruthy();
   });
 
+  it("keeps a reply being written for another appeal", async () => {
+    const other = { ...row, id: "a2", username: "vic" };
+    mocks.listAppeals.mockResolvedValue({ appeals: [row, other], total: 2, limit: 20, offset: 0 });
+    render(<AppealsQueueView />);
+    const boxes = await screen.findAllByLabelText("Reply (optional)");
+    fireEvent.change(boxes[1], { target: { value: "half written" } });
+    mocks.listAppeals.mockResolvedValue({ appeals: [other], total: 1, limit: 20, offset: 0 });
+    fireEvent.click(screen.getByRole("button", { name: /^Decline: uma/ }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Decline: uma/ })).toBeNull());
+    expect(((await screen.findByLabelText("Reply (optional)")) as HTMLTextAreaElement).value).toBe("half written");
+  });
+
   it("goes back a page after answering the last appeal on it", async () => {
     navigation.reset("/moderation/appeals?offset=20");
     mocks.listAppeals.mockResolvedValue({ appeals: [row], total: 21, limit: 20, offset: 20 });
     render(<AppealsQueueView />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Decline: uma/ }));
+    const decline = await screen.findByRole("button", { name: /^Decline: uma/ });
+    mocks.listAppeals.mockImplementation((q: { offset?: number }) =>
+      Promise.resolve({ appeals: q.offset ? [] : [row], total: 20, limit: 20, offset: q.offset ?? 0 }),
+    );
+    fireEvent.click(decline);
     await waitFor(() => expect(mocks.listAppeals.mock.lastCall?.[0].offset).toBeLessThan(20));
+    expect(await screen.findByText("it was on topic")).toBeTruthy();
   });
 
   it("asks for what is waiting first, and for everything on request", async () => {

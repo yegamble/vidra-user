@@ -169,6 +169,7 @@ export const admin = {
   "admin.enforce.ended": "Fin : {when}",
   "admin.enforce.liftedBy": "Fin décidée par {name}, le {when}",
   "admin.enforce.contentHidden": "Contenu masqué.",
+  "admin.enforce.read": "Lu par la personne le {when}",
   "admin.enforce.formerStaff": "ancien membre de l’équipe",
   "admin.enforce.staffOnly": "Équipe uniquement :",
   "admin.enforce.addNote": "Ajouter une note interne",

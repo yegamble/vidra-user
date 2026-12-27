@@ -81,7 +81,8 @@ function Standing() {
     return () => controller.abort();
   }, [load]);
 
-  if (failed) return <ErrorState message={t("settings.standing.error")} onRetry={() => void load()} />;
+  // A refresh that fails after a save keeps what is on screen.
+  if (failed && rows === null) return <ErrorState message={t("settings.standing.error")} onRetry={() => void load()} />;
   if (rows === null) return <Spinner label={t("settings.standing.loading")} />;
   if (rows.length === 0) {
     return (
