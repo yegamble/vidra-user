@@ -37,7 +37,7 @@ export const notifications = {
   "notifications.item.newAppeal": "a contesté une décision concernant son compte",
   "notifications.item.appealLead": "Les modérateurs",
   "notifications.item.appealDecided": "ont répondu à votre recours",
-  "notifications.item.accountWarning": "vous ont averti·e. Consultez le motif dans l’état de votre compte",
+  "notifications.item.accountWarning": "vous ont adressé un avertissement. Consultez le motif dans l’état de votre compte",
   "notifications.item.reportAccepted": "a accepté votre {target}",
   "notifications.item.reportRejected": "a rejeté votre {target}",
   "notifications.item.reportResolved": "a résolu votre {target}",
