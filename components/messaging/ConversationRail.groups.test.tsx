@@ -16,7 +16,7 @@ vi.mock("@/lib/api", () => ({
 
 import { api } from "@/lib/api";
 import type { ConversationSummary } from "@/lib/api";
-import { notifyConversationChanged } from "@/lib/messaging/thread-events";
+import { notifyConversationChanged, notifyConversationRead } from "@/lib/messaging/thread-events";
 import { ConversationRail } from "./ConversationRail";
 
 const member = (id: string, name: string, has_avatar = true) => ({ user_id: id, username: id, display_name: name, has_avatar });
@@ -95,4 +95,27 @@ it("drops a row the reader is no longer in, and redraws one that changed, when t
   expect(screen.queryByText("Launch crew")).toBeNull();
   expect(rows()).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Load more conversations" })).toBeNull();
+});
+
+// A thread that has just been read (which a new chat's thread is, as soon as
+// it opens) changes the list: a first message makes a row, a read clears a
+// badge. The list used to learn of neither until its next half-minute tick.
+it("reloads when a thread reports that it was read, without a request per signal", async () => {
+  inbox(group());
+  render(<ConversationRail titleAsH1 />);
+  await screen.findByText("See you at six");
+  expect(api.getConversations).toHaveBeenCalledTimes(1);
+
+  let land = () => {};
+  vi.mocked(api.getConversations).mockImplementation(() => new Promise((resolve) => {
+    land = () => resolve({ conversations: [group({ unread_count: 0 })], limit: 20, offset: 0, total: 1 });
+  }));
+  // Five signals while one request is out: that request, then exactly one more.
+  act(() => { for (let i = 0; i < 5; i++) notifyConversationRead(); });
+  expect(api.getConversations).toHaveBeenCalledTimes(2);
+  await act(async () => { land(); });
+  expect(api.getConversations).toHaveBeenCalledTimes(3);
+  await act(async () => { land(); });
+  expect(api.getConversations).toHaveBeenCalledTimes(3);
+  expect(screen.queryByLabelText("2 unread messages")).toBeNull();
 });
