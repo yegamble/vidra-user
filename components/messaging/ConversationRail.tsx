@@ -20,6 +20,7 @@ import { draftBodies, noDraftBodies, restoreEncryptedDrafts, subscribeDrafts } f
 import { relativeTime } from "@/lib/format";
 import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations } from "@/lib/messaging/conversation-cache";
+import { subscribeThreadDrafts, threadDraftBodies } from "@/lib/messaging/drafts";
 import { conversationName, isGroup, memberName, otherMembers } from "@/lib/messaging/groups";
 import { onConversationChanged } from "@/lib/messaging/thread-events";
 
@@ -100,7 +101,11 @@ function Rail({
   const [reloadKey, setReloadKey] = useState(0);
   const mountedRef = useRef(true);
   const searchRef = useRef<HTMLInputElement>(null);
-  const drafts = useSyncExternalStore(subscribeDrafts, draftBodies, noDraftBodies);
+  // Unsent text comes from two stores with one shape: sealed for encrypted
+  // threads, plain for standard ones. A conversation is only ever in one.
+  const sealedDrafts = useSyncExternalStore(subscribeDrafts, draftBodies, noDraftBodies);
+  const plainDrafts = useSyncExternalStore(subscribeThreadDrafts, threadDraftBodies, noDraftBodies);
+  const drafts = useMemo(() => new Map([...plainDrafts, ...sealedDrafts]), [plainDrafts, sealedDrafts]);
   // Conversations that hold this person's unsent text and nothing else. The
   // inbox leaves out a conversation nobody has written in, so without these
   // rows a message held for later could only be reached again by its address.
@@ -204,7 +209,7 @@ function Rail({
     void refresh().then(() => {
       if (!mountedRef.current) return;
       for (const c of gone) askedRef.current.delete(c.id);
-      setUnwritten(previous => previous.filter(c => draftBodies().has(c.id)));
+      setUnwritten(previous => previous.filter(c => draftBodies().has(c.id) || threadDraftBodies().has(c.id)));
     });
   }, [drafts, unwritten, refresh]);
 

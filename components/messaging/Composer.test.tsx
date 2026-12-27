@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "@/lib/api";
+import { setE2EEUser } from "@/lib/e2ee/session";
+import { threadDraftBodies } from "@/lib/messaging/drafts";
 import { Composer } from "./Composer";
 
 vi.mock("@/lib/api", async (original) => ({
@@ -32,7 +34,47 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   upload.mockImplementation(async (_id, f) => ({ attachment_id: f.name, kind: "pdf", content_type: f.type, filename: f.name, size_bytes: f.size }));
 });
-afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); setE2EEUser(null); sessionStorage.clear(); });
+
+describe("Composer draft", () => {
+  const box = () => screen.getByRole("textbox", { name: "Write a message" }) as HTMLTextAreaElement;
+  beforeEach(() => setE2EEUser("me"));
+
+  it("brings unsent text back when its thread is opened again, and only there", () => {
+    const first = render(<Composer conversationId="c1" onSend={vi.fn()} />);
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    first.unmount();
+    const other = render(<Composer conversationId="c2" onSend={vi.fn()} />);
+    expect(box().value).toBe("");
+    other.unmount();
+    render(<Composer conversationId="c1" onSend={vi.fn()} />);
+    expect(box().value).toBe("half a thought");
+  });
+
+  it("forgets the draft once the message is handed to the thread", () => {
+    const onSend = vi.fn();
+    const first = render(<Composer conversationId="c1" onSend={onSend} />);
+    fireEvent.change(box(), { target: { value: " on my way " } });
+    expect(threadDraftBodies().get("c1")).toBe(" on my way ");
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(onSend).toHaveBeenCalledWith("on my way", []);
+    expect(threadDraftBodies().has("c1")).toBe(false);
+    first.unmount();
+    render(<Composer conversationId="c1" onSend={onSend} />);
+    expect(box().value).toBe("");
+  });
+
+  it("keeps the draft while a failed attachment blocks sending", async () => {
+    upload.mockRejectedValueOnce(new Error("offline"));
+    const { choose, onSend } = setup();
+    fireEvent.change(box(), { target: { value: "Keep this message" } });
+    choose([file("review.pdf")]);
+    await screen.findByText("Upload failed.");
+    fireEvent.submit(box().closest("form")!);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(threadDraftBodies().get("conversation")).toBe("Keep this message");
+  });
+});
 
 describe("Composer attachment contract", () => {
   it.each(["retry", "remove"] as const)("keeps text and a failed attachment until the sender chooses to %s", async recovery => {

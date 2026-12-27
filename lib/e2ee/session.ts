@@ -4,6 +4,12 @@ const draftPrefix = storageKeyForNewSetting("secure-draft.v1.");
 export function accountDraftPrefix(id: string) {
   return draftPrefix + encodeURIComponent(id) + ".";
 }
+// Unsent text of standard threads (lib/messaging/drafts). It is not encrypted,
+// but it belongs to one account all the same and is swept on the same rules.
+const threadDraftPrefix = storageKeyForNewSetting("thread-draft.v1.");
+export function accountThreadDraftPrefix(id: string) {
+  return threadDraftPrefix + encodeURIComponent(id) + ".";
+}
 
 // Captured operations must never continue using a different account's bearer.
 let userId: string | null = null;
@@ -20,9 +26,10 @@ export function setE2EEUser(next: string | null, mode: "restore" | "login" = "lo
   // Also run on pages that never loaded the encrypted composer. Only silent
   // session restoration may reuse drafts left by the preceding page load.
   try {
-    const keep = !userId && mode === "restore" && next ? accountDraftPrefix(next) : null;
+    const keep = !userId && mode === "restore" && next ? [accountDraftPrefix(next), accountThreadDraftPrefix(next)] : [];
     for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(draftPrefix) && !(keep && key.startsWith(keep))) sessionStorage.removeItem(key);
+      if (!key.startsWith(draftPrefix) && !key.startsWith(threadDraftPrefix)) continue;
+      if (!keep.some(prefix => key.startsWith(prefix))) sessionStorage.removeItem(key);
     }
   } catch { /* Storage may be disabled. */ }
   userId = next;
