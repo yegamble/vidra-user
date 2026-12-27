@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { HistoryRecovery } from "@/components/e2ee/HistoryRecovery";
 import { DeviceSetup } from "@/components/e2ee/DeviceSetup";
 import { EncryptionDetails } from "@/components/e2ee/EncryptionDetails";
 import { useT } from "@/components/I18nProvider";
 import { useFinePointer } from "@/components/messaging/Composer";
+import { ENCRYPTED_CAPABILITIES, MessageBubble } from "@/components/messaging/MessageBubble";
+import { MessageRow } from "@/components/messaging/MessageGroup";
+import { TimeSeparator } from "@/components/messaging/TimeSeparator";
 import { LockIcon } from "@/components/icons";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ApiError, errorMessage } from "@/lib/api";
@@ -27,6 +30,7 @@ import { onEncryptedSend, sendEncrypted } from "@/lib/e2ee/send";
 import { relativeTime } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { shouldSendOnEnter } from "@/lib/messaging/composer-keys";
+import { buildTimeline, type TimelineRunMessage } from "@/lib/messaging/grouping";
 
 const MAX_MESSAGE_LEN = 5000;
 
@@ -348,6 +352,7 @@ export function EncryptedThreadView({
             <MessageList
               recoveryKey={myUserId + ":" + conversationId}
               messages={messages}
+              peerId={effectiveRecipientId}
               peerName={peerName}
               onAtBottomChange={onAtBottomChange}
               hasEarlier={hasEarlier}
@@ -391,9 +396,16 @@ function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+// The grouping tells senders apart by id, and this list knows only mine and
+// theirs: stand-ins for the reader and for the other-devices notice, which is
+// nobody's message and so never joins a run.
+const SELF = "self";
+const NOTICE = "notice";
+
 function MessageList({
   recoveryKey,
   messages,
+  peerId,
   peerName,
   onAtBottomChange,
   hasEarlier = false,
@@ -403,6 +415,8 @@ function MessageList({
 }: {
   recoveryKey: string;
   messages: ShownMessage[];
+  /** The other person's user id, when the thread knows it: it finds their avatar. */
+  peerId?: string;
   peerName?: string;
   onAtBottomChange?: (atBottom: boolean) => void;
   hasEarlier?: boolean;
@@ -423,6 +437,19 @@ function MessageList({
   const anchorRef = useRef<number | null>(null);
   const hasMessages = messages.length > 0;
   const overlap = messages.filter((message) => message.overlap);
+  // The standard thread's layout: runs, time labels and one avatar per incoming run.
+  const { items, shown } = useMemo(() => {
+    const live = messages.filter((message) => !message.overlap);
+    return {
+      shown: new Map(live.map((message) => [message.key, message])),
+      items: buildTimeline(live.map((message) => ({
+        id: message.key,
+        sender_id: message.historyNotice ? NOTICE : message.mine ? SELF : peerId ?? "",
+        body: message.text ?? "",
+        created_at: message.created_at,
+      })), { meId: SELF }),
+    };
+  }, [messages, peerId]);
 
   // Track whether the reader is near the bottom. Inbound messages arrive on a 10s
   // poll, so auto-scrolling unconditionally would yank anyone who has scrolled up
@@ -562,56 +589,78 @@ function MessageList({
         role="log"
         aria-label={peerName ? t("settings.secure.logWith", { name: peerName }) : t("settings.secure.log")}
       >
-      <ul className="flex flex-col gap-2.5">
-      {messages.filter((message) => !message.overlap).map((m) => m.historyNotice ? (
-        <li key={m.key} className="mx-auto max-w-md py-3 text-center text-sm text-fg-muted">
-          <p role="status">{t("settings.secure.otherDeviceHistory")}</p>
-          <Link href="/settings/devices" className="focus-ring mt-2 inline-block font-semibold text-accent hover:underline">
-            {t("settings.transfer.title")}
-          </Link>
-        </li>
-      ) : (
-        <li key={m.key} className={"flex " + (m.mine ? "justify-end" : "justify-start")}>
-          <div
-            className={
-              "max-w-[78%] rounded-[18px] px-3.5 py-2.5 text-[14.5px] leading-normal " +
-              (m.text === null
-                ? "border border-dashed border-border bg-transparent text-fg-muted"
-                : m.mine
-                  ? "rounded-br-md bg-accent text-accent-fg"
-                  : "rounded-bl-md bg-surface-strong text-fg")
-            }
-          >
-            {/* Which side a bubble sits on is the only visible sign of who sent it. */}
-            <span className="sr-only">
-              {m.mine ? t("settings.secure.sender.you") : peerName || t("settings.secure.sender.other")}:{" "}
-            </span>
-            {m.text === null ? (
-              <p className="flex items-center gap-1 italic">
-                <LockIcon size={12} />
-                Message can&rsquo;t be decrypted on this device
-              </p>
-            ) : (
-              <p className="whitespace-pre-wrap break-words">{m.text}</p>
-            )}
-            <span
-              className={
-                "mt-1 block text-right text-[11px] " +
-                (m.mine && m.text !== null ? "text-accent-fg" : "text-fg-muted")
-              }
-            >
-              {m.transferred ? t("settings.secure.transferred") + " · " : ""}
-              {relativeTime(m.created_at)}
-              {m.expires_at ? " · disappears" : ""}
-            </span>
-          </div>
-        </li>
-      ))}
+      <ul className="flex flex-col">
+      {/* One flat list, each message under its own key: an item of this live
+          region that was replaced when its run changed would be read out again. */}
+      {items.flatMap((item) => {
+        if (item.kind !== "run") {
+          return item.kind === "separator" ? [<TimeSeparator key={item.id} label={item.label} iso={item.iso} />] : [];
+        }
+        if (item.senderId === NOTICE) {
+          return [
+            <li key={item.messages[0].message.id} className="mx-auto max-w-md py-3 text-center text-sm text-fg-muted">
+              <p role="status">{t("settings.secure.otherDeviceHistory")}</p>
+              <Link href="/settings/devices" className="focus-ring mt-2 inline-block font-semibold text-accent hover:underline">
+                {t("settings.transfer.title")}
+              </Link>
+            </li>,
+          ];
+        }
+        return item.messages.map((rm, index) => (
+          <MessageRow key={rm.message.id} run={item} index={index} name={peerName || t("settings.secure.sender.other")} flat>
+            <ThreadMessage rm={rm} m={shown.get(rm.message.id)!} peerName={peerName} />
+          </MessageRow>
+        ));
+      })}
       </ul>
       </div>
       {messages.some(row => row.text === null && !row.expires_at) && <HistoryRecovery key={recoveryKey} inline />}
       <div ref={bottomRef} />
     </>
+  );
+}
+
+// The shared bubble's handlers for actions this thread never offers.
+const unused = () => {};
+
+// One message. A readable one is the standard thread's bubble with every
+// capability off, so the two kinds of thread look and read the same. One this
+// device cannot decrypt keeps its own dashed placeholder: the shared bubble has
+// no shape for a message without content.
+function ThreadMessage({ rm, m, peerName }: { rm: TimelineRunMessage; m: ShownMessage; peerName?: string }) {
+  const t = useT();
+  // Which side a bubble sits on is the only visible sign of who sent it.
+  const sender = m.mine ? t("settings.secure.sender.you") : peerName || t("settings.secure.sender.other");
+  const meta = (
+    <>
+      {m.transferred ? t("settings.secure.transferred") + " · " : ""}
+      {relativeTime(m.created_at)}
+      {m.expires_at ? " · disappears" : ""}
+    </>
+  );
+  if (m.text !== null) {
+    return (
+      <MessageBubble
+        rm={rm}
+        mine={m.mine}
+        capabilities={ENCRYPTED_CAPABILITIES}
+        senderName={sender}
+        meta={meta}
+        onDeleted={unused}
+        onRetry={unused}
+        onDiscard={unused}
+      />
+    );
+  }
+  return (
+    <div className="max-w-[78%] rounded-[18px] border border-dashed border-border bg-transparent px-3.5 py-2.5 text-[14.5px] leading-normal text-fg-muted">
+      <span className="sr-only">{sender}: </span>
+      <p className="flex items-center gap-1 italic">
+        <LockIcon size={12} />
+        Message can&rsquo;t be decrypted on this device
+      </p>
+      <span className="mt-1 block text-right text-[11px] text-fg-muted">{meta}</span>
+    </div>
   );
 }
 

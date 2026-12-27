@@ -11,7 +11,7 @@ export default function DevicesPage() {
         description={
           <>
             Each device you use encrypted messaging on has its own keys. You can compare a
-            device&rsquo;s safety number with the other person over a channel you trust to check
+            device&rsquo;s number with the other person over a channel you trust to check
             that you are both shown the same devices.
           </>
         }

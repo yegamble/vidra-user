@@ -68,9 +68,10 @@ test("a viewer can message a commenter and the message persists", async ({ page,
 
   // Persistence via a fresh inbox refetch. At desktop the messenger is a split-
   // pane where the rail and thread share one layout, so navigating within
-  // /messages* keeps the rail mounted with its stale snapshot — the just-sent
-  // body wouldn't reach the inbox preview until the rail's 30s poll (a race under
-  // CI load). Leave the messenger and return so the rail REMOUNTS and refetches
+  // /messages* keeps the rail mounted with the snapshot it has — a just-sent
+  // body reaches the inbox preview only when the rail next reloads (on a read,
+  // on focus, or its 30s poll; a race under CI load). Leave the messenger and
+  // return so the rail REMOUNTS and refetches
   // GET /me/conversations from the backend (pure client-side nav keeps the
   // in-memory session); await that fetch, then assert the preview reflects the
   // persisted last message.

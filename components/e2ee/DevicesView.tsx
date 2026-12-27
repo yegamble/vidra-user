@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useSession } from "@/components/auth/AuthProvider";
+import { useT } from "@/components/I18nProvider";
 import { LockIcon, SmartphoneIcon } from "@/components/icons";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -12,8 +13,8 @@ import type { E2EEDevice } from "@/lib/api";
 import { HistoryRecovery } from "./HistoryRecovery";
 import { HistoryTransfer } from "./HistoryTransfer";
 import { createTransfer, importTransfer } from "@/lib/e2ee/transfer";
-import { getEngine } from "@/lib/e2ee/engine";
-import { formatSafetyNumber } from "@/lib/e2ee/envelope";
+import { type DeviceFingerprint, getEngine } from "@/lib/e2ee/engine";
+import { DeviceNumberText } from "./DeviceNumberText";
 import { relativeTime } from "@/lib/format";
 import { SignInGate } from "@/components/SignInGate";
 
@@ -44,7 +45,9 @@ export function DevicesView() {
 function DeviceList() {
   const [status, setStatus] = useState<Status>("loading");
   const [devices, setDevices] = useState<E2EEDevice[]>([]);
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  // The device set up on THIS browser, with the keys the browser itself holds.
+  const [own, setOwn] = useState<DeviceFingerprint | null>(null);
+  const currentId = own?.device_id ?? null;
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -55,11 +58,12 @@ function DeviceList() {
       .then(async (res) => {
         if (!active) return;
         setDevices(res.devices);
-        // Best-effort: highlight the device set up on THIS browser.
+        // Best-effort: highlight the device set up on THIS browser. One call
+        // gives both which row that is and the keys its number is shown from.
         try {
           const engine = await getEngine();
-          const current = await engine.currentDevice();
-          if (active) setCurrentId(current?.device_id ?? null);
+          const local = await engine.localFingerprint();
+          if (active) setOwn(local);
         } catch {
           // Non-fatal — the list still renders without a "this device" badge.
         }
@@ -84,7 +88,7 @@ function DeviceList() {
     async (id: string) => {
       setDevices((prev) => prev.filter((d) => d.id !== id));
       if (id === currentId) {
-        setCurrentId(null);
+        setOwn(null);
         try {
           const engine = await getEngine();
           await engine.forgetDevice();
@@ -130,7 +134,7 @@ function DeviceList() {
         <li key={device.id}>
           <DeviceRow
             device={device}
-            isCurrent={device.id === currentId}
+            own={device.id === currentId ? own : null}
             onDeleted={onDeleted}
           />
         </li>
@@ -142,13 +146,23 @@ function DeviceList() {
 
 function DeviceRow({
   device,
-  isCurrent,
+  own,
   onDeleted,
 }: {
   device: E2EEDevice;
-  isCurrent: boolean;
+  /** Set on the row for this browser's own device, else null. */
+  own: DeviceFingerprint | null;
   onDeleted: (id: string) => void | Promise<void>;
 }) {
+  const t = useT();
+  const isCurrent = own !== null;
+  // The browser's own row is shown from the keys the browser holds, as the
+  // thread's encryption panel already does, so both places give one number
+  // for it. Every other row, and this one if those keys are not to hand, is
+  // shown from the keys the device list gives.
+  const held = own?.identity_key && own.fingerprint ? own : null;
+  const identityKey = held ? held.identity_key : device.identity_key;
+  const signingKey = held ? held.fingerprint : device.signing_key;
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -224,11 +238,9 @@ function DeviceRow({
       ) : null}
       <div className="flex flex-col gap-0.5">
         <span className="text-[11px] font-medium text-fg-muted">
-          Safety number
+          {t("settings.devices.number")}
         </span>
-        <code className="break-all font-mono text-[11px] text-fg-muted">
-          {formatSafetyNumber(device.signing_key)}
-        </code>
+        <DeviceNumberText identityKey={identityKey} signingKey={signingKey} />
       </div>
       {error ? <p className="text-xs text-danger">{error}</p> : null}
     </div>

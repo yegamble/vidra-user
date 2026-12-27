@@ -822,12 +822,15 @@ interface DMAttachmentRow {
  * inboxFor reads a user's DM inbox via the API (as that user's token), returning
  * the id, the other participant, the last-message preview AND the unread count
  * per conversation — so a read-receipt test can prove the unread count dropped
- * to zero after the thread was opened.
+ * to zero after the thread was opened. `encrypted` flags an end-to-end
+ * encrypted conversation, whose preview is always empty.
  */
 export async function inboxFor(
   request: APIRequestContext,
   token: string,
-): Promise<Array<{ id: string; other_username: string; last_message_body: string; unread_count?: number }>> {
+): Promise<
+  Array<{ id: string; other_username: string; last_message_body: string; unread_count?: number; encrypted?: boolean }>
+> {
   const res = await request.get(`${API_URL}/api/v1/me/conversations?limit=100`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -838,9 +841,23 @@ export async function inboxFor(
         other_username: string;
         last_message_body: string;
         unread_count?: number;
+        encrypted?: boolean;
       }>;
     }
   ).conversations;
+}
+
+/**
+ * inboxTotalFor reads the `total` of a user's DM inbox via the API (as that
+ * user's token): how many conversations the server says the inbox holds, which
+ * is what a pager counts against. It is a separate count from the rows, so a
+ * conversation that must not be listed has to be missing from both.
+ */
+export async function inboxTotalFor(request: APIRequestContext, token: string): Promise<number> {
+  const res = await request.get(`${API_URL}/api/v1/me/conversations?limit=100`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return ((await res.json()) as { total: number }).total;
 }
 
 /**
@@ -865,6 +882,83 @@ export async function conversationMessages(
     messages: Array<{ id: string; body: string; deleted?: boolean; attachments?: DMAttachmentRow[] }>;
     peer_last_read_message_id?: string;
   };
+}
+
+/**
+ * startGroup makes a NEW group of the owner and `memberIds` via the API as the
+ * owner (naming two or more others always makes one, never finds one),
+ * optionally writing a first message: until somebody writes in a group only
+ * its creator's inbox lists it. A refusal fails here, with the server's answer.
+ */
+export async function startGroup(
+  request: APIRequestContext,
+  ownerToken: string,
+  memberIds: string[],
+  title: string,
+  firstMessage?: string,
+): Promise<{ id: string; kind: string }> {
+  const auth = { Authorization: `Bearer ${ownerToken}` };
+  const res = await request.post(`${API_URL}/api/v1/conversations`, {
+    headers: auth,
+    data: { recipient_ids: memberIds, title },
+  });
+  expect(res.status(), `seed group failed: ${res.status()} ${await res.text()}`).toBe(201);
+  const group = (await res.json()) as { id: string; kind: string };
+  if (firstMessage) {
+    const sent = await request.post(`${API_URL}/api/v1/conversations/${group.id}/messages`, {
+      headers: auth,
+      data: { body: firstMessage },
+    });
+    expect(sent.status(), `seed group message failed: ${sent.status()} ${await sent.text()}`).toBe(201);
+  }
+  return group;
+}
+
+// An inbox row as read with groups included. `members` and `owner_id` are sent
+// for a group only; a group's members include the reader.
+interface GroupInboxRow {
+  id: string;
+  kind: string;
+  title?: string;
+  owner_id?: string;
+  members?: Array<{ user_id: string; username: string }>;
+  last_message_body: string;
+  unread_count: number;
+}
+
+/**
+ * groupInboxFor reads a user's inbox WITH groups (the server leaves them out
+ * unless include_groups=true asks) via the API as that user's token: each row's
+ * kind, title, owner, members, last-message preview and unread count — so a
+ * test can prove what a group looks like to each of its members.
+ */
+export async function groupInboxFor(request: APIRequestContext, token: string): Promise<GroupInboxRow[]> {
+  const res = await request.get(`${API_URL}/api/v1/me/conversations?include_groups=true&limit=100`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return ((await res.json()) as { conversations: GroupInboxRow[] }).conversations;
+}
+
+/** conversationStatus returns the HTTP status of reading one conversation as the given token (404 = not in it). */
+export async function conversationStatus(request: APIRequestContext, conversationId: string, token: string): Promise<number> {
+  const res = await request.get(`${API_URL}/api/v1/conversations/${conversationId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.status();
+}
+
+/** addGroupMemberStatus asks, as a member's token, to put `userId` into a group; returns the HTTP status (409 = they left it). */
+export async function addGroupMemberStatus(
+  request: APIRequestContext,
+  conversationId: string,
+  token: string,
+  userId: string,
+): Promise<number> {
+  const res = await request.post(`${API_URL}/api/v1/conversations/${conversationId}/members`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { user_id: userId },
+  });
+  return res.status();
 }
 
 /**

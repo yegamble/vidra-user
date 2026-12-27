@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   encryptedEnvelopes,
   e2eeDevices,
+  inboxFor,
+  inboxTotalFor,
   messagesStatus,
   myE2EEDevices,
   postEncryptedEnvelope,
@@ -21,6 +23,8 @@ import {
 //   4. A disappearing (short-TTL) envelope vanishes from B's reads after its TTL.
 //   5. A second browser for B imports the durable message via a transfer code.
 //   6. A third browser for B recovers the message on sign-in without a code.
+// Along the way B's inbox is read through the API with B's token: empty while A
+// only holds the message as a draft, one unread encrypted row once it is sent.
 //
 // Run (see .ralph/AGENT.md): stand up the core stack, build the frontend against
 // it (so /olm is served), then `E2E_API_URL=http://localhost:8080 npm run e2e:backed`.
@@ -83,6 +87,13 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
   await expect(pageA.getByText(/Waiting for the other person/)).toBeVisible();
   await expect(pageA.getByRole("button", { name: "Set up this device" })).toHaveCount(0);
 
+  // --- Nothing has been sent, so nothing may reach B: a message A is still
+  // holding must not put a conversation in B's inbox. B's own inbox (an API read
+  // with B's token; B is new and has not signed in anywhere yet) has no row for
+  // it — no rows at all — and the total its pager counts against is zero too.
+  expect(await inboxFor(request, b.token)).toEqual([]);
+  expect(await inboxTotalFor(request, b.token)).toBe(0);
+
   // --- B: sign in and open the conversation. Automatic preparation publishes B's
   // keys so A can claim one without asking B to configure encryption.
   // B opens the thread by its id alone — no inbox row, no `?to=` hint and no
@@ -96,6 +107,13 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
   await expect.poll(async () => (await myE2EEDevices(request, a.token)).length).toBe(1);
   await expect.poll(async () => (await myE2EEDevices(request, b.token)).length).toBe(1);
 
+  // B's thread is open in B's browser, whose 10s poll marks what it finds as
+  // read. Hold that one request back until B's inbox has been read below, so the
+  // unread count there is the server's answer to the send rather than a race
+  // against B's own tab. The hold is lifted before B's browser is used again.
+  const bMarksRead = `**/api/v1/conversations/${conversationId}/read`;
+  await pageB.route(bMarksRead, (route) => route.abort());
+
   // --- A: send an encrypted message (claims B's OTK, fans out).
   const sent = pageA.waitForResponse(
     (r) =>
@@ -106,6 +124,16 @@ test("two real Olm devices exchange an encrypted DM; the server holds only ciphe
   await pageA.getByRole("button", { name: "Send" }).click();
   await sent;
   await expect(pageA.getByText(plaintext, { exact: true })).toBeVisible();
+
+  // --- Delivered: B's own inbox (API read with B's token) now holds exactly one
+  // row — this conversation, flagged encrypted, with the one message unread —
+  // and a total of one.
+  const delivered = await inboxFor(request, b.token);
+  expect(delivered.map((row) => row.id)).toEqual([conversationId]);
+  expect(delivered[0].encrypted).toBe(true);
+  expect(delivered[0].unread_count).toBe(1);
+  expect(await inboxTotalFor(request, b.token)).toBe(1);
+  await pageB.unroute(bMarksRead);
 
   // --- A: reload → A still sees what A sent. The server hands the sender back no
   // envelopes (nothing is addressed to the sending device), so this can only come

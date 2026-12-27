@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "@/lib/api";
@@ -21,6 +22,19 @@ const fail = (status: number) => new ApiError({ status, code: "x", message: "raw
 const show = (conversation = group()) =>
   render(<GroupInfo conversation={conversation} meId="me" onChange={onChange} onClose={vi.fn()} />);
 const row = (name: string) => within(screen.getByText(name).closest("li") as HTMLElement);
+// The panel shows the group it is given; this holds it as the thread does, so
+// a change the panel reports is what it shows next.
+function Live({ start }: { start: ConversationSummary }) {
+  const [conversation, setConversation] = useState(start);
+  return (
+    <GroupInfo
+      conversation={conversation}
+      meId="me"
+      onChange={(next) => { onChange(next); if (next) setConversation(next); }}
+      onClose={vi.fn()}
+    />
+  );
+}
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -108,4 +122,55 @@ it("does not let the opening re-read overwrite a change made while it was in fli
   answer(group({ muted: false }));
   await Promise.resolve();
   expect(onChange).toHaveBeenCalledOnce();
+});
+
+// Someone who has already left is still listed until the panel is told. Core
+// answers the owner's Remove with a 404 whose code is the same whether that
+// person is not in the group or the group is gone for the reader, so the panel
+// asks for the group as it now is: if it answers, its members are the truth
+// and there is nothing to report.
+it("drops the row of someone who had already left, and does not call that a failure", async () => {
+  const stale = group({ owner_id: "me" });
+  const now = group({ owner_id: "me", members: [member("ana", "Ana"), member("me", "Me"), member("cy", "Cy")] });
+  vi.mocked(api.getConversation).mockResolvedValueOnce(stale).mockResolvedValue(now);
+  vi.mocked(api.removeConversationMember)
+    .mockRejectedValueOnce(new ApiError({ status: 404, code: "not_found", message: "member not found" }));
+  render(<Live start={stale} />);
+  await waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Remove Ben from the group" }));
+  await waitFor(() => expect(screen.queryByText("Ben")).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
+  // The list is the server's, not the old one minus a row.
+  expect(screen.getByText("Cy")).toBeTruthy();
+  expect(api.removeConversationMember).toHaveBeenCalledExactlyOnceWith("g1", "ben");
+  expect(api.getConversation).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("button", { name: "Remove Cy from the group" }).hasAttribute("disabled")).toBe(false);
+});
+
+it("still says the group is gone when it is the group, not the person, that was not found", async () => {
+  const stale = group({ owner_id: "me" });
+  vi.mocked(api.getConversation).mockResolvedValueOnce(stale).mockRejectedValue(fail(404));
+  vi.mocked(api.removeConversationMember)
+    .mockRejectedValueOnce(new ApiError({ status: 404, code: "not_found", message: "conversation not found" }));
+  render(<Live start={stale} />);
+  await waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Remove Ben from the group" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("This group is no longer available to you.");
+  expect(api.getConversation).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("Ben")).toBeTruthy();
+  expect(onChange).toHaveBeenCalledOnce();
+});
+
+// Only a 404 is ambiguous. Any other refusal is said as before, and the group
+// is not asked for again.
+it("does not re-read the group when a removal fails for another reason", async () => {
+  const stale = group({ owner_id: "me" });
+  vi.mocked(api.getConversation).mockResolvedValue(stale);
+  vi.mocked(api.removeConversationMember).mockRejectedValueOnce(fail(403));
+  render(<Live start={stale} />);
+  await waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Remove Ben from the group" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Only the group's owner can remove people.");
+  expect(api.getConversation).toHaveBeenCalledOnce();
+  expect(screen.getByText("Ben")).toBeTruthy();
 });

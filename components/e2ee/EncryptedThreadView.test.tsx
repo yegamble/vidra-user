@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EncryptedThreadView } from "./EncryptedThreadView";
 import type { EncryptedMessage } from "@/lib/api";
 import type { OwnMessageRecord } from "@/lib/e2ee/engine";
 import { recoveryAvailable } from "@/lib/e2ee/recovery";
-import { api } from "@/lib/api";
+import { api, userAvatarUrl } from "@/lib/api";
 import { notifyHistoryImported } from "@/lib/e2ee/history-events";
 import { __resetEncryptedDraftsForTest } from "@/lib/e2ee/drafts";
+import { absoluteTime, separatorLabel } from "@/lib/messaging/time";
 
 // The list endpoint returns every envelope addressed to ANY of the caller's
 // devices (see vidra-core ListE2EEMessagesForRecipient), so a two-device account
@@ -370,9 +371,27 @@ describe("EncryptedThreadView for assistive technology", () => {
       envelopes={[envelope({ id: "reply" })]} />);
     await screen.findByText("see you soon");
     const log = screen.getByRole("log", { name: "Encrypted conversation with Ana" });
+    // "{sender}, {time}: {text}", the same reading as a standard thread's bubble.
     const said = [...log.querySelectorAll("li")].map((li) => li.textContent ?? "");
-    expect(said.some((text) => text.startsWith("You: on my way"))).toBe(true);
-    expect(said.some((text) => text.startsWith("Ana: see you soon"))).toBe(true);
+    expect(said.some((text) => text.startsWith(`You, ${absoluteTime("2026-09-06T11:00:00Z")}: on my way`))).toBe(true);
+    expect(said.some((text) => text.startsWith(`Ana, ${absoluteTime("2026-09-06T12:00:00.000Z")}: see you soon`))).toBe(true);
+  });
+
+  // Nothing here can be deleted for both people, reported or attached to: the
+  // shared bubble's actions are switched off for an encrypted thread.
+  it("offers no Delete, Report, Seen receipt or attachment control", async () => {
+    engine.ownMessages.mockResolvedValueOnce([{
+      id: "mine", conversationId: "conversation", text: "on my way", created_at: "2026-09-06T11:00:00Z",
+    }]);
+    decryptable.set("reply", "see you soon");
+    view([envelope({ id: "reply" })]);
+    await screen.findByText("see you soon");
+    expect(screen.getByText("on my way")).toBeTruthy();
+    for (const name of [/delete/i, /report/i, /attach/i]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+      expect(screen.queryByRole("link", { name })).toBeNull();
+    }
+    expect(screen.queryByText("Seen")).toBeNull();
   });
 
   it("falls back to a generic sender when the other person's name is not known yet", async () => {
@@ -380,7 +399,12 @@ describe("EncryptedThreadView for assistive technology", () => {
     view([envelope({ id: "reply" })]);
     await screen.findByText("hello");
     const log = screen.getByRole("log", { name: "Encrypted conversation" });
-    expect(log.querySelector("li")?.textContent).toMatch(/^Other person: hello/);
+    // A time label opens the list; the message is the one item after it.
+    const items = within(log).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[1].textContent).toBe(
+      `Other person, ${absoluteTime("2026-09-06T12:00:00.000Z")}: hello` + items[1].querySelector("p + span")?.textContent,
+    );
   });
 
   it("keeps the time under a sent message at full contrast", async () => {
@@ -394,5 +418,87 @@ describe("EncryptedThreadView for assistive technology", () => {
     // (dark); the full token is 5.7:1 and 5.1:1.
     expect(meta.className).toContain("text-accent-fg");
     expect(meta.className).not.toMatch(/text-accent-fg\/\d/);
+  });
+});
+
+// The standard thread's layout, from the same grouping: runs of consecutive
+// messages from one side, a time label where the day changes or an hour
+// passes, and one avatar per incoming run.
+describe("EncryptedThreadView laid out like a standard thread", () => {
+  const at = (time: string) => `2026-09-06T${time}.000Z`;
+  const row = (text: string) => screen.getByText(text).closest("li")!;
+
+  it("groups messages into runs under time labels, each message still its own list item", async () => {
+    engine.ownMessages.mockResolvedValueOnce([{
+      id: "mine", conversationId: "conversation", text: "on my way", created_at: at("12:02:00"),
+    }]);
+    for (const [id, text] of [["a", "one"], ["b", "two"], ["c", "much later"]]) decryptable.set(id, text);
+    // Newest first, as the API returns them.
+    view([
+      envelope({ id: "c", created_at: at("14:00:00") }),
+      envelope({ id: "b", created_at: at("12:01:00") }),
+      envelope({ id: "a", created_at: at("12:00:00") }),
+    ]);
+    await screen.findByText("much later");
+    const items = within(screen.getByRole("log")).getAllByRole("listitem");
+    // A label opens the thread and another marks the gap of more than an hour.
+    expect(items.map((li) => li.querySelector("p")?.textContent ?? li.textContent)).toEqual([
+      separatorLabel(at("12:00:00")), "one", "two", "on my way", separatorLabel(at("14:00:00")), "much later",
+    ]);
+    // A run's messages sit close together; a new run stands off from the last.
+    expect(row("one").className).toContain("mt-3");
+    expect(row("two").className).toContain("mt-0.5");
+    expect(row("on my way").className).toContain("mt-3");
+    // One avatar per incoming run, beside its last message, and none for the reader.
+    const avatars = screen.getAllByTestId("run-avatar");
+    expect(avatars.map((avatar) => avatar.closest("li")?.querySelector("p")?.textContent)).toEqual(["two", "much later"]);
+    // The peer's own picture: their id is the one the thread already sends to.
+    expect(avatars[0].querySelector("img")?.getAttribute("src")).toBe(userAvatarUrl("peer"));
+  });
+
+  it("shows the name's initial, and asks for no picture, when the peer's id is not known", async () => {
+    engine.transferredMessages.mockResolvedValueOnce([
+      { id: "old", conversationId: "conversation", mine: false, text: "from before", created_at: "2026-08-01T00:00:00Z" },
+    ]);
+    render(<EncryptedThreadView conversationId="conversation" envelopes={[]} myUserId="me" peerName="Ana" />);
+    await screen.findByText("from before");
+    const avatar = screen.getByTestId("run-avatar");
+    expect(avatar.querySelector("img")).toBeNull();
+    expect(avatar.textContent).toBe("A");
+  });
+
+  // The list is a live region: an item that is replaced is announced again.
+  it("keeps a message's list item when the head of its run disappears", async () => {
+    // Midday, so the two messages cannot straddle a day and split into two runs.
+    vi.useFakeTimers({ now: new Date(2026, 8, 6, 12) });
+    decryptable.set("first", "going soon");
+    decryptable.set("second", "staying");
+    const now = Date.now();
+    await act(async () => {
+      view([
+        envelope({ id: "second", created_at: new Date(now - 1000).toISOString() }),
+        envelope({ id: "first", created_at: new Date(now - 2000).toISOString(), expires_at: new Date(now + 1000).toISOString() }),
+      ]);
+    });
+    const kept = row("staying");
+    expect(row("going soon").className).toContain("mt-3");
+    expect(kept.className).toContain("mt-0.5");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(screen.queryByText("going soon")).toBeNull();
+    expect(row("staying")).toBe(kept);
+    expect(kept.className).toContain("mt-3");
+    expect(within(kept).getByTestId("run-avatar")).toBeTruthy();
+  });
+
+  it("keeps the other-devices notice and an unreadable message as items of the same list", async () => {
+    view([envelope({ id: "broken" }), envelope({ id: "old", recipient_device_id: OTHER, created_at: "2026-08-01T00:00:00Z" })]);
+    const placeholder = (await screen.findByText(/can’t be decrypted on this device/)).closest("li")!;
+    const notice = screen.getByRole("link", { name: "Transfer message history" }).closest("li")!;
+    const items = within(screen.getByRole("log")).getAllByRole("listitem");
+    expect(items.indexOf(notice)).toBeGreaterThanOrEqual(0);
+    expect(items.indexOf(placeholder)).toBeGreaterThan(items.indexOf(notice));
+    // The notice is nobody's message; the unreadable one is the peer's, so it sits in their run.
+    expect(within(notice).queryByTestId("run-avatar")).toBeNull();
+    expect(within(placeholder).getByTestId("run-avatar")).toBeTruthy();
   });
 });

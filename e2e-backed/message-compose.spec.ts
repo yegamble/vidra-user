@@ -42,7 +42,10 @@ test("user A composes a new message to user B by username and it persists for B"
 
   // Landed in the thread, which shows the just-sent first message.
   await expect(page).toHaveURL(/\/messages\/[0-9a-f-]+$/);
-  await expect(page.getByText(messageBody)).toBeVisible();
+  // Scoped to the thread's role=log: at desktop the conversation list beside
+  // the thread reloads once the thread is read and then shows the same body as
+  // its preview, so an unscoped getByText would match both.
+  await expect(page.getByRole("log").getByText(messageBody)).toBeVisible();
 
   // Persisted cross-user: Bob's OWN inbox (a real API read with Bob's token)
   // carries the conversation with Alice and her message as the last preview.
