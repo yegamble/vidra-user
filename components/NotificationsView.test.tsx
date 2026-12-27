@@ -314,6 +314,7 @@ describe("describeNotification is exhaustive over the type union", () => {
     new_report: { href: "/moderation", rest: /reported a/ },
     new_appeal: { href: "/moderation/appeals", rest: /appealed/ },
     appeal_decided: { href: "/settings/standing", rest: /your appeal/ },
+    account_warning: { href: "/settings/standing", rest: /warned you/ },
     new_registration_request: {
       href: "/admin/registration-requests",
       rest: /waiting for approval/,
