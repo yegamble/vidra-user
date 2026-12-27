@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   clearUserLoginLockout: vi.fn(),
   toast: vi.fn(),
   updateAdminUser: vi.fn(),
+  createAccountSanction: vi.fn(() => Promise.resolve()),
+  listAccountSanctions: vi.fn(() => Promise.resolve({ sanctions: [] })),
   deleteAdminUser: vi.fn(),
   transferInstanceOwnership: vi.fn(),
   removeAdminUserMFA: vi.fn(),
@@ -34,6 +36,9 @@ vi.mock("@/lib/api", () => ({
     getAdminUsers: mocks.getAdminUsers,
     clearUserLoginLockout: mocks.clearUserLoginLockout,
     updateAdminUser: mocks.updateAdminUser,
+    createAccountSanction: mocks.createAccountSanction,
+    listAccountSanctions: mocks.listAccountSanctions,
+    liftAccountSuspension: vi.fn(),
     deleteAdminUser: mocks.deleteAdminUser,
     transferInstanceOwnership: mocks.transferInstanceOwnership,
     removeAdminUserMFA: mocks.removeAdminUserMFA,
@@ -438,7 +443,7 @@ describe("AdminUsersView owner protection", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
-    expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((desktop().getByRole("button", { name: "Ban mona" }) as HTMLButtonElement).disabled).toBe(true);
     expect((desktop().getByRole("button", { name: "Delete account: mona" }) as HTMLButtonElement).disabled).toBe(true);
     // The three-way role control is replaced by a static pill, exactly as it is
     // for the admin's own row.
@@ -507,7 +512,7 @@ describe("AdminUsersView owner protection", () => {
     render(<AdminUsersView />);
     fireEvent.click(await screen.findByRole("button", { name: /^Open avery(?!\d)/ }));
 
-    expect((desktop().getByRole("button", { name: "Deactivate avery" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((desktop().getByRole("button", { name: "Delete account: avery" }) as HTMLButtonElement).disabled).toBe(false);
     expect((desktop().getByRole("button", { name: "Delete account: avery" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
@@ -529,7 +534,7 @@ describe("AdminUsersView last-admin guard", () => {
     render(<AdminUsersView />);
     fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
-    expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((desktop().getByRole("button", { name: "Ban mona" }) as HTMLButtonElement).disabled).toBe(true);
     expect((desktop().getByRole("button", { name: "Delete account: mona" }) as HTMLButtonElement).disabled).toBe(true);
     expect(desktop().queryByText(/last active administrator/i)).not.toBeNull();
   });
@@ -545,7 +550,7 @@ describe("AdminUsersView last-admin guard", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Open solo(?!\d)/ }));
 
     // One admin on this page proves nothing about the other 4,648 accounts.
-    expect((desktop().getByRole("button", { name: "Deactivate solo" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((desktop().getByRole("button", { name: "Delete account: solo" }) as HTMLButtonElement).disabled).toBe(false);
     expect(desktop().queryByText(/last active administrator/i)).toBeNull();
   });
 
@@ -562,7 +567,7 @@ describe("AdminUsersView last-admin guard", () => {
     render(<AdminUsersView />);
     fireEvent.click(await screen.findByRole("button", { name: /^Open avery(?!\d)/ }));
 
-    expect((desktop().getByRole("button", { name: "Deactivate avery" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((desktop().getByRole("button", { name: "Delete account: avery" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("does not count a deactivated admin as the safety net", async () => {
@@ -578,7 +583,7 @@ describe("AdminUsersView last-admin guard", () => {
     render(<AdminUsersView />);
     fireEvent.click(await screen.findByRole("button", { name: /^Open mona(?!\d)/ }));
 
-    expect((desktop().getByRole("button", { name: "Deactivate mona" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((desktop().getByRole("button", { name: "Ban mona" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -815,22 +820,30 @@ describe("AdminUsersView as a moderator", () => {
   });
 
   it("bans an ordinary account with a required reason", async () => {
-    mocks.updateAdminUser.mockResolvedValue(account(1, { username: "uma", is_active: false, ban_reason: "spam" }));
     render(<AdminUsersView />);
     await screen.findAllByText("uma");
-    fireEvent.click(screen.getByRole("button", { name: "Deactivate uma" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ban uma" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText(/reason/i), { target: { value: "spam" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: /^ban uma$/i }));
+    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "spam" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ban uma" }));
     await waitFor(() =>
-      expect(mocks.updateAdminUser).toHaveBeenCalledWith("user-1", { is_active: false, ban_reason: "spam" }),
+      expect(mocks.createAccountSanction).toHaveBeenCalledWith("user-1", { kind: "ban", reason: "spam" }),
     );
+  });
+
+  it("opens an ordinary account's history on demand, and never offers a staff one", async () => {
+    render(<AdminUsersView />);
+    await screen.findAllByText("uma");
+    expect(mocks.listAccountSanctions).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Enforcement history: staffer" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Enforcement history: uma" }));
+    await waitFor(() => expect(mocks.listAccountSanctions).toHaveBeenCalledWith("user-1", expect.anything()));
   });
 
   it("cannot ban staff and shows a banned user's reason", async () => {
     render(<AdminUsersView />);
     await screen.findAllByText("staffer");
-    expect((screen.getByRole("button", { name: "Deactivate staffer" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Ban staffer" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/spam links/)).toBeTruthy();
   });
 });

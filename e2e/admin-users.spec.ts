@@ -155,7 +155,7 @@ test("an admin sees the users table with a self marker and a self-guarded detail
   await expect(
     desktop.getByText("You can't change your own role or status, or delete your own account."),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Deactivate boss" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Ban boss" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Delete account: boss" })).toBeDisabled();
 
   // Back returns to the table.
@@ -271,44 +271,53 @@ test("an admin can set and reset a user's storage quota override", async ({ page
   expect(lastQuota).toBeNull();
 });
 
-test("an admin can deactivate a user", async ({ page }) => {
+test("an admin can suspend and then ban a user", async ({ page }) => {
   await signIn(page, "admin");
-  let alice = { ...adminUser("u2", "alice", "user"), ban_reason: "" };
+  // Stateful, because the page reloads the list after every change of standing.
+  let alice: Record<string, unknown> = adminUser("u2", "alice", "user");
   await page.route(USERS, (route) =>
     route.fulfill({
       json: {
         users: [adminUser("u1", "boss", "admin"), alice],
-        counts: { all: 2, staff: 1, deactivated: alice.is_active ? 0 : 1 },
+        counts: { all: 2, staff: 1, deactivated: 0, suspended: 0 },
         total: 2,
         limit: 100,
         offset: 0,
       },
     }),
   );
-  let patched: unknown = null;
-  await page.route(UPDATE, (route) => {
-    patched = route.request().postDataJSON();
-    alice = { ...alice, is_active: false, ban_reason: "posting spam links" };
-    return route.fulfill({ json: alice });
+  const sent: unknown[] = [];
+  await page.route(/\/admin\/users\/u2\/sanctions$/, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { sanctions: [] } });
+    const body = route.request().postDataJSON() as { kind: string; reason: string };
+    sent.push(body);
+    alice =
+      body.kind === "ban"
+        ? { ...alice, is_active: false, suspended_until: null, ban_reason: body.reason, banned_at: "2026-12-01T00:00:00Z" }
+        : { ...alice, suspended_until: "2099-01-01T00:00:00Z" };
+    return route.fulfill({ status: 204 });
   });
 
   const desktop = await openUsers(page);
   await desktop.getByRole("button", { name: /^Open alice(?!\w)/ }).click();
 
-  // Deactivating is a ban: it needs a stated reason, which core emails to the user.
-  await page.getByRole("button", { name: "Deactivate alice" }).click();
+  await desktop.getByRole("button", { name: "Suspend alice" }).click();
   const dialog = page.getByRole("dialog");
-  const confirm = dialog.getByRole("button", { name: "Ban alice" });
+  const confirm = dialog.getByRole("button", { name: "Suspend alice" });
   await expect(confirm).toBeDisabled();
-  await dialog.getByLabel("Reason").fill("posting spam links");
-  const updated = page.waitForResponse(
-    (r) => UPDATE.test(r.url()) && r.request().method() === "PATCH" && r.ok(),
-  );
+  await dialog.getByLabel("Reason").fill("cool off");
   await confirm.click();
-  await updated;
-  expect(patched).toEqual({ is_active: false, ban_reason: "posting spam links" });
-  await expect(page.getByRole("button", { name: "Reactivate alice" })).toBeVisible();
-  await expect(page.getByTestId("admin-users-desktop").getByText("posting spam links")).toBeVisible();
+  await expect(desktop.getByRole("button", { name: "End suspension alice" })).toBeVisible();
+
+  await desktop.getByRole("button", { name: "Ban alice" }).click();
+  await dialog.getByLabel("Reason").fill("posting spam links");
+  await dialog.getByRole("button", { name: "Ban alice" }).click();
+  await expect(desktop.getByRole("button", { name: "Unban alice" })).toBeVisible();
+  await expect(desktop.getByText("posting spam links")).toBeVisible();
+  expect(sent).toEqual([
+    { kind: "suspension", reason: "cool off", duration_seconds: 86400, hide_content: false },
+    { kind: "ban", reason: "posting spam links" },
+  ]);
 });
 
 test("an admin can permanently delete a user after the double confirm", async ({ page }) => {

@@ -7057,9 +7057,50 @@ export interface paths {
         head?: never;
         /**
          * Edit a user's role / active flag / storage quota (admin)
-         * @description Updates a user's role, active flag, and/or storage quota (partial). Restricted to admins. An admin cannot demote or deactivate their own account (422), and a hard-deleted account cannot be reactivated (422: the tombstone is anonymised in place, so re-enabling it would republish a profile without restoring anything). An unknown id is 404. Deactivating revokes the user's sessions. A role change takes effect on the target's EXISTING sessions immediately — the role is re-read from the account on every authenticated request, not taken from the access token — so a demoted staff member loses the staff routes at once while keeping their ordinary session. storage_quota_bytes is tri-state — omitted: unchanged; null: reset to the instance default; a non-negative integer: per-user override (0 = unlimited); daily_quota_bytes is the same tri-state for the per-user rolling-24h upload quota. Moderators share ONLY ban and unban (`is_active`, with a required `ban_reason` when banning) and only for accounts whose role is `user`: any other field, a staff or owner target, or themselves is 403. Banning stores the reason, time and actor, and emails the user the reason (best-effort); unbanning clears them and emails a reinstatement. The audit row records the reason's length, never its text.
+         * @description Updates a user's role, active flag, and/or storage quota (partial). Restricted to admins. An admin cannot demote or deactivate their own account (422), and a hard-deleted account cannot be reactivated (422: the tombstone is anonymised in place, so re-enabling it would republish a profile without restoring anything). An unknown id is 404. Deactivating revokes the user's sessions. Setting `is_active` either way also ends an open suspension, and a suspended account cannot be made an administrator (422). A role change takes effect on the target's EXISTING sessions immediately — the role is re-read from the account on every authenticated request, not taken from the access token — so a demoted staff member loses the staff routes at once while keeping their ordinary session. storage_quota_bytes is tri-state — omitted: unchanged; null: reset to the instance default; a non-negative integer: per-user override (0 = unlimited); daily_quota_bytes is the same tri-state for the per-user rolling-24h upload quota. Moderators share ONLY ban and unban (`is_active`, with a required `ban_reason` when banning) and only for accounts whose role is `user`: any other field, a staff or owner target, or themselves is 403. Banning stores the reason, time and actor, and emails the user the reason (best-effort); unbanning clears them and emails a reinstatement. The audit row records the reason's length, never its text.
          */
         patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/sanctions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An account's enforcement history (admin or moderator)
+         * @description Notes, warnings, suspensions and bans on the account, newest first (at most 200). Includes the staff-only `internal_note`.
+         */
+        get: operations["listAccountSanctions"];
+        put?: never;
+        /**
+         * Note, warn, suspend or ban an account (admin or moderator)
+         * @description Records one action and puts it in force. A `note` is private to staff and changes nothing. A `warning` mails the reason. A `suspension` signs the account out and refuses sign-in for `duration_seconds`, then ends by itself; published content stays up unless `hide_content` is set. A new suspension replaces the one in force. A `ban` has no end and hides the content; lift it with PATCH /admin/users/{id} `is_active=true`. Moderators may act only on ordinary accounts. The owner, administrators and the caller cannot be warned, suspended or banned here. The texts are never written to the audit log, only their lengths.
+         */
+        post: operations["createAccountSanction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End an account's suspension early (admin or moderator) */
+        delete: operations["liftAccountSuspension"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/users/{id}/login-lockout": {
@@ -7262,6 +7303,13 @@ export interface components {
                 video_id?: string;
                 /** @description The same video's short code, alongside video_id and under the same reasoning. Present ONLY on password_required. */
                 short_code?: string;
+                /**
+                 * Format: date-time
+                 * @description When the suspension ends. Present ONLY on account_suspended.
+                 */
+                suspended_until?: string;
+                /** @description The reason staff gave. Present ONLY on account_suspended. */
+                suspension_reason?: string;
                 /**
                  * @description How an outbound mail send failed. Present ONLY on `mail_test_failed` (502).
                  *
@@ -10121,6 +10169,54 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        /** @description One entry of an account's enforcement history. Staff only. */
+        AccountSanction: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "note" | "warning" | "suspension" | "ban";
+            /** @description What the account holder was told. */
+            reason: string;
+            /** @description Staff only; never shown to the account holder. */
+            internal_note: string;
+            hide_content: boolean;
+            /**
+             * Format: date-time
+             * @description Suspensions only.
+             */
+            ends_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Username of the staff member. */
+            created_by: string | null;
+            /** Format: date-time */
+            lifted_at: string | null;
+            /** @description Null with lifted_at set means it ran out by itself. */
+            lifted_by: string | null;
+            /** Format: date-time */
+            acknowledged_at: string | null;
+        };
+        AccountSanctionList: {
+            sanctions: components["schemas"]["AccountSanction"][];
+        };
+        CreateAccountSanctionRequest: {
+            /** @enum {string} */
+            kind: "note" | "warning" | "suspension" | "ban";
+            /** @description Sent to the account holder. Required except for a note. */
+            reason?: string;
+            /** @description Staff only. Required for a note. */
+            internal_note?: string;
+            /**
+             * Format: int64
+             * @description Required for a suspension; refused otherwise.
+             */
+            duration_seconds?: number;
+            /**
+             * @description Suspensions only.
+             * @default false
+             */
+            hide_content: boolean;
+        };
         /** @description Admin projection of an account (never includes the password hash). */
         AdminUser: {
             /** Format: uuid */
@@ -10166,6 +10262,11 @@ export interface components {
             /** Format: date-time */
             banned_at: string | null;
             /**
+             * Format: date-time
+             * @description When the suspension in force ends; null when there is none.
+             */
+            suspended_until: string | null;
+            /**
              * Format: uuid
              * @description The staff account that banned it.
              */
@@ -10183,6 +10284,8 @@ export interface components {
                 staff: number;
                 /** Format: int64 */
                 deactivated: number;
+                /** Format: int64 */
+                suspended: number;
             };
             users: components["schemas"]["AdminUser"][];
         };
@@ -13904,7 +14007,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Account is disabled (code `forbidden`, message "account is disabled") — or, with the stable code `account_deactivated_self`, the account's owner deactivated it and may reactivate it with POST /api/v1/auth/reactivate (same identifier and password); that code is returned only after the password is proven, and only when the reactivation would be accepted, so every other disabled account (suspended, deleted, deactivated by staff or before self-service reactivation existed, or two-factor-enrolled) keeps the generic answer — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
+            /** @description Account is disabled (code `forbidden`, message "account is disabled") — or `account_suspended`, once the password is proven, with `suspended_until` and `suspension_reason` — or, with the stable code `account_deactivated_self`, the account's owner deactivated it and may reactivate it with POST /api/v1/auth/reactivate (same identifier and password); that code is returned only after the password is proven, and only when the reactivation would be accepted, so every other disabled account (suspended, deleted, deactivated by staff or before self-service reactivation existed, or two-factor-enrolled) keeps the generic answer — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34644,7 +34747,7 @@ export interface operations {
                 /** @description Substring filter over username, email, and owned channel handles and names. */
                 q?: string;
                 /** @description All includes deleted-account tombstones. Staff includes every admin and moderator regardless of active status. Deactivated includes inactive accounts without a deletion timestamp. Inactive staff can belong to both staff and deactivated. */
-                filter?: "all" | "staff" | "deactivated";
+                filter?: "all" | "staff" | "deactivated" | "suspended";
                 limit?: number;
                 /** @description Rows to skip. Negative values are clamped to 0. */
                 offset?: components["parameters"]["PageOffset"];
@@ -34889,6 +34992,189 @@ export interface operations {
                 };
             };
             /** @description Validation failed, or an attempt to self-demote/deactivate. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listAccountSanctions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSanctionList"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator asked about a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createAccountSanction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccountSanctionRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded and in force. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator acted on a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The account is already banned. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation failed, or the target is the caller, the instance owner, an administrator or a deleted account. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    liftAccountSuspension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suspension ended and the holder was mailed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator acted on a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The account is not suspended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The target is the caller, the instance owner, an administrator or a deleted account. */
             422: {
                 headers: {
                     [name: string]: unknown;

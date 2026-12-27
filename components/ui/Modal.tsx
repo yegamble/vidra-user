@@ -80,7 +80,7 @@ export function Modal({
             ? // Mobile bottom-sheet: full-bleed, rounded top, safe-area footer.
               "w-full rounded-t-[22px] px-5 pb-[max(env(safe-area-inset-bottom),2.75rem)] pt-3"
             : // Desktop dialog: ~440px, soft shadow (borderless — the shadow separates it).
-              "w-full max-w-md rounded-[20px] p-6 shadow-soft-strong",
+              "max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[20px] p-6 shadow-soft-strong",
           className,
         )}
       >

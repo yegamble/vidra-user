@@ -203,6 +203,8 @@ import type {
   ReportStatusFilter,
   ResolveReportRequest,
   UnreadCountResponse,
+  AccountSanction,
+  CreateAccountSanctionRequest,
   UpdateUserRequest,
   TransferOwnershipRequest,
   OwnerTransferResponse,
@@ -2662,6 +2664,18 @@ export const api = {
       query: { q: params.q, filter: params.filter, ...pageQuery(params) },
       signal,
     }),
+
+  /** An account's enforcement history, staff notes included (staff only). */
+  listAccountSanctions: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ sanctions: AccountSanction[] }>(`/api/v1/admin/users/${encodeURIComponent(id)}/sanctions`, { signal }),
+
+  /** Note, warn, suspend or ban an account (staff only). */
+  createAccountSanction: (id: string, body: CreateAccountSanctionRequest) =>
+    apiRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/sanctions`, { method: "POST", body }),
+
+  /** End a suspension early (staff only). */
+  liftAccountSuspension: (id: string) =>
+    apiRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/suspension`, { method: "DELETE" }),
 
   /** PATCH /api/v1/admin/users/{id} — edit a user's role / active flag (admin only). */
   updateAdminUser: (id: string, body: UpdateUserRequest) =>

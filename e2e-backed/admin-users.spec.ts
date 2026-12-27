@@ -11,10 +11,10 @@ async function searchUsers(page: Page, username: string) {
 
 // Proves the admin user-management round trip against a real vidra-core + PostgreSQL:
 // a fresh account is seeded via the API, the deterministic admin logs in through the
-// UI, finds the account, promotes it to moderator and then deactivates it — and a
+// UI, finds the account, promotes it to moderator and then bans it — and a
 // fresh authed refetch (plus a direct admin API read) confirms both mutations
 // persisted (users.role → moderator, users.is_active → false).
-test("an admin promotes then deactivates a user, and it persists", async ({ page, request }) => {
+test("an admin promotes then bans a user, and it persists", async ({ page, request }) => {
   const target = await registerUser(request);
 
   const token = await adminToken(request);
@@ -67,17 +67,17 @@ test("an admin promotes then deactivates a user, and it persists", async ({ page
     "true",
   );
 
-  // Deactivate (from the same open detail).
-  const deactivated = page.waitForResponse(
-    (r) => /\/admin\/users\/[^/]+$/.test(r.url()) && r.request().method() === "PATCH" && r.ok(),
+  // Ban (from the same open detail).
+  const banned = page.waitForResponse(
+    (r) => /\/admin\/users\/[^/]+\/sanctions$/.test(r.url()) && r.request().method() === "POST" && r.ok(),
   );
-  await desktop.getByRole("button", { name: `Deactivate ${target.username}` }).click();
+  await desktop.getByRole("button", { name: `Ban ${target.username}` }).click();
   // Banning needs a stated reason (stored, emailed to the user, shown to staff).
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Reason").fill("e2e: violated the rules");
   await dialog.getByRole("button", { name: `Ban ${target.username}` }).click();
-  await deactivated;
-  await expect(desktop.getByRole("button", { name: `Reactivate ${target.username}` })).toBeVisible();
+  await banned;
+  await expect(desktop.getByRole("button", { name: `Unban ${target.username}` })).toBeVisible();
 
   // Persisted across a fresh refetch. On /admin the console rail replaces the
   // global sidebar (no "Home" link here); the back-to-app affordance is now the
@@ -96,8 +96,8 @@ test("an admin promotes then deactivates a user, and it persists", async ({ page
     "aria-pressed",
     "true",
   );
-  await expect(desktop.getByRole("button", { name: `Reactivate ${target.username}` })).toBeVisible();
-  await expect(desktop.getByText("e2e: violated the rules")).toBeVisible();
+  await expect(desktop.getByRole("button", { name: `Unban ${target.username}` })).toBeVisible();
+  await expect(desktop.getByText("e2e: violated the rules").first()).toBeVisible();
 
   // Persisted in the database (admin API read).
   const after = (await adminUsers(request, token, target.username))[0];
