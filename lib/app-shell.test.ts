@@ -11,6 +11,7 @@ describe("isStandaloneRoute", () => {
     "/reset-password",
     "/reset-password/confirm",
     "/verify-email/confirm",
+    "/appeal",
   ])("hides browsing chrome on %s", (pathname) => {
     expect(isStandaloneRoute(pathname)).toBe(true);
   });

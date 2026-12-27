@@ -36,7 +36,7 @@ export function ageGatePending(instance: GateInstance, cookieValue: string | und
 
 // Pages that show no catalogue: signing in passes the gate, and the about page
 // carries the instance's terms.
-const EXEMPT = ["/about", "/login", "/signup", "/reset-password", "/verify-email", "/email-change", "/setup"];
+const EXEMPT = ["/about", "/login", "/signup", "/reset-password", "/verify-email", "/email-change", "/appeal", "/setup"];
 
 export function ageGateExempt(pathname: string | null, publicPageSlugs: readonly string[] = []): boolean {
   if (!pathname) return false;

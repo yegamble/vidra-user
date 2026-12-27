@@ -18,6 +18,7 @@ import type {
   LoginRequest,
   MFARequiredResponse,
   MFAStatusResponse,
+  MySanction,
   OAuthIdentitiesResponse,
   PasswordResetConfirmRequest,
   PasswordResetRequest,
@@ -122,6 +123,19 @@ export const authApi = {
       body,
       retryOn401: false,
     }),
+
+  /** The one suspension or ban an appeal token was made for. No session needed. */
+  lookupAppeal: (token: string, signal?: AbortSignal) =>
+    apiRequest<MySanction>("/api/v1/auth/appeals/lookup", {
+      method: "POST",
+      body: { token },
+      signal,
+      retryOn401: false,
+    }),
+
+  /** File that action's one appeal. 400 is a bad token, 409 already appealed or over. */
+  appealWithToken: (token: string, message: string) =>
+    apiRequest<void>("/api/v1/auth/appeals", { method: "POST", body: { token, message }, retryOn401: false }),
 
   /**
    * POST /api/v1/auth/mfa/challenge — second half of a two-factor login:

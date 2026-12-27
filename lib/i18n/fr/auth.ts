@@ -10,4 +10,8 @@ export const auth = {
   "auth.password": "Mot de passe",
   "auth.signIn": "Se connecter",
   "auth.signingIn": "Connexion…",
+  "auth.appeal.loading": "Chargement de la décision",
+  "auth.appeal.error": "Impossible de charger la décision.",
+  "auth.appeal.badLink": "Ce lien n’est pas valide ou a expiré. Si votre compte est suspendu ou banni, connectez-vous avec votre mot de passe pour en obtenir un nouveau.",
+  "auth.appeal.comeBack": "Gardez le lien reçu par e-mail : la réponse y apparaîtra. Nous vous l’enverrons aussi par e-mail.",
 } satisfies Messages;

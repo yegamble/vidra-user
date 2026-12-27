@@ -14,6 +14,7 @@ const STANDALONE_ROUTE_PREFIXES = [
   "/setup",
   "/reset-password",
   "/verify-email/confirm",
+  "/appeal",
 ] as const;
 
 export function isStandaloneRoute(pathname: string | null): boolean {

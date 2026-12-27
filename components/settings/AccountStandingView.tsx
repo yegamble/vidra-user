@@ -97,14 +97,23 @@ function Standing() {
     <ul className="flex flex-col gap-3">
       {rows.map((s) => (
         <li key={s.id}>
-          <Entry sanction={s} onChanged={load} />
+          <SanctionEntry sanction={s} onAppeal={(message) => api.appealMySanction(s.id, message)} onChanged={load} />
         </li>
       ))}
     </ul>
   );
 }
 
-function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: () => Promise<void> }) {
+/** SanctionEntry — one action and its appeal; also the whole of the signed-out appeal page. */
+export function SanctionEntry({
+  sanction: s,
+  onAppeal,
+  onChanged,
+}: {
+  sanction: MySanction;
+  onAppeal: (message: string) => Promise<void>;
+  onChanged: () => Promise<void>;
+}) {
   const t = useT();
   const { formatDateTime } = useFormat();
   const [writing, setWriting] = useState(false);
@@ -185,7 +194,7 @@ function Entry({ sanction: s, onChanged }: { sanction: MySanction; onChanged: ()
           className="mt-3 flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (message.trim() && !busy) void run(() => api.appealMySanction(s.id, message.trim()), t("settings.standing.appealSent"));
+            if (message.trim() && !busy) void run(() => onAppeal(message.trim()), t("settings.standing.appealSent"));
           }}
         >
           <Textarea
