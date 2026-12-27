@@ -20,4 +20,25 @@ export const messaging = {
   "messaging.group.error.rateLimited": "You're doing that too often. Try again later.",
   "messaging.group.error.gone": "This group is no longer available to you.",
   "messaging.group.error.generic": "That didn't work. Try again.",
+  "messaging.group.error.left": "They left this group and can't be added back.",
+  "messaging.group.error.full": "This group is full.",
+  "messaging.group.error.blocked": "You can't add this person.",
+  "messaging.group.error.unknown": "No user found with that username.",
+  // Adding someone to a group (GroupInfo). `{name}` is their display name.
+  "messaging.group.add": "Add people",
+  "messaging.group.addWarning": "{name} will be able to see all earlier messages in this chat.",
+  // PeoplePicker.
+  "messaging.people.label": "Username",
+  "messaging.people.placeholder": "Name or username",
+  "messaging.people.add": "Add",
+  "messaging.people.remove": "Remove {name}",
+  "messaging.people.matches": "Matching people",
+  // New message dialog, once two or more people are named.
+  "messaging.compose.groupHint": "Name more than one person to start a group chat.",
+  "messaging.compose.groupName": "Group name (optional)",
+  "messaging.compose.groupNotEncrypted": "Group chats aren't end-to-end encrypted yet.",
+  "messaging.compose.groupInvalid": "A group can have up to 20 people, and its name up to 80 characters.",
+  "messaging.compose.groupBlocked": "You can't message one of these people.",
+  "messaging.compose.groupUnknown": "One of these people couldn't be found.",
+  "messaging.compose.groupNotSent": "The group was created, but your message wasn't sent. Try again.",
 } as const;

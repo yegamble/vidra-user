@@ -1395,6 +1395,26 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?limit=20");
   });
 
+  it("startConversation names several people by id and by username, with an optional title, to make a group", async () => {
+    await api.startConversation({ recipientIds: ["u2", "u3"], recipientUsernames: ["dee"], title: "Launch crew" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations");
+    expect(JSON.parse(init.body as string)).toEqual({
+      recipient_ids: ["u2", "u3"], recipient_usernames: ["dee"], title: "Launch crew",
+    });
+  });
+
+  it.each([
+    [{ userId: "u4" }, { user_id: "u4" }],
+    [{ username: "cy" }, { username: "cy" }],
+  ])("addConversationMember POSTs exactly one of user_id or username: %o", async (who, body) => {
+    await api.addConversationMember("g1", who);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations/g1/members");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(body);
+  });
+
   it("removeConversationMember DELETEs one member of a group, the caller's own id to leave", async () => {
     await api.removeConversationMember("g1", "u 2");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

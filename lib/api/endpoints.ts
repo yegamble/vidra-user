@@ -2019,9 +2019,25 @@ export const api = {
    * Pass `{ encrypted: true }` (as the object field or the second arg) to start
    * the pair's distinct ENCRYPTED thread (opaque per-device ciphertext).
    * Messaging yourself → 422; unknown recipient → 404; a block either way → 403.
+   *
+   *  - `startConversation({ recipientIds?, recipientUsernames?, title? })` —
+   *    several people at once, by id, by username, or some of each. Two or more
+   *    OTHER people make a new GROUP every time (never matched to an existing
+   *    one); exactly one other is the pair. A group is plaintext only
+   *    (422 with encrypted), holds at most 20 people and a title of at most 80
+   *    characters (422), and spends an hourly budget (429).
    */
   startConversation: (
-    target: string | { recipientId?: string; recipientUsername?: string; encrypted?: boolean },
+    target:
+      | string
+      | {
+          recipientId?: string;
+          recipientUsername?: string;
+          recipientIds?: string[];
+          recipientUsernames?: string[];
+          title?: string;
+          encrypted?: boolean;
+        },
     opts: { encrypted?: boolean } = {},
   ) => {
     const t = typeof target === "string" ? { recipientId: target } : target;
@@ -2029,6 +2045,9 @@ export const api = {
     const body: Record<string, unknown> = {};
     if (t.recipientId) body.recipient_id = t.recipientId;
     if (t.recipientUsername) body.recipient_username = t.recipientUsername;
+    if (t.recipientIds) body.recipient_ids = t.recipientIds;
+    if (t.recipientUsernames) body.recipient_usernames = t.recipientUsernames;
+    if (t.title) body.title = t.title;
     if (encrypted) body.encrypted = true;
     return apiRequest<Conversation>("/api/v1/conversations", { method: "POST", body });
   },
@@ -2146,6 +2165,19 @@ export const api = {
     }
     return res.blob();
   },
+
+  /**
+   * POST /api/v1/conversations/{id}/members — put someone into a group (auth;
+   * any member may). Names them by exactly one of user id or username and
+   * returns the group with them in `members`. They can read every earlier
+   * message. 403 a block between the caller and them, 409 they left this group
+   * and cannot be added back, 422 the group is full (20), 404 unknown, 429.
+   */
+  addConversationMember: (conversationId: string, who: { userId: string } | { username: string }) =>
+    apiRequest<ConversationSummary>(`/api/v1/conversations/${encodeURIComponent(conversationId)}/members`, {
+      method: "POST",
+      body: "userId" in who ? { user_id: who.userId } : { username: who.username },
+    }),
 
   /**
    * DELETE /api/v1/conversations/{id}/members/{userId} — take a member out of a

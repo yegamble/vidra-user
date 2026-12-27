@@ -247,7 +247,7 @@ function Rail({
         {showInboxTabs ? <InboxTabs active="messages" /> : null}
         <div className="flex items-center justify-between gap-2">
           {heading}
-          <NewMessageButton />
+          <NewMessageButton meId={user?.id} />
         </div>
         {status === "ready" && rows.length > 0 ? (
           <div className="relative flex items-center">

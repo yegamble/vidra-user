@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 // is the resting "Your messages" placeholder beside the conversation rail, using
 // the shared EmptyState (icon-in-tinted-circle) treatment.
 export default function MessagesPage() {
-  const { status } = useSession();
+  const { status, user } = useSession();
   if (status !== "authed") return null;
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6">
@@ -19,7 +19,7 @@ export default function MessagesPage() {
         message={
           <>
             <span className="block">Pick a conversation, or start a new one.</span>
-            <span className="mt-6 block"><NewMessageButton label="Start a conversation" /></span>
+            <span className="mt-6 block"><NewMessageButton label="Start a conversation" meId={user?.id} /></span>
           </>
         }
       />
