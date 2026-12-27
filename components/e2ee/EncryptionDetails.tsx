@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { useT } from "@/components/I18nProvider";
 import { LockIcon } from "@/components/icons";
 import { type DeviceFingerprint, type PeerFingerprint, getEngine } from "@/lib/e2ee/engine";
-import { formatSafetyNumber } from "@/lib/e2ee/envelope";
+import { DeviceNumberText } from "./DeviceNumberText";
 
 const TOGGLE =
   "focus-ring inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-accent transition-opacity hover:opacity-80";
@@ -97,11 +97,11 @@ function DeviceNumbers({ recipientId }: { recipientId?: string }) {
   );
 }
 
-function DeviceNumber({ label, fp }: { label: string; fp: { fingerprint: string } }) {
+function DeviceNumber({ label, fp }: { label: string; fp: { identity_key: string; fingerprint: string } }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="font-medium text-fg">{label}</span>
-      <code className="break-all font-mono text-[11px] text-fg-muted">{formatSafetyNumber(fp.fingerprint)}</code>
+      <DeviceNumberText identityKey={fp.identity_key} signingKey={fp.fingerprint} />
     </div>
   );
 }

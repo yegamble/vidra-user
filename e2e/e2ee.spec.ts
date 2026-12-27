@@ -799,8 +799,12 @@ test("the devices settings page lists a device and removes it", async ({ page })
   await expect(
     currentDeviceRow.getByText("This device", { exact: true }),
   ).toBeVisible();
-  // Safety number is rendered (grouped signing key).
-  await expect(page.getByText("SGKS ELFA AAAB", { exact: false })).toBeVisible();
+  // The device's number is rendered: sixty digits made from BOTH of its public
+  // keys (identity "idk-self" and the signing key above), not the signing key
+  // spelled out. lib/e2ee/device-number.test.ts pins the same value.
+  await expect(
+    currentDeviceRow.getByText("62202 77623 11889 10883 17890 77683 47630 83240 73701 17329 52724 23404", { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Remove device This browser" }).click();
   await page.getByRole("button", { name: "Confirm remove" }).click();

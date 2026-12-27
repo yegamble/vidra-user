@@ -13,7 +13,7 @@ import { HistoryRecovery } from "./HistoryRecovery";
 import { HistoryTransfer } from "./HistoryTransfer";
 import { createTransfer, importTransfer } from "@/lib/e2ee/transfer";
 import { getEngine } from "@/lib/e2ee/engine";
-import { formatSafetyNumber } from "@/lib/e2ee/envelope";
+import { DeviceNumberText } from "./DeviceNumberText";
 import { relativeTime } from "@/lib/format";
 import { SignInGate } from "@/components/SignInGate";
 
@@ -226,9 +226,7 @@ function DeviceRow({
         <span className="text-[11px] font-medium text-fg-muted">
           Safety number
         </span>
-        <code className="break-all font-mono text-[11px] text-fg-muted">
-          {formatSafetyNumber(device.signing_key)}
-        </code>
+        <DeviceNumberText identityKey={device.identity_key} signingKey={device.signing_key} />
       </div>
       {error ? <p className="text-xs text-danger">{error}</p> : null}
     </div>

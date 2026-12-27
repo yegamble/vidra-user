@@ -101,19 +101,3 @@ const DISAPPEARING_SECONDS: Record<Exclude<DisappearingOption, "off">, number> =
 export function expiresInSeconds(option: DisappearingOption): number | undefined {
   return option === "off" ? undefined : DISAPPEARING_SECONDS[option];
 }
-
-/**
- * formatSafetyNumber renders a device's public Ed25519 signing key as a grouped
- * "safety number" for out-of-band fingerprint comparison. It does not change the
- * key's trust in any way — it only makes the existing public key readable in
- * blocks of four, per §1's honest-verification guidance (compare it out of band;
- * the server could still substitute keys for a user who never compares).
- */
-export function formatSafetyNumber(signingKey: string): string {
-  const compact = signingKey.replace(/\s+/g, "");
-  const groups: string[] = [];
-  for (let i = 0; i < compact.length; i += 4) {
-    groups.push(compact.slice(i, i + 4));
-  }
-  return groups.join(" ");
-}

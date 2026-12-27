@@ -6,14 +6,15 @@ import { EncryptionDetails } from "./EncryptionDetails";
 import { DevicesView } from "./DevicesView";
 import DevicesPage from "@/app/settings/devices/page";
 import { api } from "@/lib/api";
+import { deviceNumber } from "@/lib/e2ee/device-number";
 import { en } from "@/lib/i18n/en";
 import { fr } from "@/lib/i18n/fr";
 
 const engine = {
-  localFingerprint: vi.fn(async () => ({ device_id: "d1", device_name: "this browser", fingerprint: "AAAABBBBCCCCDDDD" })),
+  localFingerprint: vi.fn(async () => ({ device_id: "d1", device_name: "this browser", identity_key: "ik-me", fingerprint: "AAAABBBBCCCCDDDD" })),
   peerFingerprints: vi.fn(async () => [
-    { device_id: "d2", fingerprint: "EEEEFFFFGGGGHHHH" },
-    { device_id: "d3", fingerprint: "IIIIJJJJKKKKLLLL" },
+    { device_id: "d2", identity_key: "ik-ana-1", fingerprint: "EEEEFFFFGGGGHHHH" },
+    { device_id: "d3", identity_key: "ik-ana-2", fingerprint: "IIIIJJJJKKKKLLLL" },
   ]),
 };
 vi.mock("@/lib/e2ee/engine", () => ({ getEngine: async () => engine }));
@@ -58,6 +59,23 @@ describe("encryption details", () => {
     expect(screen.getByText("Their device 2")).toBeTruthy();
     expect(screen.getByText(/not, on its own, proof that a conversation is private/)).toBeTruthy();
     expect(engine.peerFingerprints).toHaveBeenCalledWith("ana");
+  });
+
+  // The number two people compare covers both of a device's keys: the one
+  // sessions are made with and the one it signs with. Shown from the signing
+  // key alone, it would still match after the other had been swapped.
+  it("shows each device's number from both of its keys, the same on both sides", async () => {
+    render(<EncryptionDetails recipientId="ana" />);
+    fireEvent.click(screen.getByRole("button", { name: "Encryption" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    expect(await screen.findByText(await deviceNumber("ik-me", "AAAABBBBCCCCDDDD"))).toBeTruthy();
+    expect(await screen.findByText(await deviceNumber("ik-ana-1", "EEEEFFFFGGGGHHHH"))).toBeTruthy();
+    expect(await screen.findByText(await deviceNumber("ik-ana-2", "IIIIJJJJKKKKLLLL"))).toBeTruthy();
+    // The owner's device list shows the very number the other person sees for that device.
+    cleanup();
+    render(<DevicesView />);
+    expect(await screen.findByText(await deviceNumber("ik", "AAAABBBBCCCCDDDD"))).toBeTruthy();
+    expect(screen.queryByText("AAAA BBBB CCCC DDDD")).toBeNull();
   });
 
   it("never renders an overclaim, at any depth", async () => {
