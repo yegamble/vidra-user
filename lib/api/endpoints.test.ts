@@ -1395,6 +1395,46 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?limit=20");
   });
 
+  it("startConversation names several people by id and by username, with an optional title, to make a group", async () => {
+    await api.startConversation({ recipientIds: ["u2", "u3"], recipientUsernames: ["dee"], title: "Launch crew" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations");
+    expect(JSON.parse(init.body as string)).toEqual({
+      recipient_ids: ["u2", "u3"], recipient_usernames: ["dee"], title: "Launch crew",
+    });
+  });
+
+  it.each([
+    [{ userId: "u4" }, { user_id: "u4" }],
+    [{ username: "cy" }, { username: "cy" }],
+  ])("addConversationMember POSTs exactly one of user_id or username: %o", async (who, body) => {
+    await api.addConversationMember("g1", who);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations/g1/members");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(body);
+  });
+
+  it("removeConversationMember DELETEs one member of a group, the caller's own id to leave", async () => {
+    await api.removeConversationMember("g1", "u 2");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations/g1/members/u%202");
+    expect(init.method).toBe("DELETE");
+  });
+
+  it("muteConversation PUTs the caller's own mute setting", async () => {
+    await api.muteConversation("g1", false);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations/g1/mute");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body as string)).toEqual({ muted: false });
+  });
+
+  it("getConversations asks for group conversations only when told to", async () => {
+    await api.getConversations({ limit: 20, includeGroups: true });
+    expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?include_groups=true&limit=20");
+  });
+
   it("sendMessage POSTs the body to a conversation's messages", async () => {
     await api.sendMessage("c1", "hi");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

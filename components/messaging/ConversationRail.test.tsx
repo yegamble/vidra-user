@@ -25,14 +25,14 @@ beforeEach(() => {
   session.user = { id: "me" };
   vi.mocked(api.getConversations).mockReset();
   vi.mocked(api.getConversations).mockResolvedValue({ limit: 20, offset: 0, total: 1, conversations: [{
-    id: "c1", other_user_id: "u2", other_username: "maya", other_display_name: "Maya Chen",
+    id: "c1", kind: "direct", other_user_id: "u2", other_username: "maya", other_display_name: "Maya Chen",
     encrypted: false, last_message_body: "Ready to review", unread_count: 123,
     updated_at: "2026-10-19T10:00:00Z", last_message_at: "2026-10-19T10:00:00Z",
   }] });
 });
 
 const conversation = (n: number): ConversationSummary => ({
-  id: `c${n}`, other_user_id: `u${n}`, other_username: `friend${n}`, other_display_name: `Friend ${n}`,
+  id: `c${n}`, kind: "direct", other_user_id: `u${n}`, other_username: `friend${n}`, other_display_name: `Friend ${n}`,
   encrypted: false, last_message_body: `Preview ${n}`, unread_count: 0,
   updated_at: new Date(Date.UTC(2026, 9, 19, 12, 0, 60 - n)).toISOString(),
   last_message_at: "2026-10-19T12:00:00Z",
@@ -50,7 +50,7 @@ describe("conversation pagination", () => {
     expect(screen.getByText(/Searching loaded conversations/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Load more conversations" }));
     expect(await screen.findByText("Friend 21")).toBeTruthy();
-    expect(api.getConversations).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
+    expect(api.getConversations).toHaveBeenLastCalledWith({ limit: 20, offset: 20, includeGroups: true });
     expect(screen.queryByRole("button", { name: "Load more conversations" })).toBeNull();
     expect(screen.queryByText(/Searching loaded conversations/)).toBeNull();
   });

@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useSession } from "@/components/auth/AuthProvider";
-import { CloseIcon, LockIcon, MessageCircleIcon, SearchIcon } from "@/components/icons";
+import { useT } from "@/components/I18nProvider";
+import { BellOffIcon, CloseIcon, LockIcon, MessageCircleIcon, SearchIcon } from "@/components/icons";
 import { InboxTabs } from "@/components/InboxTabs";
+import { GroupAvatar } from "@/components/messaging/GroupAvatar";
 import { NewMessageButton } from "@/components/NewMessageButton";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -18,11 +20,16 @@ import { draftBodies, noDraftBodies, restoreEncryptedDrafts, subscribeDrafts } f
 import { relativeTime } from "@/lib/format";
 import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations } from "@/lib/messaging/conversation-cache";
+import { conversationName, isGroup, memberName, otherMembers } from "@/lib/messaging/groups";
+import { onConversationChanged } from "@/lib/messaging/thread-events";
 
 type Status = "loading" | "error" | "ready";
 
 const INBOX_POLL_MS = 30_000;
 const PAGE_LIMIT = 20;
+// Every inbox request asks for groups: the server omits them otherwise, and
+// leaves them out of the total the pager counts against.
+const page = (offset: number) => ({ limit: PAGE_LIMIT, offset, includeGroups: true });
 
 function mergeConversations(previous: ConversationSummary[], incoming: ConversationSummary[]) {
   const rows = new Map(previous.map(c => [c.id, c]));
@@ -82,6 +89,7 @@ function Rail({
   showInboxTabs: boolean;
 }) {
   const { user } = useSession();
+  const t = useT();
   const pathname = usePathname();
   const [status, setStatus] = useState<Status>("loading");
   const [items, setItems] = useState<ConversationSummary[]>([]);
@@ -116,7 +124,7 @@ function Rail({
   useEffect(() => {
     const controller = new AbortController();
     api
-      .getConversations({ limit: PAGE_LIMIT, offset: 0 }, controller.signal)
+      .getConversations(page(0), controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
         setItems(mergeConversations([], res.conversations));
@@ -134,7 +142,7 @@ function Rail({
   const refresh = useCallback(
     () =>
       api
-        .getConversations({ limit: PAGE_LIMIT, offset: 0 })
+        .getConversations(page(0))
         .then((res) => {
           if (!mountedRef.current) return;
           setItems(previous => mergeConversations(previous, res.conversations));
@@ -158,6 +166,19 @@ function Rail({
   }, [refresh]);
 
   useEffect(() => { void restoreEncryptedDrafts(); }, []);
+
+  // A thread changed its own conversation (a group muted, a member removed) or
+  // the reader is out of it (null). Rows here are only ever merged, never
+  // dropped, so without this a group just left would stay listed until reload.
+  // A dropped row also changes the total the pager counts against: refetch it.
+  useEffect(
+    () =>
+      onConversationChanged((id, next) => {
+        setItems(previous => (next ? previous.map(c => (c.id === id ? next : c)) : previous.filter(c => c.id !== id)));
+        if (!next) void refresh();
+      }),
+    [refresh],
+  );
 
   // Each draft's conversation is asked for once. One that is gone stays out.
   useEffect(() => {
@@ -197,7 +218,7 @@ function Rail({
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const res = await api.getConversations({ limit: PAGE_LIMIT, offset: items.length });
+      const res = await api.getConversations(page(items.length));
       if (!mountedRef.current) return;
       setItems(previous => mergeConversations(previous, res.conversations));
       setTotal(res.total);
@@ -213,10 +234,12 @@ function Rail({
   const filtered = useMemo(() => {
     if (!q) return rows;
     return rows.filter((c) => {
-      const hay = `${c.other_display_name} ${c.other_username} ${c.last_message_body} ${drafts.get(c.id) ?? ""}`.toLowerCase();
-      return hay.includes(q);
+      const who = isGroup(c)
+        ? `${c.title ?? ""} ${otherMembers(c, user?.id).map(m => `${memberName(m)} ${m.username}`).join(" ")}`
+        : `${c.other_display_name} ${c.other_username}`;
+      return `${who} ${c.last_message_body} ${drafts.get(c.id) ?? ""}`.toLowerCase().includes(q);
     });
-  }, [rows, drafts, q]);
+  }, [rows, drafts, q, user?.id]);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -224,7 +247,7 @@ function Rail({
         {showInboxTabs ? <InboxTabs active="messages" /> : null}
         <div className="flex items-center justify-between gap-2">
           {heading}
-          <NewMessageButton />
+          <NewMessageButton meId={user?.id} />
         </div>
         {status === "ready" && rows.length > 0 ? (
           <div className="relative flex items-center">
@@ -289,7 +312,7 @@ function Rail({
         ) : (
           <ul className="flex flex-col">
             {filtered.map((c) => {
-              const name = c.other_display_name || c.other_username;
+              const name = conversationName(c, user?.id, t);
               const active = pathname === `/messages/${c.id}`;
               const unread = Boolean(c.unread_count && c.unread_count > 0);
               const draft = drafts.get(c.id);
@@ -304,11 +327,15 @@ function Rail({
                       (active ? "bg-accent/12" : "hover:bg-surface-muted")
                     }
                   >
-                    <Avatar
-                      src={userAvatarUrl(c.other_user_id)}
-                      name={name}
-                      className="h-11 w-11 shrink-0 text-base"
-                    />
+                    {isGroup(c) ? (
+                      <GroupAvatar members={otherMembers(c, user?.id)} ring={active ? "ring-transparent" : "ring-canvas lg:ring-surface"} />
+                    ) : (
+                      <Avatar
+                        src={userAvatarUrl(c.other_user_id)}
+                        name={name}
+                        className="h-11 w-11 shrink-0 text-base"
+                      />
+                    )}
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="flex items-center gap-1.5">
                         <span
@@ -327,6 +354,15 @@ function Rail({
                             title="Encrypted conversation"
                           >
                             <LockIcon size={12} />
+                          </span>
+                        ) : null}
+                        {c.muted ? (
+                          <span
+                            className="shrink-0 text-fg-muted"
+                            aria-label={t("messaging.group.muted")}
+                            title={t("messaging.group.muted")}
+                          >
+                            <BellOffIcon size={12} />
                           </span>
                         ) : null}
                         {listed ? (

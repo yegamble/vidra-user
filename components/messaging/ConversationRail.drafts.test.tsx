@@ -21,7 +21,7 @@ import { setE2EEUser } from "@/lib/e2ee/session";
 import { ConversationRail } from "./ConversationRail";
 
 const summary = (id: string, name: string, over: Partial<ConversationSummary> = {}): ConversationSummary => ({
-  id, other_user_id: `u-${id}`, other_username: name.toLowerCase(), other_display_name: name,
+  id, kind: "direct", other_user_id: `u-${id}`, other_username: name.toLowerCase(), other_display_name: name,
   encrypted: true, last_message_body: "", unread_count: 0,
   updated_at: "2026-10-19T10:00:00Z", last_message_at: "2026-10-19T10:00:00Z", ...over,
 });

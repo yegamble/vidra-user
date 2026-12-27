@@ -506,7 +506,7 @@ export const admin = {
   "admin.users.deletePermanentlyAria": "Supprimer définitivement : {name}",
   "admin.users.deleteAccount": "Supprimer le compte",
   "admin.users.roleFor": "Rôle de {name}",
-  "admin.users.deleteNote": "La suppression est définitive et inscrite dans le journal d’audit. La désactivation est réversible : elle révoque les sessions du compte et masque son contenu sans le détruire.",
+  "admin.users.deleteNote": "La suppression est définitive et inscrite dans le journal d’audit. Le bannissement est réversible : il révoque les sessions du compte et masque son contenu sans le détruire.",
   "admin.users.deleteWarning": "Cette action supprime définitivement le compte de {name} : ses chaînes et vidéos sont effacées pour toujours et ses commentaires sont remplacés par la mention « [supprimé] ». Cette action est irréversible.",
   "admin.users.typeAria": "Saisissez {name} pour confirmer la suppression",
   "admin.users.typePlaceholder": "Saisissez {name} pour confirmer",

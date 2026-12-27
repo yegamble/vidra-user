@@ -188,7 +188,8 @@ function SanctionDialog({
     if (!ready) return;
     setBusy(true);
     setError(null);
-    const body: CreateAccountSanctionRequest = { kind, reason: reason.trim() };
+    const stated = reason.trim();
+    const body: CreateAccountSanctionRequest = { kind, reason: stated };
     if (note.trim()) body.internal_note = note.trim();
     if (suspending) {
       body.duration_seconds = seconds;
@@ -203,7 +204,7 @@ function SanctionDialog({
     }
     const now = Date.now();
     if (kind === "ban") {
-      onDone({ ...user, is_active: false, suspended_until: null, ban_reason: body.reason!, banned_at: new Date(now).toISOString() });
+      onDone({ ...user, is_active: false, suspended_until: null, ban_reason: stated, banned_at: new Date(now).toISOString() });
     } else if (suspending) {
       onDone({ ...user, is_active: !hide, suspended_until: new Date(now + seconds * 1000).toISOString() });
     } else {
@@ -343,7 +344,7 @@ export function EnforcementHistory({ user, canAct }: { user: AdminUser; canAct: 
           {error}
         </p>
       ) : rows === null ? (
-        <Spinner className="mt-3" />
+        <Spinner />
       ) : rows.length === 0 ? (
         <p className="mt-2 text-[13px] text-fg-muted">{t("admin.enforce.historyEmpty")}</p>
       ) : (

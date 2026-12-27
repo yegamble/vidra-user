@@ -141,8 +141,8 @@ export interface SearchEventInput {
 export type UserRole = NonNullable<Schemas["User"]["role"]>;
 export type AdminUser = Schemas["AdminUser"];
 export type AccountSanction = Schemas["AccountSanction"];
-export type AccountSanctionList = Schemas["AccountSanctionList"];
-export type CreateAccountSanctionRequest = Schemas["CreateAccountSanctionRequest"];
+export type CreateAccountSanctionRequest = Partial<Schemas["CreateAccountSanctionRequest"]> &
+  Pick<Schemas["CreateAccountSanctionRequest"], "kind">;
 export type AdminPasswordResetLink = Schemas["AdminPasswordResetLink"];
 export type AdminCreateUserRequest = Schemas["AdminCreateUserRequest"];
 export type AdminCreateUserResponse = Schemas["AdminCreateUserResponse"];
@@ -559,6 +559,7 @@ export type ATProtoStatus = Schemas["ATProtoStatus"];
 // --- Messaging --------------------------------------------------------------
 export type Conversation = Schemas["Conversation"];
 export type ConversationSummary = Schemas["ConversationSummary"];
+export type ConversationMember = Schemas["ConversationMember"];
 export type ConversationListResponse = Schemas["ConversationListResponse"];
 export type Message = Schemas["Message"];
 export type DMAttachmentKind = NonNullable<Schemas["DMAttachment"]["kind"]>;

@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 
+import { useT } from "@/components/I18nProvider";
+import { PeoplePicker } from "@/components/messaging/PeoplePicker";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
@@ -12,15 +14,20 @@ import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import type { Conversation } from "@/lib/api";
 import { useE2EEAvailable } from "@/lib/e2ee/availability";
 import { discardEncryptedDraft, draftSnapshot, prepareEncryptedDraft, readEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
 import { DISAPPEARING_OPTIONS, expiresInSeconds, type DisappearingOption } from "@/lib/e2ee/envelope";
 import { prepareDevice } from "@/lib/e2ee/prepare";
 import { captureE2EESession } from "@/lib/e2ee/session";
 import { sendEncrypted } from "@/lib/e2ee/send";
+import { groupErrorMessage } from "@/lib/messaging/groups";
+import type { Person } from "@/lib/messaging/people";
 
 // The backend caps a message body at 5000 chars (SendMessageRequest.body).
 const MAX_MESSAGE_LEN = 5000;
+// ...and a group's name at 80 (StartConversationRequest.title).
+const MAX_GROUP_NAME_LEN = 80;
 
 // NewMessageButton is the "start a fresh conversation" entry point in the
 // conversation rail (/messages). Unlike MessageButton (which already knows a
@@ -30,7 +37,12 @@ const MAX_MESSAGE_LEN = 5000;
 // not the message is encrypted; an encrypted message the other person cannot
 // receive yet is kept as that thread's draft instead. The visible action can also
 // label an empty-state CTA; its dialog is portaled clear of the split pane's clipping.
-export function NewMessageButton({ label = "New message" }: { label?: string }) {
+//
+// Naming a second person makes it a GROUP: a name field appears, the encrypted
+// option is withdrawn (groups are plaintext only), and Send creates a new group
+// — always a new one, the same people may have several — then writes in it.
+// `meId` keeps the reader out of their own suggestions.
+export function NewMessageButton({ label = "New message", meId }: { label?: string; meId?: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -41,33 +53,83 @@ export function NewMessageButton({ label = "New message" }: { label?: string }) 
       >
         {label}
       </Button>
-      {open ? createPortal(<ComposeDialog onClose={() => setOpen(false)} />, document.body) : null}
+      {open ? createPortal(<ComposeDialog meId={meId} onClose={() => setOpen(false)} />, document.body) : null}
     </>
   );
 }
 
-function ComposeDialog({ onClose }: { onClose: () => void }) {
+function ComposeDialog({ meId, onClose }: { meId?: string; onClose: () => void }) {
   const router = useRouter();
+  const t = useT();
   const { toast } = useToast();
   const e2eeAvailable = useE2EEAvailable(true);
   const [username, setUsername] = useState("");
   const [body, setBody] = useState("");
-  const [encrypted, setEncrypted] = useState(false);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [title, setTitle] = useState("");
+  // A group already made by a Send whose first message then failed. Sending
+  // again writes to it; asking the server again would make a second group.
+  const [made, setMade] = useState<Conversation | null>(null);
+  const [wantsEncrypted, setEncrypted] = useState(false);
   const [timer, setTimer] = useState<DisappearingOption>("off");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSend = username.trim() !== "" && body.trim() !== "" && !busy;
+  // Everyone named: the chips, plus a username still sitting in the field
+  // (unless it only repeats a chip).
+  const typed = username.trim();
+  const recipients =
+    typed && !people.some(p => p.username.toLowerCase() === typed.toLowerCase()) ? [...people, { username: typed }] : people;
+  const group = recipients.length > 1;
+  const encrypted = wantsEncrypted && !group;
+  const canSend = recipients.length > 0 && body.trim() !== "" && !busy;
+
+  // Two or more people: make the group in one request, then write in it. Someone
+  // picked from the suggestions is named by id, someone typed by username; the
+  // server resolves those, so nothing is opened with anyone to learn who they are.
+  async function sendToGroup() {
+    let conv = made;
+    if (!conv) {
+      const ids = recipients.flatMap(p => (p.id ? [p.id] : []));
+      const usernames = recipients.flatMap(p => (p.id ? [] : [p.username]));
+      try {
+        conv = await api.startConversation({
+          ...(ids.length > 0 ? { recipientIds: ids } : {}),
+          ...(usernames.length > 0 ? { recipientUsernames: usernames } : {}),
+          ...(title.trim() ? { title: title.trim() } : {}),
+        });
+      } catch (err) {
+        return setError(groupErrorMessage(err, t, {
+          403: "messaging.compose.groupBlocked",
+          404: "messaging.compose.groupUnknown",
+          422: "messaging.compose.groupInvalid",
+        }));
+      }
+      setMade(conv);
+    }
+    try {
+      await api.sendMessage(conv.id, body.trim());
+    } catch {
+      return setError(t("messaging.compose.groupNotSent"));
+    }
+    onClose();
+    router.push(`/messages/${conv.id}`);
+  }
 
   async function submit() {
     if (!canSend) return;
     setBusy(true);
     setError(null);
+    if (group || made) {
+      await sendToGroup();
+      setBusy(false);
+      return;
+    }
     let started = false;
     try {
       const session = encrypted ? captureE2EESession() : null;
       const conv = await api.startConversation({
-        recipientUsername: username.trim(),
+        recipientUsername: recipients[0].username,
         ...(encrypted ? { encrypted: true } : {}),
       });
       started = true;
@@ -140,20 +202,34 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
           void submit();
         }}
       >
-        <Input
+        <PeoplePicker
           label="Username"
           placeholder="Who do you want to message?"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={username}
-          disabled={busy}
-          onChange={(e) => {
-            setUsername(e.target.value);
-            if (error) setError(null);
+          hint={group ? undefined : t("messaging.compose.groupHint")}
+          text={username}
+          onText={(next) => {
+            setUsername(next);
+            if (error && !made) setError(null);
           }}
+          people={people}
+          onAdd={(person) => setPeople((chosen) =>
+            chosen.some(p => (p.id && p.id === person.id) || p.username.toLowerCase() === person.username.toLowerCase())
+              ? chosen
+              : [...chosen, person])}
+          onRemove={(person) => setPeople(chosen => chosen.filter(p => p !== person))}
+          exclude={meId ? [meId] : []}
+          disabled={busy || made !== null}
           error={error ?? undefined}
         />
+        {group ? (
+          <Input
+            label={t("messaging.compose.groupName")}
+            maxLength={MAX_GROUP_NAME_LEN}
+            value={title}
+            disabled={busy || made !== null}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        ) : null}
         <Textarea
           label="Message"
           placeholder="Write a message"
@@ -168,9 +244,12 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
             <Checkbox
               label="End-to-end encrypted"
               checked={encrypted}
-              disabled={busy}
+              disabled={busy || group}
               onChange={(e) => setEncrypted(e.target.checked)}
             />
+            {group ? (
+              <p className="mt-1 pl-6 text-footnote text-fg-muted">{t("messaging.compose.groupNotEncrypted")}</p>
+            ) : null}
             {encrypted ? (
               <div className="mt-2 pl-6">
                 <Select
