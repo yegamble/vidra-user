@@ -17,6 +17,7 @@ import type { DisplayMessage } from "@/lib/messaging/grouping";
 import { SignInGate } from "@/components/SignInGate";
 import { rememberConversations, useConversationSummary } from "@/lib/messaging/conversation-cache";
 import { conversationName, isGroup, otherMembers } from "@/lib/messaging/groups";
+import { readThreadDraft, stashThreadDraft } from "@/lib/messaging/drafts";
 import { notifyConversationChanged, notifyConversationRead, onConversationRevisited } from "@/lib/messaging/thread-events";
 
 const POLL_INTERVAL_MS = 10_000;
@@ -319,6 +320,23 @@ function Thread({
     setReloadKey((k) => k + 1);
   }
 
+  // A message that failed to send exists only as a bubble in the open thread.
+  // Once the thread is gone its text would be gone too, so it becomes the
+  // conversation's draft, where the composer and the inbox show it. Never over
+  // something typed since. (Only standard threads send through here; an
+  // encrypted thread holds its own unsent text, sealed.)
+  const keepUnsent = useCallback(
+    (bodies: string[]) => {
+      const text = bodies.filter((body) => body.trim()).join("\n");
+      if (text && readThreadDraft(conversationId) === "") stashThreadDraft(conversationId, text);
+    },
+    [conversationId],
+  );
+  useEffect(
+    () => () => keepUnsent(pendingRef.current.filter((p) => p.sendState === "failed").map((p) => p.body)),
+    [keepUnsent],
+  );
+
   // Optimistic send: append a pending bubble immediately, then reconcile.
   const dispatchSend = useCallback(
     (clientId: string, body: string, attachmentIds: string[]) => {
@@ -331,7 +349,11 @@ function Thread({
           setMessages((prev) => mergeMessages(prev, [sent]));
         })
         .catch(() => {
-          if (!mountedRef.current) return;
+          if (!mountedRef.current) {
+            // Nobody is left to show a Retry: keep the text instead.
+            keepUnsent([body]);
+            return;
+          }
           setPending((p) =>
             p.map((x) => (x.clientId === clientId ? { ...x, sendState: "failed" } : x)),
           );
@@ -340,7 +362,7 @@ function Thread({
           inFlightSendsRef.current -= 1;
         });
     },
-    [conversationId],
+    [conversationId, keepUnsent],
   );
 
   const onSend = useCallback(
