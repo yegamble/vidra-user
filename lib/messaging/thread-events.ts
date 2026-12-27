@@ -7,6 +7,11 @@
 //  - read: a thread was marked read on the server, which also reads its message
 //    notifications there. The unread badges refetch on this instead of waiting
 //    for the next navigation.
+//  - changed: a conversation's inbox row is out of date. A group was muted or
+//    lost a member from its thread, or (null) the reader is no longer in it.
+//    The rail keeps every row it has loaded, so nothing else would correct it.
+
+import type { ConversationSummary } from "@/lib/api";
 
 type Listener = () => void;
 const revisited = new Map<string, Set<Listener>>();
@@ -35,4 +40,18 @@ export function onConversationRead(listener: Listener) {
 
 export function notifyConversationRead() {
   for (const listener of [...read]) listener();
+}
+
+type ChangeListener = (conversationId: string, next: ConversationSummary | null) => void;
+const changed = new Set<ChangeListener>();
+
+export function onConversationChanged(listener: ChangeListener) {
+  changed.add(listener);
+  return () => {
+    changed.delete(listener);
+  };
+}
+
+export function notifyConversationChanged(conversationId: string, next: ConversationSummary | null) {
+  for (const listener of [...changed]) listener(conversationId, next);
 }

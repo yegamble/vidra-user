@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The Report affordance pulls in the session context; stub it out — this test
@@ -28,5 +28,18 @@ describe("ThreadHeader", () => {
     expect(screen.getByRole("heading", { name: "Bob Builder" })).toBeTruthy();
     expect(screen.getByText("@bob")).toBeTruthy();
     expect(screen.queryByText("End-to-end encrypted")).toBeNull();
+  });
+
+  // A group has no single peer: its header names the group, counts everyone in
+  // it, and opens the group's details instead of reporting one account.
+  it("shows a group's name and member count, and opens its info", () => {
+    const onInfo = vi.fn();
+    const members = [{ user_id: "ana", username: "ana", display_name: "Ana" }, { user_id: "ben", username: "ben", display_name: "Ben" }];
+    render(<ThreadHeader name="Launch crew" encrypted={false} group={{ members, count: 3, onInfo }} />);
+    expect(screen.getByRole("heading", { name: "Launch crew" })).toBeTruthy();
+    expect(screen.getByText("3 members")).toBeTruthy();
+    expect(screen.queryByText(/^@/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Group info" }));
+    expect(onInfo).toHaveBeenCalledOnce();
   });
 });

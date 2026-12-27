@@ -1395,6 +1395,21 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?limit=20");
   });
 
+  it("removeConversationMember DELETEs one member of a group, the caller's own id to leave", async () => {
+    await api.removeConversationMember("g1", "u 2");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations/g1/members/u%202");
+    expect(init.method).toBe("DELETE");
+  });
+
+  it("muteConversation PUTs the caller's own mute setting", async () => {
+    await api.muteConversation("g1", false);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/conversations/g1/mute");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body as string)).toEqual({ muted: false });
+  });
+
   it("getConversations asks for group conversations only when told to", async () => {
     await api.getConversations({ limit: 20, includeGroups: true });
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?include_groups=true&limit=20");
