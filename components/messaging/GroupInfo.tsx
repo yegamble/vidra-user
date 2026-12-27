@@ -81,11 +81,26 @@ export function GroupInfo({
       setBusy(false);
     }
   }
-  const remove = (userId: string) => run(
-    () => api.removeConversationMember(id, userId),
-    () => onChange({ ...conversation, members: members.filter(m => m.user_id !== userId) }),
-    { 403: "messaging.group.error.notOwner" },
-  );
+  // A 404 on a removal has two meanings that core gives one code: the person
+  // is not in the group (they had already left, and this list is behind), or
+  // the group is gone for the reader. Asking for the group says which. If it
+  // answers, its members are the truth and nothing went wrong; if it is not
+  // found either, that is what gets said.
+  const remove = (userId: string) => {
+    let fresh: ConversationSummary | null = null;
+    return run(
+      async () => {
+        try {
+          await api.removeConversationMember(id, userId);
+        } catch (err) {
+          if (!(err instanceof ApiError) || err.status !== 404) throw err;
+          fresh = await api.getConversation(id);
+        }
+      },
+      () => onChange(fresh ?? { ...conversation, members: members.filter(m => m.user_id !== userId) }),
+      { 403: "messaging.group.error.notOwner" },
+    );
+  };
   const mute = (muted: boolean) => run(() => api.muteConversation(id, muted), () => onChange({ ...conversation, muted }));
   const leave = () => run(
     () => api.removeConversationMember(id, meId),
