@@ -11,7 +11,10 @@ import { fr } from "@/lib/i18n/fr";
 
 const engine = {
   localFingerprint: vi.fn(async () => ({ device_id: "d1", device_name: "this browser", fingerprint: "AAAABBBBCCCCDDDD" })),
-  peerFingerprints: vi.fn(async () => [{ device_id: "d2", device_name: "Ana's phone", fingerprint: "EEEEFFFFGGGGHHHH" }]),
+  peerFingerprints: vi.fn(async () => [
+    { device_id: "d2", fingerprint: "EEEEFFFFGGGGHHHH" },
+    { device_id: "d3", fingerprint: "IIIIJJJJKKKKLLLL" },
+  ]),
 };
 vi.mock("@/lib/e2ee/engine", () => ({ getEngine: async () => engine }));
 vi.mock("@/components/auth/AuthProvider", () => ({ useSession: () => ({ status: "authed", user: { id: "me" } }) }));
@@ -50,7 +53,9 @@ describe("encryption details", () => {
     const advanced = screen.getByRole("button", { name: "Advanced" });
     expect(advanced.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(advanced);
-    expect(await screen.findByText("Ana's phone")).toBeTruthy();
+    // The other person's devices are numbered: what they are called is theirs to see.
+    expect(await screen.findByText("Their device 1")).toBeTruthy();
+    expect(screen.getByText("Their device 2")).toBeTruthy();
     expect(screen.getByText(/not, on its own, proof that a conversation is private/)).toBeTruthy();
     expect(engine.peerFingerprints).toHaveBeenCalledWith("ana");
   });
@@ -59,7 +64,7 @@ describe("encryption details", () => {
     const { container } = render(<EncryptionDetails recipientId="ana" />);
     fireEvent.click(screen.getByRole("button", { name: "Encryption" }));
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
-    await screen.findByText("Ana's phone");
+    await screen.findByText("Their device 1");
     for (const claim of OVERCLAIMS) expect(container.textContent).not.toMatch(claim);
   });
 

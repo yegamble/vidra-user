@@ -5815,7 +5815,7 @@ export interface paths {
         };
         /**
          * List a peer's E2EE devices
-         * @description Returns the PUBLIC keys of a user's devices. Participant-gated to limit enumeration: unless the target is the caller, the two must share at least one conversation — otherwise 404 (indistinguishable from an unknown user). A block in either direction is 403.
+         * @description Returns the PUBLIC keys of a user's devices. Participant-gated to limit enumeration: unless the target is the caller, the two must share at least one conversation — otherwise 404 (indistinguishable from an unknown user). A block in either direction is 403. Carries ids and public keys only: a device's name and last activity are on its owner's own listing (GET /api/v1/e2ee/devices), never here.
          */
         get: operations["listUserE2EEDevices"];
         put?: never;
@@ -5837,7 +5837,7 @@ export interface paths {
         put?: never;
         /**
          * Claim one-time prekeys
-         * @description Atomically claims ONE one-time key per device of the target user (for establishing an Olm session per device pair). Each key is single-use; concurrent claimers can never receive the same key. Devices with no keys left appear with one_time_key null. Participant-gated like the device listing; claiming your own devices' keys is allowed. Audited with counts only — key material never reaches logs or the audit trail.
+         * @description Atomically claims ONE one-time key per device of the target user (for establishing an Olm session per device pair). Each key is single-use; concurrent claimers can never receive the same key. Devices with no keys left appear with one_time_key null. Participant-gated like the device listing; claiming your own devices' keys is allowed. Audited with counts only — key material never reaches logs or the audit trail. Limited per caller and per target user (429 with Retry-After): a refused claim takes no key, and sessions that already exist are unaffected, so a client should carry on without new keys.
          */
         post: operations["claimE2EEOneTimeKeys"];
         delete?: never;
@@ -10985,6 +10985,20 @@ export interface components {
         };
         E2EEDeviceListResponse: {
             devices: components["schemas"]["E2EEDevice"][];
+        };
+        /** @description A device as someone other than its owner may see it: what encrypting to it needs. No name and no last activity. */
+        E2EEPeerDevice: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            identity_key: string;
+            signing_key: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        E2EEPeerDeviceListResponse: {
+            devices: components["schemas"]["E2EEPeerDevice"][];
         };
         /** @description One public one-time prekey (client-assigned key_id). */
         E2EEOneTimeKey: {
@@ -30513,7 +30527,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["E2EEDeviceListResponse"];
+                    "application/json": components["schemas"]["E2EEPeerDeviceListResponse"];
                 };
             };
             /** @description Missing, invalid, or expired token. */
@@ -30585,6 +30599,15 @@ export interface operations {
             };
             /** @description Unknown user, or no shared conversation. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many claims from this user's devices by the caller; retry after the Retry-After interval. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

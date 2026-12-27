@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
 import { LockIcon } from "@/components/icons";
-import { type DeviceFingerprint, getEngine } from "@/lib/e2ee/engine";
+import { type DeviceFingerprint, type PeerFingerprint, getEngine } from "@/lib/e2ee/engine";
 import { formatSafetyNumber } from "@/lib/e2ee/envelope";
 
 const TOGGLE =
@@ -55,7 +55,7 @@ export function EncryptionDetails({ recipientId }: { recipientId?: string }) {
 function DeviceNumbers({ recipientId }: { recipientId?: string }) {
   const t = useT();
   const [mine, setMine] = useState<DeviceFingerprint | null>(null);
-  const [peers, setPeers] = useState<DeviceFingerprint[]>([]);
+  const [peers, setPeers] = useState<PeerFingerprint[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
@@ -88,13 +88,16 @@ function DeviceNumbers({ recipientId }: { recipientId?: string }) {
       {peers.length === 0 ? (
         <p className="text-fg-muted">{t("settings.secure.numbers.noPeer")}</p>
       ) : (
-        peers.map((p) => <DeviceNumber key={p.device_id} label={p.device_name} fp={p} />)
+        // A device's name is its owner's to see, so the other person's are numbered, oldest first.
+        peers.map((p, i) => (
+          <DeviceNumber key={p.device_id} label={t("settings.secure.numbers.peerDevice", { number: i + 1 })} fp={p} />
+        ))
       )}
     </div>
   );
 }
 
-function DeviceNumber({ label, fp }: { label: string; fp: DeviceFingerprint }) {
+function DeviceNumber({ label, fp }: { label: string; fp: { fingerprint: string } }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="font-medium text-fg">{label}</span>

@@ -62,6 +62,7 @@ export const settings = {
   "settings.secure.numbers.loading": "Chargement des numéros d’appareil…",
   "settings.secure.numbers.error": "Impossible de charger les numéros d’appareil.",
   "settings.secure.numbers.thisDevice": "Cet appareil ({name})",
+  "settings.secure.numbers.peerDevice": "Son appareil {number}",
   "settings.secure.numbers.noPeer": "L’autre personne n’a pas encore d’appareil.",
   "settings.secure.log": "Conversation chiffrée",
   "settings.secure.logWith": "Conversation chiffrée avec {name}",

@@ -59,6 +59,7 @@ export const settings = {
   "settings.secure.numbers.loading": "Loading device numbers…",
   "settings.secure.numbers.error": "Could not load device numbers.",
   "settings.secure.numbers.thisDevice": "This device ({name})",
+  "settings.secure.numbers.peerDevice": "Their device {number}",
   "settings.secure.numbers.noPeer": "The other person has no devices yet.",
   "settings.secure.log": "Encrypted conversation",
   "settings.secure.logWith": "Encrypted conversation with {name}",
