@@ -146,11 +146,13 @@ describe("EnforcementHistory", () => {
   });
 
   it("shows entries, marks staff-only text, and adds a note", async () => {
-    const entry = { id: "s1", kind: "suspension", reason: "cool off", internal_note: "third time", hide_content: true, ends_at: LATER, created_at: LATER, created_by: "mo", lifted_at: null, lifted_by: null, acknowledged_at: null };
+    const entry = { id: "s1", kind: "suspension", reason: "cool off", internal_note: "third time", hide_content: true, ends_at: LATER, created_at: LATER, created_by: "mo", lifted_at: null, lifted_by: null, acknowledged_at: null, appeal: { id: "a1", message: "it was a joke", status: "declined", reply: "it stands", created_at: LATER, decided_at: LATER, decided_by: "ada" } };
     mocks.list.mockResolvedValueOnce({ sanctions: [entry] }).mockResolvedValue({ sanctions: [] });
     render(<EnforcementHistory user={user()} />);
     expect(await screen.findByText("cool off")).toBeTruthy();
     expect(screen.getByText(/third time/).textContent).toContain("Staff only:");
+    expect(screen.getByText("it was a joke")).toBeTruthy();
+    expect(screen.getByText(/it stands/).textContent).toContain("Answered by ada.");
     fireEvent.change(screen.getByLabelText("Add a staff note"), { target: { value: " watch " } });
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith("u1", { kind: "note", internal_note: "watch" }));

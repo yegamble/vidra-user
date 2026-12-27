@@ -11,6 +11,7 @@ import {
   LockIcon,
   PlayIcon,
   SearchIcon,
+  ShieldIcon,
   SlashCircleIcon,
   SmartphoneIcon,
   UserIcon,
@@ -143,6 +144,14 @@ export const SETTINGS_GROUPS: readonly SettingsSectionGroup[] = [
         // pasting a handle. It rides this row so a viewer looking for "blocked"
         // finds both, the way the mutes row already carries its instances page.
         activePaths: ["/settings/blocks/remote"],
+      },
+      {
+        href: "/settings/standing",
+        action: "settings.nav.standing.action",
+        title: "settings.nav.standing.title",
+        short: "settings.nav.standing.short",
+        desc: "settings.nav.standing.desc",
+        Icon: ShieldIcon,
       },
       {
         href: "/settings/reports",

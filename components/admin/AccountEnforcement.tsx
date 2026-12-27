@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 
 import { useT } from "@/components/I18nProvider";
+import { APPEAL_STATUS } from "@/components/settings/AccountStandingView";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
@@ -387,6 +388,26 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
                 <p className="break-words">
                   <span className="font-semibold">{t("admin.enforce.staffOnly")}</span> {s.internal_note}
                 </p>
+              ) : null}
+              {s.appeal ? (
+                <div className="mt-1.5 border-l-2 border-border pl-3">
+                  <p>
+                    <span className="font-semibold text-fg">{t("admin.appeals.one")}</span>
+                    <span aria-hidden> · </span>
+                    {t(APPEAL_STATUS[s.appeal.status].label)}
+                    <span aria-hidden> · </span>
+                    {formatDateTime(s.appeal.created_at)}
+                  </p>
+                  <p className="break-words whitespace-pre-line text-fg">{s.appeal.message}</p>
+                  {s.appeal.decided_at ? (
+                    <p className="break-words">
+                      <span className="font-semibold">
+                        {t("admin.appeals.decidedBy", { name: s.appeal.decided_by ?? t("admin.enforce.formerStaff") })}
+                      </span>{" "}
+                      {s.appeal.reply}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </li>
           ))}

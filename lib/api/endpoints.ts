@@ -204,7 +204,10 @@ import type {
   ResolveReportRequest,
   UnreadCountResponse,
   AccountSanction,
+  AppealListResponse,
   CreateAccountSanctionRequest,
+  DecideAppealRequest,
+  MySanction,
   UpdateUserRequest,
   TransferOwnershipRequest,
   OwnerTransferResponse,
@@ -2676,6 +2679,28 @@ export const api = {
   /** End a suspension early (staff only). */
   liftAccountSuspension: (id: string) =>
     apiRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/suspension`, { method: "DELETE" }),
+
+  /** Appeals: those waiting for an answer, oldest first, or all of them (staff only). */
+  listAppeals: (params: PageParams & { status?: "waiting" | "all" } = {}, signal?: AbortSignal) =>
+    apiRequest<AppealListResponse>("/api/v1/admin/appeals", {
+      query: { status: params.status, ...pageQuery(params) },
+      signal,
+    }),
+
+  /** Answer an appeal; accepting also withdraws the action (staff only). */
+  decideAppeal: (id: string, body: DecideAppealRequest) =>
+    apiRequest<void>(`/api/v1/admin/appeals/${encodeURIComponent(id)}/decision`, { method: "POST", body }),
+
+  /** The caller's own warnings, suspensions and bans, with their appeals. */
+  listMySanctions: (signal?: AbortSignal) =>
+    apiRequest<{ sanctions: MySanction[] }>("/api/v1/me/sanctions", { signal }),
+
+  acknowledgeMyWarning: (id: string) =>
+    apiRequest<void>(`/api/v1/me/sanctions/${encodeURIComponent(id)}/acknowledge`, { method: "POST" }),
+
+  /** File the one appeal allowed against an action on the caller's account. */
+  appealMySanction: (id: string, message: string) =>
+    apiRequest<void>(`/api/v1/me/sanctions/${encodeURIComponent(id)}/appeal`, { method: "POST", body: { message } }),
 
   /** PATCH /api/v1/admin/users/{id} — edit a user's role / active flag (admin only). */
   updateAdminUser: (id: string, body: UpdateUserRequest) =>
