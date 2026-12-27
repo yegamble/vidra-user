@@ -51,6 +51,14 @@ export const TYPE_LABELS: Record<string, { label: string; help: string }> = {
     label: "New abuse reports",
     help: "A user files an abuse report (delivered to admins and moderators only).",
   },
+  new_appeal: {
+    label: "New appeals",
+    help: "Someone appeals a warning, suspension or ban (admins and moderators only).",
+  },
+  appeal_decided: {
+    label: "Appeal answers",
+    help: "Staff answer your appeal.",
+  },
   new_registration_request: {
     label: "New registration requests",
     help: "Someone requests an account while sign-ups need approval (admins and moderators only).",
@@ -104,11 +112,13 @@ const TYPE_ORDER = [
   "new_video",
   "message",
   "new_report",
+  "new_appeal",
   "new_registration_request",
   "upload_quarantined",
   "federation_follower_request",
   "report_resolved",
   "report_message",
+  "appeal_decided",
   "video_rejected",
   "video_blocked",
   "video_unblocked",

@@ -63,6 +63,7 @@ describe("ModerationSectionNav", () => {
     const rail = screen.getByRole("navigation", { name: "Moderation sections" });
     for (const href of [
       "/moderation",
+      "/moderation/appeals",
       "/moderation/quarantine",
       "/moderation/blocked",
       "/moderation/videos",

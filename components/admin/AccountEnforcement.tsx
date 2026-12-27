@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState } from "react";
 
-import { useT } from "@/components/I18nProvider";
+import { useFormat, useT } from "@/components/I18nProvider";
+import { APPEAL_STATUS } from "@/components/settings/AccountStandingView";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
@@ -12,7 +13,6 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Textarea } from "@/components/ui/Textarea";
 import { api, errorMessage } from "@/lib/api";
 import type { AccountSanction, AdminUser, CreateAccountSanctionRequest } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
 import type { PlainMessageKey } from "@/lib/i18n";
 
 type Kind = AccountSanction["kind"];
@@ -168,6 +168,7 @@ function SanctionDialog({
   onDone: (user: AdminUser) => void;
 }) {
   const t = useT();
+  const { formatDateTime } = useFormat();
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [preset, setPreset] = useState(String(DAY));
@@ -306,6 +307,7 @@ function SanctionDialog({
 /** EnforcementHistory — everything staff did to the account, plus private notes. */
 export function EnforcementHistory({ user }: { user: AdminUser }) {
   const t = useT();
+  const { formatDateTime } = useFormat();
   const headingId = useId();
   const [rows, setRows] = useState<AccountSanction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -382,11 +384,32 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
               </p>
               {outcome(s) ? <p>{outcome(s)}</p> : null}
               {s.hide_content ? <p>{t("admin.enforce.contentHidden")}</p> : null}
+              {s.acknowledged_at ? <p>{t("admin.enforce.read", { when: formatDateTime(s.acknowledged_at) })}</p> : null}
               {s.reason ? <p className="break-words text-fg">{s.reason}</p> : null}
               {s.internal_note ? (
                 <p className="break-words">
                   <span className="font-semibold">{t("admin.enforce.staffOnly")}</span> {s.internal_note}
                 </p>
+              ) : null}
+              {s.appeal ? (
+                <div className="mt-1.5 border-l-2 border-border pl-3">
+                  <p>
+                    <span className="font-semibold text-fg">{t("admin.appeals.one")}</span>
+                    <span aria-hidden> · </span>
+                    {t(APPEAL_STATUS[s.appeal.status].label)}
+                    <span aria-hidden> · </span>
+                    {formatDateTime(s.appeal.created_at)}
+                  </p>
+                  <p className="break-words whitespace-pre-line text-fg">{s.appeal.message}</p>
+                  {s.appeal.decided_at ? (
+                    <p className="break-words whitespace-pre-line">
+                      <span className="font-semibold">
+                        {t("admin.appeals.decidedBy", { name: s.appeal.decided_by ?? t("admin.enforce.formerStaff") })}
+                      </span>{" "}
+                      {s.appeal.reply}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </li>
           ))}

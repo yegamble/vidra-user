@@ -141,6 +141,9 @@ export interface SearchEventInput {
 export type UserRole = NonNullable<Schemas["User"]["role"]>;
 export type AdminUser = Schemas["AdminUser"];
 export type AccountSanction = Schemas["AccountSanction"];
+export type MySanction = Schemas["MySanction"];
+export type AppealListResponse = Schemas["AppealListResponse"];
+export type DecideAppealRequest = Schemas["DecideAppealRequest"];
 export type CreateAccountSanctionRequest = Partial<Schemas["CreateAccountSanctionRequest"]> &
   Pick<Schemas["CreateAccountSanctionRequest"], "kind">;
 export type AdminPasswordResetLink = Schemas["AdminPasswordResetLink"];

@@ -45,6 +45,8 @@ export function NotificationTypeIcon({ type }: { type: string }) {
     case "video_blocked":
     case "video_unblocked":
     case "report_resolved":
+    case "new_appeal":
+    case "appeal_decided":
       return <ShieldIcon size={16} />;
     case "new_report":
       return <FlagIcon size={16} />;
@@ -85,6 +87,8 @@ const NOTIF_CHIP: Record<string, string> = {
   report_resolved: "bg-tile-orange/12 text-tile-orange",
   report_message: "bg-tile-orange/12 text-tile-orange",
   new_report: "bg-tile-red/12 text-tile-red",
+  new_appeal: "bg-tile-orange/12 text-tile-orange",
+  appeal_decided: "bg-tile-orange/12 text-tile-orange",
   new_video: "bg-accent/12 text-accent",
   // Staff approval-queue signals: the amber/orange family reads as "needs a
   // decision", distinct from a report's red.
@@ -267,6 +271,12 @@ export function describeNotification(n: Notification, t: Translate): {
   }
   // The three staff approval-queue signals (core migration 0157). Each links
   // straight to the queue it announces.
+  if (n.type === "new_appeal") {
+    return { lead: actor, rest: ` ${t("notifications.item.newAppeal")}`, href: "/moderation/appeals" };
+  }
+  if (n.type === "appeal_decided") {
+    return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.appealDecided")}`, href: "/settings/standing" };
+  }
   if (n.type === "new_registration_request") {
     return {
       lead: t("notifications.item.registrationLead"),

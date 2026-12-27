@@ -37,6 +37,7 @@ type Section = { href: string; labelKey: PlainMessageKey; icon: ReactNode };
 // instead, an admin tapping "Queues" landed on a rail highlighting "Reports".
 const SECTIONS: Section[] = [
   { href: "/moderation", labelKey: "admin.modNav.queues", icon: <ShieldIcon size={18} /> },
+  { href: "/moderation/appeals", labelKey: "admin.modNav.appeals", icon: <MessageCircleIcon size={18} /> },
   { href: "/moderation/quarantine", labelKey: "admin.modNav.quarantine", icon: <LockIcon size={18} /> },
   { href: "/moderation/blocked", labelKey: "admin.modNav.blocked", icon: <SlashCircleIcon size={18} /> },
   { href: "/moderation/videos", labelKey: "admin.modNav.content", icon: <VideoIcon size={18} /> },
