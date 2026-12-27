@@ -584,6 +584,7 @@ export type HistoryTransferRequest = Schemas["HistoryTransferRequest"];
 export type HistoryTransferClaimRequest = Schemas["HistoryTransferClaimRequest"];
 export type E2EEDevice = Schemas["E2EEDevice"];
 export type E2EEDeviceListResponse = Schemas["E2EEDeviceListResponse"];
+export type E2EEPeerDeviceListResponse = Schemas["E2EEPeerDeviceListResponse"];
 export type RegisterE2EEDeviceRequest = Schemas["RegisterE2EEDeviceRequest"];
 export type E2EEOneTimeKey = Schemas["E2EEOneTimeKey"];
 export type UploadOneTimeKeysResponse = Schemas["UploadOneTimeKeysResponse"];

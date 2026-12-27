@@ -18,6 +18,7 @@ import { api } from "@/lib/api";
 import type { ConversationSummary } from "@/lib/api";
 import { __resetEncryptedDraftsForTest, discardEncryptedDraft, stashEncryptedDraft } from "@/lib/e2ee/drafts";
 import { setE2EEUser } from "@/lib/e2ee/session";
+import { stashThreadDraft } from "@/lib/messaging/drafts";
 import { ConversationRail } from "./ConversationRail";
 
 const summary = (id: string, name: string, over: Partial<ConversationSummary> = {}): ConversationSummary => ({
@@ -82,5 +83,41 @@ describe("unsent secure messages in the conversation list", () => {
     expect(await screen.findByText("No messages yet")).toBeTruthy();
     await waitFor(() => expect(api.getConversation).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/Draft:/)).toBeNull();
+  });
+});
+
+describe("unsent text of standard threads in the conversation list", () => {
+  const plain = (id: string, name: string, over: Partial<ConversationSummary> = {}) =>
+    summary(id, name, { encrypted: false, last_message_body: "See you at six", ...over });
+
+  it("shows a direct or group thread's draft in place of its preview, live, until it is cleared", async () => {
+    const group = plain("g1", "Ana", { kind: "group", title: "Launch crew", members: [] });
+    vi.mocked(api.getConversations).mockResolvedValue(inbox([plain("c1", "Sam Lee"), group]));
+    stashThreadDraft("c1", "half a thought");
+    render(<ConversationRail titleAsH1 />);
+    await waitFor(() => expect(rowFor("c1")?.textContent).toContain("Draft: half a thought"));
+    expect(rowFor("c1")!.getAttribute("href")).toBe("/messages/c1");
+    expect(rowFor("g1")!.textContent).toContain("See you at six");
+    act(() => stashThreadDraft("g1", "bring the charger"));
+    expect(rowFor("g1")!.textContent).toContain("Draft: bring the charger");
+    act(() => stashThreadDraft("c1", ""));
+    expect(rowFor("c1")!.textContent).not.toContain("Draft:");
+    expect(rowFor("c1")!.textContent).toContain("See you at six");
+    expect(api.getConversation).not.toHaveBeenCalled();
+  });
+
+  it("keeps a standard thread that holds only a draft when a secure draft elsewhere is cleared", async () => {
+    vi.mocked(api.getConversation).mockImplementation(async id =>
+      id === "held" ? summary("held", "Maya Chen") : plain("new", "Sam Lee", { last_message_body: "" }));
+    stashEncryptedDraft("held", "See you at nine");
+    stashThreadDraft("new", "first words");
+    render(<ConversationRail titleAsH1 />);
+    await waitFor(() => expect(rowFor("held") && rowFor("new")).toBeTruthy());
+    expect(rowFor("new")!.textContent).toContain("Draft: first words");
+    const calls = vi.mocked(api.getConversations).mock.calls.length;
+    act(() => discardEncryptedDraft("held"));
+    await waitFor(() => expect(rowFor("held")).toBeUndefined());
+    expect(vi.mocked(api.getConversations).mock.calls.length).toBeGreaterThan(calls);
+    expect(rowFor("new")!.textContent).toContain("Draft: first words");
   });
 });
