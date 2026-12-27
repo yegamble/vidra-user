@@ -326,6 +326,29 @@ describe("E2EEEngine", () => {
     });
   });
 
+  // The number people compare is made from both keys, so both must be handed
+  // to the display: this device's from the account it holds, the other
+  // person's from their published devices, oldest first so the numbering holds.
+  it("gives the display both keys of this device and of each of the other person's", async () => {
+    store.record = { deviceId: "mine-1", deviceName: "Laptop", pickle: "{pickle}", pickleKey: "pk" };
+    route((url) => {
+      if (url.includes("/users/u-peer/e2ee/devices")) {
+        return json({ devices: [
+          { ...device("peer-new", "u-peer", "new"), created_at: "2026-02-01T00:00:00Z" },
+          { ...device("peer-old", "u-peer", "old"), created_at: "2026-01-01T00:00:00Z" },
+        ] });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    expect(await engine.localFingerprint()).toEqual({
+      device_id: "mine-1", device_name: "Laptop", identity_key: "idk-self", fingerprint: "sgk-self",
+    });
+    expect(await engine.peerFingerprints("u-peer")).toEqual([
+      { device_id: "peer-old", identity_key: "idk-old", fingerprint: "sgk-old" },
+      { device_id: "peer-new", identity_key: "idk-new", fingerprint: "sgk-new" },
+    ]);
+  });
+
   it("replenishOneTimeKeys tops up only when below the floor", async () => {
     store.record = {
       deviceId: "dev-1",

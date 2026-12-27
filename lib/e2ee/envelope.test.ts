@@ -7,7 +7,6 @@ import {
   DISAPPEARING_OPTIONS,
   expiresInSeconds,
   fanOutEncrypt,
-  formatSafetyNumber,
 } from "./envelope";
 
 function device(id: string, withKey = true): ClaimedDevice {
@@ -98,16 +97,5 @@ describe("expiresInSeconds", () => {
       expect(secs).toBeGreaterThanOrEqual(30);
       expect(secs).toBeLessThanOrEqual(7776000);
     }
-  });
-});
-
-describe("formatSafetyNumber", () => {
-  it("groups the signing key into blocks of four", () => {
-    expect(formatSafetyNumber("ABCDEFGH")).toBe("ABCD EFGH");
-    expect(formatSafetyNumber("ABCDEFG")).toBe("ABCD EFG");
-  });
-
-  it("collapses existing whitespace before grouping", () => {
-    expect(formatSafetyNumber("AB CD EF")).toBe("ABCD EF");
   });
 });
