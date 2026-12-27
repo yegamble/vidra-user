@@ -18,7 +18,7 @@ import type { MySanction } from "@/lib/api";
 export function AppealForm({ token }: { token: string }) {
   const t = useT();
   const [sanction, setSanction] = useState<MySanction | null>(null);
-  const [problem, setProblem] = useState<"link" | "load" | null>(token ? null : "link");
+  const [problem, setProblem] = useState<"link" | "load" | "busy" | null>(token ? null : "link");
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -29,7 +29,9 @@ export function AppealForm({ token }: { token: string }) {
         setSanction(found);
         setProblem(null);
       } catch (err) {
-        if (!signal?.aborted) setProblem(err instanceof ApiError && err.status === 400 ? "link" : "load");
+        if (signal?.aborted) return;
+        const status = err instanceof ApiError ? err.status : 0;
+        setProblem(status === 400 ? "link" : status === 429 ? "busy" : "load");
       }
     },
     [token],
@@ -41,20 +43,35 @@ export function AppealForm({ token }: { token: string }) {
     return () => controller.abort();
   }, [load]);
 
+  async function send(message: string) {
+    try {
+      await authApi.appealWithToken(token, message);
+    } catch (err) {
+      // The link ran out while they wrote: the text is still in the box.
+      if (err instanceof ApiError && err.status === 400) {
+        throw new ApiError({ status: 400, code: err.code, message: t("auth.appeal.expired") });
+      }
+      throw err;
+    }
+  }
+
   // A refresh that fails after sending keeps what is on screen.
   if (sanction) {
     return (
       <div className="flex flex-col gap-4">
         <SanctionEntry
           sanction={sanction}
-          onAppeal={(message) => authApi.appealWithToken(token, message)}
+          onAppeal={send}
           onChanged={() => load()}
         />
-        {sanction.in_force ? <p className="text-center text-sm text-fg-muted">{t("auth.appeal.comeBack")}</p> : <SignInLink />}
+        {sanction.appeal?.status === "open" ? (
+          <p className="text-center text-sm text-fg-muted">{t("auth.appeal.comeBack")}</p>
+        ) : null}
+        {sanction.in_force ? null : <SignInLink />}
       </div>
     );
   }
-  if (problem === "load") return <ErrorState message={t("auth.appeal.error")} onRetry={() => void load()} />;
+  if (problem === "load" || problem === "busy") return <ErrorState message={t(problem === "busy" ? "auth.appeal.tooMany" : "auth.appeal.error")} onRetry={() => void load()} />;
   if (problem === "link") {
     return (
       <div className="flex flex-col gap-4">

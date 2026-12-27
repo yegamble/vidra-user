@@ -12,6 +12,8 @@ export const auth = {
   "auth.signingIn": "Connexion…",
   "auth.appeal.loading": "Chargement de la décision",
   "auth.appeal.error": "Impossible de charger la décision.",
-  "auth.appeal.badLink": "Ce lien n’est pas valide ou a expiré. Si votre compte est suspendu ou banni, connectez-vous avec votre mot de passe pour en obtenir un nouveau.",
+  "auth.appeal.badLink": "Ce lien n’est pas valide ou a expiré. Si votre compte est suspendu ou banni, essayez de vous connecter avec votre mot de passe, ou contactez les responsables de ce site.",
+  "auth.appeal.expired": "Ce lien a expiré. Copiez votre texte, puis connectez-vous avec votre mot de passe pour obtenir un nouveau lien.",
+  "auth.appeal.tooMany": "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
   "auth.appeal.comeBack": "Gardez le lien reçu par e-mail : la réponse y apparaîtra. Nous vous l’enverrons aussi par e-mail.",
 } satisfies Messages;

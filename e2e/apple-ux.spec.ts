@@ -27,6 +27,7 @@ const standaloneAuthRoutes = [
   { path: "/reset-password", heading: "Reset your password" },
   { path: "/reset-password/confirm", heading: "Choose a new password" },
   { path: "/verify-email/confirm", heading: "Verify your email" },
+  { path: "/appeal", heading: "Appeal a decision" },
 ] as const;
 
 const sampleVideo = {

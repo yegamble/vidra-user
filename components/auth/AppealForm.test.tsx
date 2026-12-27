@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ lookupAppeal: vi.fn(), appealWithToken: vi.fn() }));
@@ -39,6 +39,38 @@ it("shows the answer and the way back in once it is accepted", async () => {
   expect(await screen.findByText("sorry")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login");
   expect(screen.queryByRole("button", { name: "Appeal" })).toBeNull();
+});
+
+async function write(text: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Appeal" }));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: "Send appeal" }));
+}
+
+it("says it was sent, and does not offer it again, when the refresh fails", async () => {
+  render(<AppealForm token="tok" />);
+  await screen.findByRole("button", { name: "Appeal" });
+  mocks.lookupAppeal.mockRejectedValue(new ApiError({ status: 429, code: "rate_limited", message: "x" }));
+  await write("not me");
+  const sent = await screen.findByText("Your appeal was sent.");
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  expect(sent.className).not.toContain("sr-only");
+  expect(screen.queryByRole("button", { name: "Appeal" })).toBeNull();
+});
+
+it("keeps the text when the link runs out while writing", async () => {
+  mocks.appealWithToken.mockRejectedValue(new ApiError({ status: 400, code: "bad_request", message: "raw" }));
+  render(<AppealForm token="tok" />);
+  await write("a long story");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Copy your text/);
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("a long story");
+});
+
+it("does not promise an answer that already came", async () => {
+  mocks.lookupAppeal.mockResolvedValue({ ...ban, appeal: { ...appeal, status: "declined", reply: "it stands" } });
+  render(<AppealForm token="tok" />);
+  expect(await screen.findByText("it stands")).toBeTruthy();
+  expect(screen.queryByText(/answer will appear/)).toBeNull();
 });
 
 it("tells a bad link from a failed load", async () => {

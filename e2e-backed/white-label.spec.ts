@@ -136,6 +136,7 @@ const ANONYMOUS_PATHS = [
   "/login",
   "/signup",
   "/reset-password",
+  "/appeal",
   "/about",
   "/about/network",
   // The Technical page prints `instance.software.name` verbatim, so it is both

@@ -10,6 +10,8 @@ export const auth = {
   "auth.oauth.emailDomainNotAllowed": "New accounts through this provider require a verified email address from a domain allowed by this server. Use an account with an allowed email address, or contact the server administrator.",
   "auth.appeal.loading": "Loading the decision",
   "auth.appeal.error": "Could not load the decision.",
-  "auth.appeal.badLink": "This link is invalid or has expired. If your account is suspended or banned, sign in with your password to get a new one.",
+  "auth.appeal.badLink": "This link is invalid or has expired. If your account is suspended or banned, try signing in with your password, or contact the people who run this site.",
+  "auth.appeal.expired": "This link has expired. Copy your text, then sign in with your password to get a new one.",
+  "auth.appeal.tooMany": "Too many attempts. Wait a few minutes, then try again.",
   "auth.appeal.comeBack": "Keep the link from the email: it is where the answer will appear. We will also email you.",
 } as const;

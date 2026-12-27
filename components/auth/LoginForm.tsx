@@ -42,7 +42,7 @@ function banMessage(err: unknown): string {
 // Without a token (a two-factor account, or an older ban) the way in is the
 // link in the notice.
 function appealHint(err: unknown): string {
-  return err instanceof ApiError && err.appealToken ? "" : " To appeal, use the link in the email we sent you about this.";
+  return err instanceof ApiError && err.appealToken ? "" : " To appeal, use the link in the email we sent you about this. If there is no link, contact the people who run this site.";
 }
 
 // LoginForm drives the whole sign-in surface:

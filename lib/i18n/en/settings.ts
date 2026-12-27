@@ -331,6 +331,8 @@ export const settings = {
   "settings.standing.appealSend": "Send appeal",
   "settings.standing.appealSent": "Your appeal was sent.",
   "settings.standing.acknowledged": "Thanks. The moderators can see that you read this.",
+  "settings.standing.settled": "This was already appealed, or is no longer in force.",
+  "settings.standing.tooMany": "Too many attempts. Wait a few minutes, then try again.",
   "settings.standing.saveError": "Could not save that. Please try again.",
   "settings.standing.yourAppeal": "Your appeal",
   "settings.standing.answer": "Answer from the moderators",

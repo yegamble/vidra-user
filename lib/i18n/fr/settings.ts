@@ -334,6 +334,8 @@ export const settings = {
   "settings.standing.appealSend": "Envoyer le recours",
   "settings.standing.appealSent": "Votre recours a été envoyé.",
   "settings.standing.acknowledged": "Merci. Les modérateurs voient que vous avez lu ceci.",
+  "settings.standing.settled": "Un recours a déjà été déposé, ou la mesure n’est plus en vigueur.",
+  "settings.standing.tooMany": "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
   "settings.standing.saveError": "Impossible d’enregistrer. Veuillez réessayer.",
   "settings.standing.yourAppeal": "Votre recours",
   "settings.standing.answer": "Réponse des modérateurs",
