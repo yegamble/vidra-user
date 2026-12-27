@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { ApiError, api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { shouldSendOnEnter } from "@/lib/messaging/composer-keys";
+import { readThreadDraft, stashThreadDraft } from "@/lib/messaging/drafts";
 
 const MAX_MESSAGE_LEN = 5000;
 // The char counter only appears when the body is close to the cap (quiet until
@@ -90,7 +91,9 @@ export function Composer({
   conversationId: string;
   onSend: (body: string, attachmentIds: string[]) => void;
 }) {
-  const [body, setBody] = useState("");
+  // The thread's unsent text, kept per conversation so it is still here after
+  // opening another thread or reloading. Attachments are not part of a draft.
+  const [body, setBody] = useState(() => readThreadDraft(conversationId));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -203,6 +206,11 @@ export function Composer({
     startUpload(localId, item.file);
   }
 
+  function edit(next: string) {
+    setBody(next);
+    stashThreadDraft(conversationId, next);
+  }
+
   function submit() {
     const trimmed = body.trim();
     if (uploading || failed) return;
@@ -210,7 +218,8 @@ export function Composer({
     onSend(trimmed, readyIds);
     for (const u of thumbUrlsRef.current) URL.revokeObjectURL(u);
     thumbUrlsRef.current.clear();
-    setBody("");
+    // Handed to the thread, which shows it and offers a retry if it fails.
+    edit("");
     setPending([]);
     setError(null);
   }
@@ -338,7 +347,7 @@ export function Composer({
           rows={1}
           maxLength={MAX_MESSAGE_LEN}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => edit(e.target.value)}
           onKeyDown={onKeyDown}
           className="focus-ring min-h-11 max-h-36 w-full min-w-0 flex-1 resize-none overflow-y-auto rounded-xl bg-surface px-2.5 py-2.5 text-base leading-normal text-fg placeholder:text-fg-muted"
         />

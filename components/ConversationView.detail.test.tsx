@@ -10,7 +10,7 @@ vi.mock("@/components/auth/AuthProvider", () => ({ useSession: () => session }))
 vi.mock("@/components/e2ee/EncryptedThreadView", () => ({
   EncryptedThreadView: ({ recipientId }: { recipientId?: string }) => <p>recipient:{recipientId ?? "none"}</p>,
 }));
-vi.mock("@/components/messaging/Composer", () => ({ Composer: () => null }));
+vi.mock("@/components/messaging/Composer", () => ({ Composer: () => <p>standard composer</p> }));
 vi.mock("@/components/messaging/ThreadHeader", () => ({
   ThreadHeader: ({ name }: { name: string }) => <h1>{name}</h1>,
 }));
@@ -39,6 +39,21 @@ describe("opening a thread by id alone", () => {
     expect(await screen.findByText("recipient:ana-id")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Ana" })).toBeTruthy();
     expect(getConversation).toHaveBeenCalledWith("cold-1", expect.anything());
+  });
+
+  // The standard composer keeps what is typed as a readable draft in tab
+  // storage (lib/messaging/drafts). An encrypted thread must never be given it.
+  it("gives an encrypted thread its own composer, never the standard one", async () => {
+    getMessages.mockResolvedValue(emptyEncrypted);
+    getConversation.mockResolvedValue(summary("sealed-1"));
+    const { unmount } = render(<ConversationView conversationId="sealed-1" />);
+    await screen.findByText("recipient:ana-id");
+    expect(screen.queryByText("standard composer")).toBeNull();
+    unmount();
+    getMessages.mockResolvedValue({ limit: 100, offset: 0, messages: [] });
+    getConversation.mockResolvedValue(summary("plain-1", { encrypted: false }));
+    render(<ConversationView conversationId="plain-1" />);
+    expect(await screen.findByText("standard composer")).toBeTruthy();
   });
 
   it("lets the server's answer win over a ?to= hint, which anyone can put in a link", async () => {
