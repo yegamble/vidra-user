@@ -1849,6 +1849,8 @@ export interface paths {
          * List a channel's videos
          * @description The channel owner (bearer token) sees all of their videos (any state); everyone else sees only public, published ones. Each item carries its view count and whether a poster image exists.
          *
+         *     When the owner is banned or has closed their account, moderators and admins see all of the videos and everyone else gets a 404.
+         *
          *     BREAKING (this release): this route is now PAGINATED and reports `total`. It previously returned every video in the channel on every request, so a channel with tens of thousands of videos serialised all of them.
          */
         get: operations["listChannelVideos"];
