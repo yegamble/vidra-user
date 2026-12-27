@@ -822,12 +822,15 @@ interface DMAttachmentRow {
  * inboxFor reads a user's DM inbox via the API (as that user's token), returning
  * the id, the other participant, the last-message preview AND the unread count
  * per conversation — so a read-receipt test can prove the unread count dropped
- * to zero after the thread was opened.
+ * to zero after the thread was opened. `encrypted` flags an end-to-end
+ * encrypted conversation, whose preview is always empty.
  */
 export async function inboxFor(
   request: APIRequestContext,
   token: string,
-): Promise<Array<{ id: string; other_username: string; last_message_body: string; unread_count?: number }>> {
+): Promise<
+  Array<{ id: string; other_username: string; last_message_body: string; unread_count?: number; encrypted?: boolean }>
+> {
   const res = await request.get(`${API_URL}/api/v1/me/conversations?limit=100`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -838,9 +841,23 @@ export async function inboxFor(
         other_username: string;
         last_message_body: string;
         unread_count?: number;
+        encrypted?: boolean;
       }>;
     }
   ).conversations;
+}
+
+/**
+ * inboxTotalFor reads the `total` of a user's DM inbox via the API (as that
+ * user's token): how many conversations the server says the inbox holds, which
+ * is what a pager counts against. It is a separate count from the rows, so a
+ * conversation that must not be listed has to be missing from both.
+ */
+export async function inboxTotalFor(request: APIRequestContext, token: string): Promise<number> {
+  const res = await request.get(`${API_URL}/api/v1/me/conversations?limit=100`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return ((await res.json()) as { total: number }).total;
 }
 
 /**
