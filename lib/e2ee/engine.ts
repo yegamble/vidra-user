@@ -43,10 +43,16 @@ export interface LocalDevice {
   activatedAt?: number;
 }
 
-/** A device fingerprint (safety number source) for verification display. */
+/**
+ * The caller's own device, for verification display: both public keys, since
+ * the number people compare is made from both (lib/e2ee/device-number).
+ */
 export interface DeviceFingerprint {
   device_id: string;
   device_name: string;
+  /** The key sessions are made with. */
+  identity_key: string;
+  /** The signing key. */
   fingerprint: string;
 }
 
@@ -56,6 +62,9 @@ export interface DeviceFingerprint {
  */
 export interface PeerFingerprint {
   device_id: string;
+  /** The key sessions are made with. */
+  identity_key: string;
+  /** The signing key. */
   fingerprint: string;
 }
 
@@ -424,12 +433,15 @@ export class E2EEEngine {
 
   /** The caller's own device fingerprint (safety number source), if set up. */
   async localFingerprint(): Promise<DeviceFingerprint | null> {
-    const device = await this.checked(() => this.currentDevice());
-    if (!device) return null;
+    // The keys come from the account this browser holds, not from the server's
+    // listing of it: they are the ones this device really uses.
+    const loaded = await this.checked(() => this.ensureLoaded());
+    if (!loaded?.deviceId || !loaded.activated) return null;
     return {
-      device_id: device.device_id,
-      device_name: device.device_name,
-      fingerprint: device.fingerprint,
+      device_id: loaded.deviceId,
+      device_name: loaded.deviceName,
+      identity_key: loaded.account.identityKey,
+      fingerprint: loaded.account.fingerprint(),
     };
   }
 
@@ -441,7 +453,7 @@ export class E2EEEngine {
     const { devices } = await this.checked(() => api.listUserE2EEDevices(userId));
     return [...devices]
       .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
-      .map((d) => ({ device_id: d.id, fingerprint: d.signing_key }));
+      .map((d) => ({ device_id: d.id, identity_key: d.identity_key, fingerprint: d.signing_key }));
   }
 
   /** Forget the current in-memory account (e.g. after deleting this device). */
