@@ -6,7 +6,7 @@ import { useT } from "@/components/I18nProvider";
 import { SLOT, withSlot } from "@/components/admin/messageSlot";
 import { AdminPagination, RolePill } from "@/components/admin/AdminControls";
 import { UnlockSignInButton } from "@/components/admin/UnlockSignInButton";
-import { BanUserDialog } from "@/components/admin/BanUserDialog";
+import { accountStatus, EnforcementActions, EnforcementHistory } from "@/components/admin/AccountEnforcement";
 import { CreateUserDialog } from "@/components/admin/CreateUserDialog";
 import { PasswordResetLinkCard } from "@/components/admin/PasswordResetLinkCard";
 import { ListBoundary } from "@/components/admin/ListBoundary";
@@ -25,7 +25,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { api, errorMessage } from "@/lib/api";
 import type { AdminUser, AdminUserListResponse, UserRole } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatBytes, formatMonthYear, relativeTime } from "@/lib/format";
+import { formatBytes, formatDateTime, formatMonthYear, relativeTime } from "@/lib/format";
 import type { PlainMessageKey, Translate } from "@/lib/i18n";
 import { usePagedList } from "@/lib/use-paged-list";
 
@@ -50,13 +50,12 @@ const GIB = 1024 ** 3;
 
 type AccountFilter = keyof AdminUserListResponse["counts"];
 function accountFilter(value: string | undefined): AccountFilter {
-  return value === "staff" || value === "deactivated" ? value : "all";
+  return value === "staff" || value === "deactivated" || value === "suspended" ? value : "all";
 }
 
 type UserPatch = {
   role?: UserRole;
   is_active?: boolean;
-  ban_reason?: string;
   email_verified?: boolean;
   bypass_quarantine?: boolean;
   storage_quota_bytes?: number | null;
@@ -310,6 +309,7 @@ function UsersList({
           options={[
             { value: "all", label: t("admin.users.filter.all"), count: counts?.all },
             { value: "staff", label: t("admin.users.filter.staff"), count: counts?.staff },
+            { value: "suspended", label: t("admin.users.filter.suspended"), count: counts?.suspended },
             { value: "deactivated", label: t("admin.users.filter.deactivated"), count: counts?.deactivated },
           ]}
         />}
@@ -472,6 +472,14 @@ function FlagToggles({
 // banned it and any colleague who meets the row later.
 function BanNote({ user }: { user: AdminUser }) {
   const t = useT();
+  if (accountStatus(user) === "suspended") {
+    return (
+      <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
+        {t("admin.enforce.until", { when: formatDateTime(user.suspended_until!) })}
+        {user.is_active ? null : <> {t("admin.enforce.contentHidden")}</>}
+      </p>
+    );
+  }
   if (user.is_active || !user.ban_reason) return null;
   return (
     <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
@@ -609,14 +617,10 @@ function UsersTable({
                 <span
                   className={cn(
                     "text-[12px] font-semibold",
-                    u.is_active ? "text-success" : "text-fg-muted",
+                    accountStatus(u) === "active" ? "text-success" : "text-fg-muted",
                   )}
                 >
-                  {isTombstone(u)
-                    ? t("admin.users.status.deleted")
-                    : u.is_active
-                      ? t("admin.users.status.active")
-                      : t("admin.users.status.deactivated")}
+                  {t(`admin.users.status.${accountStatus(u)}`)}
                 </span>
               </button>
             </li>
@@ -878,7 +882,6 @@ function UserDetail({
   );
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [confirmName, setConfirmName] = useState("");
-  const [banOpen, setBanOpen] = useState(false);
   // A moderator may only ban/unban ordinary accounts (core: 403 otherwise).
   const canBan = guard.allowed && (viewerIsAdmin || (user.role === "user" && !user.is_owner));
 
@@ -928,19 +931,14 @@ function UserDetail({
             <TombstoneNotice />
           ) : (
             <>
-              <Button
-                variant="tonal"
-                size="sm"
-                aria-label={t(user.is_active ? "admin.users.deactivateAria" : "admin.users.reactivateAria", {
-                  name: user.username,
-                })}
-                disabled={!canBan || saving}
-                onClick={() =>
-                  user.is_active ? setBanOpen(true) : void save({ is_active: true })
-                }
-              >
-                {user.is_active ? t("admin.users.deactivate") : t("admin.users.reactivate")}
-              </Button>
+              <EnforcementActions
+                user={user}
+                allowed={canBan}
+                viewerIsAdmin={viewerIsAdmin}
+                saving={saving}
+                onReactivate={() => void save({ is_active: true })}
+                onUpdated={onUpdated}
+              />
               {viewerIsAdmin && !deleteArmed ? (
                 <Button
                   variant="danger-outline"
@@ -1064,17 +1062,6 @@ function UserDetail({
           ) : null}
 
           {error ? <p className="px-1 text-sm text-danger">{error}</p> : null}
-          {banOpen ? (
-            <BanUserDialog
-              username={user.username}
-              busy={saving}
-              onClose={() => setBanOpen(false)}
-              onConfirm={(reason) => {
-                setBanOpen(false);
-                void save({ is_active: false, ban_reason: reason });
-              }}
-            />
-          ) : null}
         </div>
 
         {/* Right column: real facts only. */}
@@ -1084,13 +1071,9 @@ function UserDetail({
             k={t("admin.users.col.status")}
             v={
               <span
-                className={user.is_active ? "text-success" : "text-fg-muted"}
+                className={accountStatus(user) === "active" ? "text-success" : "text-fg-muted"}
               >
-                {deleted
-                  ? t("admin.users.status.deleted")
-                  : user.is_active
-                    ? t("admin.users.status.active")
-                    : t("admin.users.status.deactivated")}
+                {t(`admin.users.status.${accountStatus(user)}`)}
               </span>
             }
           />
@@ -1131,6 +1114,8 @@ function UserDetail({
           />
         </dl>
       </div>
+
+      {deleted ? null : <EnforcementHistory user={user} canAct={canBan || (viewerIsAdmin && !isSelf)} />}
     </div>
   );
 }
@@ -1171,7 +1156,6 @@ function UserRow({
   // confirmation (the same double-confirm as the self-serve delete).
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
-  const [banOpen, setBanOpen] = useState(false);
   // A moderator may only ban/unban ordinary accounts (core: 403 otherwise).
   const canBan = guard.allowed && (viewerIsAdmin || (user.role === "user" && !user.is_owner));
 
@@ -1193,9 +1177,9 @@ function UserRow({
             {isSelf ? <SelfPill /> : null}
             {user.is_owner ? <OwnerPill /> : null}
             <RolePill role={user.role} />
-            {user.is_active ? null : (
+            {accountStatus(user) === "active" ? null : (
               <span className="inline-flex items-center rounded-full bg-danger-surface px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.04em] text-danger">
-                {deleted ? t("admin.users.badge.deleted") : t("admin.users.badge.deactivated")}
+                {t(`admin.users.status.${accountStatus(user)}`)}
               </span>
             )}
           </div>
@@ -1257,19 +1241,14 @@ function UserRow({
           <TombstoneNotice />
         ) : (
           <>
-            <Button
-              variant="tonal"
-              size="sm"
-              aria-label={t(user.is_active ? "admin.users.deactivateAria" : "admin.users.reactivateAria", {
-                name: user.username,
-              })}
-              disabled={!canBan || saving}
-              onClick={() =>
-                user.is_active ? setBanOpen(true) : void save({ is_active: true })
-              }
-            >
-              {user.is_active ? t("admin.users.deactivate") : t("admin.users.reactivate")}
-            </Button>
+            <EnforcementActions
+                user={user}
+                allowed={canBan}
+                viewerIsAdmin={viewerIsAdmin}
+                saving={saving}
+                onReactivate={() => void save({ is_active: true })}
+                onUpdated={onUpdated}
+              />
             {viewerIsAdmin ? <UnlockSignInButton userId={user.id} username={user.username} /> : null}
             {viewerIsAdmin && !deleteArmed ? (
               <Button
@@ -1333,17 +1312,6 @@ function UserRow({
       ) : null}
 
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      {banOpen ? (
-        <BanUserDialog
-          username={user.username}
-          busy={saving}
-          onClose={() => setBanOpen(false)}
-          onConfirm={(reason) => {
-            setBanOpen(false);
-            void save({ is_active: false, ban_reason: reason });
-          }}
-        />
-      ) : null}
     </article>
   );
 }

@@ -140,6 +140,9 @@ export interface SearchEventInput {
 // --- Users / auth -----------------------------------------------------------
 export type UserRole = NonNullable<Schemas["User"]["role"]>;
 export type AdminUser = Schemas["AdminUser"];
+export type AccountSanction = Schemas["AccountSanction"];
+export type AccountSanctionList = Schemas["AccountSanctionList"];
+export type CreateAccountSanctionRequest = Schemas["CreateAccountSanctionRequest"];
 export type AdminPasswordResetLink = Schemas["AdminPasswordResetLink"];
 export type AdminCreateUserRequest = Schemas["AdminCreateUserRequest"];
 export type AdminCreateUserResponse = Schemas["AdminCreateUserResponse"];

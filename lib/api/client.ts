@@ -38,6 +38,9 @@ export class ApiError extends Error {
   readonly mailReason?: MailSendFailureReason;
   /** The SMTP port that failed, alongside `mailReason`. Absent for API providers. */
   readonly mailPort?: number;
+  /** When a suspension ends and why, sent ONLY on `account_suspended` (403). */
+  readonly suspendedUntil?: string;
+  readonly suspensionReason?: string;
 
   constructor(args: {
     status: number;
@@ -49,6 +52,8 @@ export class ApiError extends Error {
     videoId?: string;
     mailReason?: MailSendFailureReason;
     mailPort?: number;
+    suspendedUntil?: string;
+    suspensionReason?: string;
   }) {
     super(args.message);
     this.name = "ApiError";
@@ -60,6 +65,8 @@ export class ApiError extends Error {
     this.videoId = args.videoId;
     this.mailReason = args.mailReason;
     this.mailPort = args.mailPort;
+    this.suspendedUntil = args.suspendedUntil;
+    this.suspensionReason = args.suspensionReason;
   }
 }
 
@@ -128,6 +135,8 @@ export function apiErrorFromBody(status: number, text: string, retryAfter?: stri
   let videoId: string | undefined;
   let mailReason: MailSendFailureReason | undefined;
   let mailPort: number | undefined;
+  let suspendedUntil: string | undefined;
+  let suspensionReason: string | undefined;
   try {
     const body = JSON.parse(text) as Partial<ApiErrorEnvelope>;
     if (body.error) {
@@ -138,6 +147,8 @@ export function apiErrorFromBody(status: number, text: string, retryAfter?: stri
       videoId = body.error.video_id;
       mailReason = body.error.reason;
       mailPort = body.error.port;
+      suspendedUntil = body.error.suspended_until;
+      suspensionReason = body.error.suspension_reason;
     }
   } catch {
     // Non-JSON or empty body — keep the generic message.
@@ -152,6 +163,8 @@ export function apiErrorFromBody(status: number, text: string, retryAfter?: stri
     videoId,
     mailReason,
     mailPort,
+    suspendedUntil,
+    suspensionReason,
   });
 }
 

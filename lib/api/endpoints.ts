@@ -2604,6 +2604,12 @@ export const api = {
     }),
 
   /** PATCH /api/v1/admin/users/{id} — edit a user's role / active flag (admin only). */
+  listAccountSanctions: (id: string, signal?: AbortSignal) =>
+    authedRequest<AccountSanctionList>(`/api/v1/admin/users/${encodeURIComponent(id)}/sanctions`, { signal }),
+  createAccountSanction: (id: string, body: CreateAccountSanctionRequest) =>
+    authedRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/sanctions`, { method: "POST", body }),
+  liftAccountSuspension: (id: string) =>
+    authedRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/suspension`, { method: "DELETE" }),
   updateAdminUser: (id: string, body: UpdateUserRequest) =>
     apiRequest<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
       method: "PATCH",

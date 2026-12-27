@@ -5381,8 +5381,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start (or get) a direct conversation
-         * @description Returns the 1:1 conversation with the recipient, creating it if it does not exist (idempotent). Behind auth. Messaging yourself is 422; an unknown recipient is 404. Pass {encrypted: true} to start the pair's ENCRYPTED conversation instead — a distinct thread whose type is immutable and which stores only opaque per-device ciphertext envelopes (see the E2EE endpoints; the server holds no keys and cannot decrypt). Starting a conversation sends nothing and notifies nobody: it is not listed in either participant's inbox until a message is sent, and until then its created_at and updated_at read as the time of the request, so neither participant can tell that the other opened it.
+         * Start (or get) a direct conversation, or make a group
+         * @description With recipient_ids naming two or more other people, makes a GROUP: always a new conversation, so the same people can have several, with an optional title and at most 20 members. It is in the caller's inbox at once and in the others' when someone writes in it; every member can read all of it. A group cannot be encrypted (422), is refused across a block between the caller and anyone named (403), and spends the caller's hourly budget for putting people into groups (429). Audited as `messaging.group.create`. recipient_ids naming one other person is the pair, exactly as recipient_id.
+         *
+         *     Otherwise returns the 1:1 conversation with the recipient, creating it if it does not exist (idempotent). Behind auth. Messaging yourself is 422; an unknown recipient is 404. Pass {encrypted: true} to start the pair's ENCRYPTED conversation instead — a distinct thread whose type is immutable and which stores only opaque per-device ciphertext envelopes (see the E2EE endpoints; the server holds no keys and cannot decrypt). Starting a conversation sends nothing and notifies nobody: it is not listed in either participant's inbox until a message is sent, and until then its created_at and updated_at read as the time of the request, so neither participant can tell that the other opened it.
          *
          *     Gated by the instance's messaging_enabled setting (403 feature_disabled while off); {encrypted: true} is additionally gated by messaging_e2ee_enabled. Read GET /api/v1/instance features.messaging and features.messaging_e2ee to hide the affordances in lock-step.
          */
@@ -5402,7 +5404,7 @@ export interface paths {
         };
         /**
          * List my conversations
-         * @description Returns the caller's conversations, most-recently-active first, each with the other participant and a last-message preview. Behind auth. Paginated via limit (1–100, default 20) and offset. A conversation appears here, and counts toward total, only once a message has been sent in it: one that was opened and left unwritten is listed for neither participant (it stays readable by id), and one whose messages have all since expired or been deleted stays listed.
+         * @description Returns the caller's conversations, most-recently-active first, each with the other participant and a last-message preview. Behind auth. Paginated via limit (1–100, default 20) and offset. A conversation appears here, and counts toward total, only once a message has been sent in it: one that was opened and left unwritten is listed for neither participant (it stays readable by id), and one whose messages have all since expired or been deleted stays listed. Group conversations are returned, and counted in total, only when include_groups=true: a client that does not ask for them reads every row as a pair. A group is listed for the person who created it from the start, and for its other members once a message has been sent in it.
          */
         get: operations["listConversations"];
         put?: never;
@@ -5490,6 +5492,66 @@ export interface paths {
          */
         get: operations["downloadDMAttachment"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add someone to a group
+         * @description Puts someone into a group conversation. Behind auth. Any member may add, and the person added can read the whole conversation, earlier messages included. Refused across a block between the caller and that person (403), for someone who left the group (409), and once the group has 20 members (422). Adding someone who is already a member changes nothing and returns the conversation. Each caller has an hourly budget for putting people into groups. Audited as `messaging.group.member_add`.
+         */
+        post: operations["addConversationMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Leave a group, or remove a member from it
+         * @description Takes a member out of a group conversation. Behind auth. With the caller's own id it is "leave", open to every member; with anyone else's it is "remove", which only the group's owner may do (owner_id on the conversation). The member stops being a participant at once: every read and write on the conversation then answers 404 for them, as it would for a stranger. Someone who left cannot be added back by the others; someone who was removed can. Audited as `messaging.group.leave` or `messaging.group.member_remove`.
+         */
+        delete: operations["removeConversationMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mute or unmute a group
+         * @description Turns the caller's notifications for a group conversation off or on. Behind auth. It is the caller's own setting: no other member can see it or is affected. A muted group still counts unread messages; the caller just gets no notification for each new one. Reported as `muted` on the conversation.
+         */
+        put: operations["muteConversation"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7000,6 +7062,47 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+    "/api/v1/admin/users/{id}/sanctions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An account's enforcement history (admin or moderator)
+         * @description Notes, warnings, suspensions and bans on the account, newest first (at most 200). Includes the staff-only `internal_note`.
+         */
+        get: operations["listAccountSanctions"];
+        put?: never;
+        /**
+         * Note, warn, suspend or ban an account (admin or moderator)
+         * @description Records one action and puts it in force. A `note` is private to staff and changes nothing. A `warning` mails the reason. A `suspension` signs the account out and refuses sign-in for `duration_seconds`, then ends by itself; published content stays up unless `hide_content` is set. A new suspension replaces the one in force. A `ban` has no end and hides the content; lift it with PATCH /admin/users/{id} `is_active=true`. Moderators may act only on ordinary accounts. The owner, administrators and the caller cannot be warned, suspended or banned here. The texts are never written to the audit log, only their lengths.
+         */
+        post: operations["createAccountSanction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End an account's suspension early (admin or moderator) */
+        delete: operations["liftAccountSuspension"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/login-lockout": {
         parameters: {
             query?: never;
@@ -7200,6 +7303,13 @@ export interface components {
                 video_id?: string;
                 /** @description The same video's short code, alongside video_id and under the same reasoning. Present ONLY on password_required. */
                 short_code?: string;
+                /**
+                 * Format: date-time
+                 * @description When the suspension ends. Present ONLY on account_suspended.
+                 */
+                suspended_until?: string;
+                /** @description The reason staff gave. Present ONLY on account_suspended. */
+                suspension_reason?: string;
                 /**
                  * @description How an outbound mail send failed. Present ONLY on `mail_test_failed` (502).
                  *
@@ -10059,6 +10169,54 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        /** @description One entry of an account's enforcement history. Staff only. */
+        AccountSanction: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "note" | "warning" | "suspension" | "ban";
+            /** @description What the account holder was told. */
+            reason: string;
+            /** @description Staff only; never shown to the account holder. */
+            internal_note: string;
+            hide_content: boolean;
+            /**
+             * Format: date-time
+             * @description Suspensions only.
+             */
+            ends_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Username of the staff member. */
+            created_by: string | null;
+            /** Format: date-time */
+            lifted_at: string | null;
+            /** @description Null with lifted_at set means it ran out by itself. */
+            lifted_by: string | null;
+            /** Format: date-time */
+            acknowledged_at: string | null;
+        };
+        AccountSanctionList: {
+            sanctions: components["schemas"]["AccountSanction"][];
+        };
+        CreateAccountSanctionRequest: {
+            /** @enum {string} */
+            kind: "note" | "warning" | "suspension" | "ban";
+            /** @description Sent to the account holder. Required except for a note. */
+            reason?: string;
+            /** @description Staff only. Required for a note. */
+            internal_note?: string;
+            /**
+             * Format: int64
+             * @description Required for a suspension; refused otherwise.
+             */
+            duration_seconds?: number;
+            /**
+             * @description Suspensions only.
+             * @default false
+             */
+            hide_content: boolean;
+        };
         /** @description Admin projection of an account (never includes the password hash). */
         AdminUser: {
             /** Format: uuid */
@@ -10104,6 +10262,11 @@ export interface components {
             /** Format: date-time */
             banned_at: string | null;
             /**
+             * Format: date-time
+             * @description When the suspension in force ends; null when there is none.
+             */
+            suspended_until: string | null;
+            /**
              * Format: uuid
              * @description The staff account that banned it.
              */
@@ -10121,6 +10284,8 @@ export interface components {
                 staff: number;
                 /** Format: int64 */
                 deactivated: number;
+                /** Format: int64 */
+                suspended: number;
             };
             users: components["schemas"]["AdminUser"][];
         };
@@ -10648,7 +10813,13 @@ export interface components {
             /** @description The publisher's raw stream key, as presented to the RTMP ingest. */
             stream_key: string;
         };
-        /** @description Names the other participant by EXACTLY ONE of recipient_id or recipient_username — providing both, or neither, is a 422 field error. recipient_username is resolved server-side (case-insensitive, active accounts only); an unknown or deactivated username is a 404, exactly like an unknown recipient_id, so existence is not leaked differently. Resolving to yourself is a 422 (cannot message yourself). */
+        /** @description Names the person to add by EXACTLY ONE of user_id or username — providing both, or neither, is a 422 field error. username is resolved server-side (case-insensitive, active accounts only). */
+        AddConversationMemberRequest: {
+            /** Format: uuid */
+            user_id?: string;
+            username?: string;
+        };
+        /** @description Names the other participant by EXACTLY ONE of recipient_id, recipient_username or recipient_ids — providing more than one, or none, is a 422 field error. recipient_username is resolved server-side (case-insensitive, active accounts only); an unknown or deactivated username is a 404, exactly like an unknown recipient_id, so existence is not leaked differently. Resolving to yourself is a 422 (cannot message yourself). */
         StartConversationRequest: {
             /**
              * Format: uuid
@@ -10657,6 +10828,10 @@ export interface components {
             recipient_id?: string;
             /** @description The recipient's username, resolved server-side (case-insensitive, active accounts only). An alternative to recipient_id — provide exactly one. */
             recipient_username?: string;
+            /** @description Several people at once. Two or more others (the caller and repeats do not count) make a new group; exactly one other is the pair, as recipient_id. */
+            recipient_ids?: string[];
+            /** @description A group's optional name. Only valid when a group is made. */
+            title?: string;
             /**
              * @description Choose the conversation type AT CREATION, immutably. An encrypted conversation stores only opaque per-device ciphertext envelopes (the server holds no keys and cannot decrypt); a plaintext one only {body} messages. A pair of users can have one of each — the two types are distinct conversations.
              * @default false
@@ -10666,9 +10841,13 @@ export interface components {
         Conversation: {
             /** Format: uuid */
             id: string;
+            /** @enum {string} */
+            kind: "direct" | "group";
+            /** @description A group's name, when it has one. Omitted for a direct conversation. */
+            title?: string;
             /**
              * Format: uuid
-             * @description The other participant's user id from the authenticated caller's perspective.
+             * @description The other participant's user id from the authenticated caller's perspective. For a group, its longest-standing other member.
              */
             other_user_id: string;
             /** @description Immutable conversation type, chosen at creation. */
@@ -10678,14 +10857,33 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description A conversation in the inbox: the other participant + last message preview (always empty for encrypted conversations — envelopes are opaque). */
+        /** @description A conversation in the inbox: the other participant + last message preview (always empty for encrypted conversations — envelopes are opaque). A group (kind "group") also carries its title and members. */
         ConversationSummary: {
             /** Format: uuid */
             id: string;
             /** Format: date-time */
             updated_at: string;
             encrypted: boolean;
-            /** Format: uuid */
+            /**
+             * @description "direct" is a conversation between two people. "group" has three or more members (it may shrink below that as members leave), is never encrypted, and is only listed when include_groups=true.
+             * @enum {string}
+             */
+            kind: "direct" | "group";
+            /** @description A group's name. Omitted when the group has none, and for a direct conversation. */
+            title?: string;
+            /** @description A group's members, the caller included, longest-standing first. Omitted for a direct conversation. */
+            members?: components["schemas"]["ConversationMember"][];
+            /** @description Whether the caller has muted this group (PUT /conversations/{id}/mute). Always false for a direct conversation. */
+            muted?: boolean;
+            /**
+             * Format: uuid
+             * @description Who can remove members from a group: its creator while they are a member, otherwise its longest-standing member. Omitted for a direct conversation.
+             */
+            owner_id?: string;
+            /**
+             * Format: uuid
+             * @description The other participant of a direct conversation. For a group, its longest-standing other member (the all-zero UUID when the caller is the only member left); use members instead. The same holds for other_username, other_display_name and other_has_avatar.
+             */
             other_user_id: string;
             other_username: string;
             other_display_name: string;
@@ -10700,6 +10898,15 @@ export interface components {
              * @description The caller's unread messages (peer messages past their read watermark).
              */
             unread_count?: number;
+        };
+        /** @description One member of a group conversation. */
+        ConversationMember: {
+            /** Format: uuid */
+            user_id: string;
+            username: string;
+            display_name: string;
+            /** @description Whether the member has an avatar set (served at GET /users/{id}/avatar). */
+            has_avatar?: boolean;
         };
         ConversationListResponse: components["schemas"]["PageMeta"] & {
             conversations: components["schemas"]["ConversationSummary"][];
@@ -13784,7 +13991,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Account is disabled (code `forbidden`, message "account is disabled") — or, with the stable code `account_deactivated_self`, the account's owner deactivated it and may reactivate it with POST /api/v1/auth/reactivate (same identifier and password); that code is returned only after the password is proven, and only when the reactivation would be accepted, so every other disabled account (suspended, deleted, deactivated by staff or before self-service reactivation existed, or two-factor-enrolled) keeps the generic answer — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
+            /** @description Account is disabled (code `forbidden`, message "account is disabled") — or `account_suspended`, once the password is proven, with `suspended_until` and `suspension_reason` — or, with the stable code `account_deactivated_self`, the account's owner deactivated it and may reactivate it with POST /api/v1/auth/reactivate (same identifier and password); that code is returned only after the password is proven, and only when the reactivation would be accepted, so every other disabled account (suspended, deleted, deactivated by staff or before self-service reactivation existed, or two-factor-enrolled) keeps the generic answer — or, with the stable code `email_verification_required`, the account was created behind the registration email-verification gate and its email is still unverified (confirm the emailed link, then retry). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28972,7 +29179,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description A block exists between you and the recipient (either direction). */
+            /** @description A block exists between you and a recipient (either direction). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28990,8 +29197,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation failed, or an attempt to message yourself. */
+            /** @description Validation failed, an attempt to message yourself, an encrypted group, a title without a group, or more than 20 people. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Making a group only: the caller's hourly budget for putting people into groups is spent; Retry-After is set. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29004,6 +29220,8 @@ export interface operations {
     listConversations: {
         parameters: {
             query?: {
+                /** @description Also return group conversations (kind "group"). Default false. */
+                include_groups?: boolean;
                 limit?: number;
                 offset?: number;
             };
@@ -29357,6 +29575,206 @@ export interface operations {
             };
             /** @description No such attachment for this caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addConversationMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddConversationMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The conversation, with the new member in `members`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSummary"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A block exists between the caller and the person to add. Also returned when direct messaging is disabled on this instance (stable code `feature_disabled`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such conversation for this caller, or no such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description That person left this group, so the others cannot add them back. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Neither or both of user_id and username were given, the conversation is a direct conversation, or the group is full. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller's hourly budget for putting people into groups is spent; Retry-After is set. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeConversationMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description The member to take out. The caller's own id to leave. */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member is no longer in the group. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is in the group but does not own it, so cannot remove another member. Also returned when direct messaging is disabled on this instance (stable code `feature_disabled`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such conversation for this caller, or that person is not in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The conversation is a direct conversation, which has no members to remove. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    muteConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    muted: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The setting is saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Direct messaging is disabled on this instance (stable code `feature_disabled`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such conversation for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The `muted` field is missing, or the conversation is a direct conversation. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34304,7 +34722,7 @@ export interface operations {
                 /** @description Substring filter over username, email, and owned channel handles and names. */
                 q?: string;
                 /** @description All includes deleted-account tombstones. Staff includes every admin and moderator regardless of active status. Deactivated includes inactive accounts without a deletion timestamp. Inactive staff can belong to both staff and deactivated. */
-                filter?: "all" | "staff" | "deactivated";
+                filter?: "all" | "staff" | "deactivated" | "suspended";
                 limit?: number;
                 /** @description Rows to skip. Negative values are clamped to 0. */
                 offset?: components["parameters"]["PageOffset"];
@@ -34549,6 +34967,189 @@ export interface operations {
                 };
             };
             /** @description Validation failed, or an attempt to self-demote/deactivate. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listAccountSanctions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSanctionList"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createAccountSanction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccountSanctionRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded and in force. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator acted on a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already banned, or banned or deactivated and so not suspendable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation failed, or the target is the caller, the instance owner, an administrator or a deleted account. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    liftAccountSuspension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suspension ended and the holder was mailed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator acted on a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The account is not suspended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The target is the caller, the instance owner, an administrator or a deleted account. */
             422: {
                 headers: {
                     [name: string]: unknown;

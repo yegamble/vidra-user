@@ -18,10 +18,20 @@ import { Input } from "@/components/ui/Input";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { Spinner } from "@/components/ui/Spinner";
 import { ApiError, api, authApi, errorMessage } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import type { InstanceResponse } from "@/lib/api";
 import { loginCredentials, looksLikeEmail } from "@/lib/login-identifier";
 import { safeLoginReturn } from "@/lib/login-return";
 import { brandName } from "@/lib/software-brand";
+
+// Core sends this only after the password is proven, with the end time and the
+// reason staff wrote for the account holder.
+function suspensionMessage(err: unknown): string {
+  const { suspendedUntil, suspensionReason } = err instanceof ApiError ? err : {};
+  const until = suspendedUntil ? ` until ${formatDateTime(suspendedUntil)}` : "";
+  const why = suspensionReason ? ` Reason: ${suspensionReason}` : "";
+  return `This account is suspended${until}. You can sign in again after that.${why}`;
+}
 
 // LoginForm drives the whole sign-in surface:
 //  - email-or-username + password credentials (cookie-mode session);
@@ -225,6 +235,7 @@ export function LoginForm({
           // W7 verification hold: valid credentials, account not yet verified.
           email_verification_required:
             "Verify your email address first — check your inbox for the verification link, then sign in again.",
+          account_suspended: suspensionMessage(err),
           // Only sent once the password is proven and reactivation would succeed.
           account_deactivated_self:
             "This account was deactivated by its owner. If it is yours, you can reactivate it and sign in with the details above.",
