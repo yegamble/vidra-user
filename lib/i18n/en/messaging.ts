@@ -37,8 +37,6 @@ export const messaging = {
   "messaging.compose.groupHint": "Name more than one person to start a group chat.",
   "messaging.compose.groupName": "Group name (optional)",
   "messaging.compose.groupNotEncrypted": "Group chats aren't end-to-end encrypted yet.",
-  "messaging.compose.unknownUser": "No user found with the username {username}.",
-  "messaging.compose.cannotMessageUser": "You can't message {username}.",
   "messaging.compose.groupInvalid": "A group can have up to 20 people, and its name up to 80 characters.",
   "messaging.compose.groupBlocked": "You can't message one of these people.",
   "messaging.compose.groupUnknown": "One of these people couldn't be found.",

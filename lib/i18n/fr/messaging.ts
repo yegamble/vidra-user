@@ -34,8 +34,6 @@ export const messaging = {
   "messaging.compose.groupHint": "Indiquez plusieurs personnes pour démarrer une discussion de groupe.",
   "messaging.compose.groupName": "Nom du groupe (facultatif)",
   "messaging.compose.groupNotEncrypted": "Les discussions de groupe ne sont pas encore chiffrées de bout en bout.",
-  "messaging.compose.unknownUser": "Aucun utilisateur trouvé avec le nom d’utilisateur {username}.",
-  "messaging.compose.cannotMessageUser": "Vous ne pouvez pas envoyer de message à {username}.",
   "messaging.compose.groupInvalid": "Un groupe peut compter jusqu’à 20 personnes, et son nom jusqu’à 80 caractères.",
   "messaging.compose.groupBlocked": "Vous ne pouvez pas envoyer de message à l’une de ces personnes.",
   "messaging.compose.groupUnknown": "L’une de ces personnes est introuvable.",

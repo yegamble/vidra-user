@@ -22,9 +22,9 @@ beforeEach(() => {
   vi.spyOn(api, "searchAccounts").mockResolvedValue({
     query: "an", limit: 5, offset: 0, total: 1, accounts: [{ id: "ana-id", username: "ana", display_name: "Ana", bio: "" }],
   });
-  // A username names one person (the pair); a list of ids makes a new group every time.
+  // A username names one person (the pair); a list of people makes a new group every time.
   vi.spyOn(api, "startConversation").mockImplementation(async (target) =>
-    typeof target === "object" && target.recipientIds
+    typeof target === "object" && (target.recipientIds || target.recipientUsernames)
       ? conversation({ id: `g${++groups}`, kind: "group" })
       : conversation({ id: "c", other_user_id: `${(target as { recipientUsername: string }).recipientUsername}-id` }));
   vi.spyOn(api, "sendMessage").mockResolvedValue({} as never);
@@ -69,9 +69,11 @@ it("makes a group once a second person is named: a name field, no encryption, an
   expect(dialog.getByText("Group chats aren't end-to-end encrypted yet.")).toBeTruthy();
   send(dialog);
   await waitFor(() => expect(push).toHaveBeenCalledWith("/messages/g1"));
-  // bob was only typed, so his id comes from the pair lookup; Ana's was known.
-  expect(api.startConversation).toHaveBeenNthCalledWith(1, { recipientUsername: "bob" });
-  expect(api.startConversation).toHaveBeenLastCalledWith({ recipientIds: ["ana-id", "bob-id"], title: "Launch crew" });
+  // One request: Ana by the id her suggestion carried, bob by the username typed.
+  // Nothing is opened with bob alone to learn who he is.
+  expect(api.startConversation).toHaveBeenCalledExactlyOnceWith({
+    recipientIds: ["ana-id"], recipientUsernames: ["bob"], title: "Launch crew",
+  });
   expect(api.sendMessage).toHaveBeenCalledExactlyOnceWith("g1", "hello");
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -85,7 +87,7 @@ it("never sends a group as encrypted, even when the box was ticked while it was 
   expect(dialog.queryByLabelText("Disappearing messages")).toBeNull();
   send(dialog);
   await waitFor(() => expect(push).toHaveBeenCalledWith("/messages/g1"));
-  expect(api.startConversation).toHaveBeenLastCalledWith({ recipientIds: ["ana-id", "bob-id"] });
+  expect(api.startConversation).toHaveBeenCalledExactlyOnceWith({ recipientIds: ["ana-id"], recipientUsernames: ["bob"] });
 });
 
 // The server makes a new group every time; the same people may want two.
@@ -119,10 +121,7 @@ it.each([
 ])("explains a refused group (%i) in a sentence and keeps what was typed", async (status, sentence) => {
   const dialog = compose();
   await anaAndBob(dialog);
-  vi.mocked(api.startConversation).mockImplementation(async (target) => {
-    if (typeof target === "object" && target.recipientIds) throw fail(status);
-    return conversation({});
-  });
+  vi.mocked(api.startConversation).mockRejectedValue(fail(status));
   send(dialog);
   expect(await dialog.findByText(sentence)).toBeTruthy();
   expect(dialog.queryByText("raw server text")).toBeNull();
@@ -130,11 +129,21 @@ it.each([
   expect(push).not.toHaveBeenCalled();
 });
 
-it("says which typed username is not an account", async () => {
+it("says so when someone named is not an account", async () => {
   const dialog = compose();
   await anaAndBob(dialog);
   vi.mocked(api.startConversation).mockRejectedValue(fail(404));
   send(dialog);
-  expect(await dialog.findByText("No user found with the username bob.")).toBeTruthy();
+  expect(await dialog.findByText("One of these people couldn't be found.")).toBeTruthy();
   expect(api.sendMessage).not.toHaveBeenCalled();
+});
+
+it("names two typed people by username alone", async () => {
+  const dialog = compose();
+  typeName(dialog, "cyd");
+  fireEvent.click(dialog.getByRole("button", { name: "Add" }));
+  typeName(dialog, "bob");
+  send(dialog);
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/messages/g1"));
+  expect(api.startConversation).toHaveBeenCalledExactlyOnceWith({ recipientUsernames: ["cyd", "bob"] });
 });

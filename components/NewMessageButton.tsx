@@ -22,7 +22,7 @@ import { prepareDevice } from "@/lib/e2ee/prepare";
 import { captureE2EESession } from "@/lib/e2ee/session";
 import { sendEncrypted } from "@/lib/e2ee/send";
 import { groupErrorMessage } from "@/lib/messaging/groups";
-import { resolvePersonId, type Person } from "@/lib/messaging/people";
+import type { Person } from "@/lib/messaging/people";
 
 // The backend caps a message body at 5000 chars (SendMessageRequest.body).
 const MAX_MESSAGE_LEN = 5000;
@@ -84,29 +84,20 @@ function ComposeDialog({ meId, onClose }: { meId?: string; onClose: () => void }
   const encrypted = wantsEncrypted && !group;
   const canSend = recipients.length > 0 && body.trim() !== "" && !busy;
 
-  // Two or more people: resolve each to an id, make the group, write in it.
+  // Two or more people: make the group in one request, then write in it. Someone
+  // picked from the suggestions is named by id, someone typed by username; the
+  // server resolves those, so nothing is opened with anyone to learn who they are.
   async function sendToGroup() {
     let conv = made;
     if (!conv) {
-      const ids: string[] = [];
-      for (const person of recipients) {
-        try {
-          ids.push(await resolvePersonId(person));
-        } catch (err) {
-          const status = err instanceof ApiError ? err.status : 0;
-          if (status === 422) continue; // the sender's own username: the server leaves them out as well
-          const vars = { username: person.username };
-          return setError(
-            status === 404 ? t("messaging.compose.unknownUser", vars)
-            : status === 403 ? t("messaging.compose.cannotMessageUser", vars)
-            : errorMessage(err, "Could not start the conversation."),
-          );
-        }
-      }
+      const ids = recipients.flatMap(p => (p.id ? [p.id] : []));
+      const usernames = recipients.flatMap(p => (p.id ? [] : [p.username]));
       try {
-        // Two names for one account leave a pair, and a pair takes no title (422).
-        const others = [...new Set(ids)];
-        conv = await api.startConversation({ recipientIds: others, title: (others.length > 1 && title.trim()) || undefined });
+        conv = await api.startConversation({
+          ...(ids.length > 0 ? { recipientIds: ids } : {}),
+          ...(usernames.length > 0 ? { recipientUsernames: usernames } : {}),
+          ...(title.trim() ? { title: title.trim() } : {}),
+        });
       } catch (err) {
         return setError(groupErrorMessage(err, t, {
           403: "messaging.compose.groupBlocked",

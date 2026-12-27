@@ -2020,16 +2020,24 @@ export const api = {
    * the pair's distinct ENCRYPTED thread (opaque per-device ciphertext).
    * Messaging yourself → 422; unknown recipient → 404; a block either way → 403.
    *
-   *  - `startConversation({ recipientIds, title? })` — several people at once.
-   *    Two or more OTHER people make a new GROUP every time (never matched to an
-   *    existing one); exactly one other is the pair. A group is plaintext only
+   *  - `startConversation({ recipientIds?, recipientUsernames?, title? })` —
+   *    several people at once, by id, by username, or some of each. Two or more
+   *    OTHER people make a new GROUP every time (never matched to an existing
+   *    one); exactly one other is the pair. A group is plaintext only
    *    (422 with encrypted), holds at most 20 people and a title of at most 80
    *    characters (422), and spends an hourly budget (429).
    */
   startConversation: (
     target:
       | string
-      | { recipientId?: string; recipientUsername?: string; recipientIds?: string[]; title?: string; encrypted?: boolean },
+      | {
+          recipientId?: string;
+          recipientUsername?: string;
+          recipientIds?: string[];
+          recipientUsernames?: string[];
+          title?: string;
+          encrypted?: boolean;
+        },
     opts: { encrypted?: boolean } = {},
   ) => {
     const t = typeof target === "string" ? { recipientId: target } : target;
@@ -2038,6 +2046,7 @@ export const api = {
     if (t.recipientId) body.recipient_id = t.recipientId;
     if (t.recipientUsername) body.recipient_username = t.recipientUsername;
     if (t.recipientIds) body.recipient_ids = t.recipientIds;
+    if (t.recipientUsernames) body.recipient_usernames = t.recipientUsernames;
     if (t.title) body.title = t.title;
     if (encrypted) body.encrypted = true;
     return apiRequest<Conversation>("/api/v1/conversations", { method: "POST", body });

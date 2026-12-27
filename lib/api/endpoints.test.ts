@@ -1395,11 +1395,13 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/me/conversations?limit=20");
   });
 
-  it("startConversation names several people by id, with an optional title, to make a group", async () => {
-    await api.startConversation({ recipientIds: ["u2", "u3"], title: "Launch crew" });
+  it("startConversation names several people by id and by username, with an optional title, to make a group", async () => {
+    await api.startConversation({ recipientIds: ["u2", "u3"], recipientUsernames: ["dee"], title: "Launch crew" });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://localhost:8080/api/v1/conversations");
-    expect(JSON.parse(init.body as string)).toEqual({ recipient_ids: ["u2", "u3"], title: "Launch crew" });
+    expect(JSON.parse(init.body as string)).toEqual({
+      recipient_ids: ["u2", "u3"], recipient_usernames: ["dee"], title: "Launch crew",
+    });
   });
 
   it.each([
