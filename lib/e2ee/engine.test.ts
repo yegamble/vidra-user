@@ -456,6 +456,27 @@ describe("E2EEEngine", () => {
       ]);
     });
 
+    // The server bounds how often one caller may claim one person's keys. A
+    // refused claim means "no new keys for now", not "nothing can be sent":
+    // every session that already exists still works.
+    it("still reaches the devices it has sessions with when a claim is refused for now", async () => {
+      routeDirectoryAndClaims();
+      await engine.encryptMessage("u-peer", "u-me", "first");
+
+      const refused = () => new Response(JSON.stringify({ code: "rate_limited", message: "too often" }), {
+        status: 429, headers: { "content-type": "application/json", "retry-after": "120" },
+      });
+      route((url) => {
+        if (url.includes("/users/u-peer/e2ee/devices")) return json({ devices: [peerDevice, device("peer-2", "u-peer", "peer-2")] });
+        if (url.endsWith("/api/v1/e2ee/devices")) return json({ devices: [myCurrentDevice, device("mine-2", "u-me", "mine-2")] });
+        if (url.includes("/e2ee/claim")) return refused();
+        throw new Error(`unexpected ${url}`);
+      });
+      const result = await engine.encryptMessage("u-peer", "u-me", "second");
+      expect(result.envelopes.map((e) => e.recipient_device_id).sort()).toEqual(["mine-2", "peer-1"]);
+      expect(result.skipped).toEqual(["peer-2"]);
+    });
+
     it("rejects delivery when every peer device is unreachable", async () => {
       // The peer's pool is empty: the claim comes back with a null key and there
       // is no session to fall back on.

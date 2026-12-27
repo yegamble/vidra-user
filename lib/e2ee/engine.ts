@@ -4,7 +4,7 @@
 // runs exercise the full setup/fan-out/read orchestration and the wire contract
 // while faking only the Olm math.
 
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import type { E2EEDevice, EncryptedMessage } from "@/lib/api";
 
 import { type CryptoAccount, type CryptoProvider, type SyncProof, getCryptoProvider, randomPickleKey } from "./crypto";
@@ -47,6 +47,15 @@ export interface LocalDevice {
 export interface DeviceFingerprint {
   device_id: string;
   device_name: string;
+  fingerprint: string;
+}
+
+/**
+ * Someone else's device, for verification display. The server tells a peer a
+ * device's id and keys, never what its owner called it.
+ */
+export interface PeerFingerprint {
+  device_id: string;
   fingerprint: string;
 }
 
@@ -281,9 +290,19 @@ export class E2EEEngine {
     // a user we can already reach entirely costs none.
     const unreachable = (d: { identity_key: string }) =>
       !loaded.account.hasOutboundSession(d.identity_key);
+    // The server bounds how often one caller may claim one person's keys (429).
+    // A refused claim means no new keys for now: the devices we already have
+    // sessions with are still written to, and the rest land in `skipped`.
+    const claim = (userId: string) =>
+      this.checked(() =>
+        api.claimE2EEOneTimeKeys(userId).catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 429) return null;
+          throw err;
+        }),
+      );
     const [peerClaims, myClaims] = await Promise.all([
-      peerDevices.some(unreachable) ? this.checked(() => api.claimE2EEOneTimeKeys(recipientUserId)) : null,
-      myDevices.some(unreachable) ? this.checked(() => api.claimE2EEOneTimeKeys(myUserId)) : null,
+      peerDevices.some(unreachable) ? claim(recipientUserId) : null,
+      myDevices.some(unreachable) ? claim(myUserId) : null,
     ]);
     this.assertSession();
     const claimedKey = new Map<string, OneTimeKey | null>();
@@ -414,14 +433,15 @@ export class E2EEEngine {
     };
   }
 
-  /** A peer's device fingerprints (from their published signing keys). */
-  async peerFingerprints(userId: string): Promise<DeviceFingerprint[]> {
+  /**
+   * A peer's device fingerprints (from their published signing keys), in the
+   * order the devices were registered so "device 1" stays the same device.
+   */
+  async peerFingerprints(userId: string): Promise<PeerFingerprint[]> {
     const { devices } = await this.checked(() => api.listUserE2EEDevices(userId));
-    return devices.map((d) => ({
-      device_id: d.id,
-      device_name: d.device_name,
-      fingerprint: d.signing_key,
-    }));
+    return [...devices]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+      .map((d) => ({ device_id: d.id, fingerprint: d.signing_key }));
   }
 
   /** Forget the current in-memory account (e.g. after deleting this device). */

@@ -101,6 +101,7 @@ import type {
   E2EEClaimResponse,
   E2EEDevice,
   E2EEDeviceListResponse,
+  E2EEPeerDeviceListResponse,
   E2EEOneTimeKey,
   EncryptedMessageListResponse,
   OneTimeKeyCountResponse,
@@ -2313,7 +2314,7 @@ export const api = {
    * sender resolution. 404 for an unknown user or no shared conversation; 403 on a block.
    */
   listUserE2EEDevices: (userId: string, signal?: AbortSignal) =>
-    apiRequest<E2EEDeviceListResponse>(
+    apiRequest<E2EEPeerDeviceListResponse>(
       `/api/v1/users/${encodeURIComponent(userId)}/e2ee/devices`,
       { signal },
     ),
