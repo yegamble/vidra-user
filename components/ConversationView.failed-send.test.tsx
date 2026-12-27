@@ -55,7 +55,7 @@ it("keeps the text of a message that failed to send as the draft when the thread
 });
 
 it("keeps it when the failure arrives after the thread was left", async () => {
-  let fail = (_: Error) => {};
+  let fail: (error: Error) => void = () => {};
   send.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
   const { unmount } = await open();
   unmount();
