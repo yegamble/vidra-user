@@ -271,6 +271,7 @@ function Rail({
       return `${who} ${c.last_message_body} ${drafts.get(c.id) ?? ""}`.toLowerCase().includes(q);
     });
   }, [rows, drafts, q, user?.id]);
+  const showStaff = staffMessages?.length && (!q || `${t("messaging.staff.name")} ${staffMessages.map(m => m.body).join(" ")}`.toLowerCase().includes(q));
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -312,7 +313,7 @@ function Rail({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-        {staffMessages?.length ? <StaffRow messages={staffMessages} active={pathname === STAFF_THREAD_PATH} /> : null}
+        {showStaff ? <StaffRow messages={staffMessages} active={pathname === STAFF_THREAD_PATH} /> : null}
         {status === "loading" ? (
           <ul className="flex flex-col gap-1 px-2" aria-hidden>
             {Array.from({ length: 6 }).map((_, i) => (
@@ -329,7 +330,7 @@ function Rail({
           <div className="px-2 pt-4">
             <ErrorState message="Could not load your messages." onRetry={retry} />
           </div>
-        ) : rows.length === 0 && staffMessages?.length ? null : rows.length === 0 ? (
+        ) : showStaff && filtered.length === 0 ? null : rows.length === 0 ? (
           <div className="px-2 pt-4">
             <EmptyState
               icon={<MessageCircleIcon size={24} />}

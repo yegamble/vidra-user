@@ -14,15 +14,17 @@ import { api } from "@/lib/api";
 import type { StaffMessage } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import { useMessagingAvailable } from "@/lib/messaging/availability";
-import { notifyConversationRead, onConversationRead } from "@/lib/messaging/thread-events";
+import { notifyConversationRead, onConversationRead, onConversationRevisited, STAFF_THREAD } from "@/lib/messaging/thread-events";
 import { useSettledSession } from "@/lib/use-settled-session";
 
 export const STAFF_THREAD_PATH = "/messages/moderators";
+const POLL_MS = 30_000;
 
 /**
  * useStaffMessages — what the moderators sent this person, newest first; null
- * until known. It refetches on focus and whenever a thread is marked read, so
- * the inbox row and the open thread agree.
+ * until known. It refetches every 30s while visible, on focus, when a thread is
+ * marked read and when its notification is followed, so the inbox row and the
+ * open thread agree.
  */
 export function useStaffMessages() {
   const [messages, setMessages] = useState<StaffMessage[] | null>(null);
@@ -46,11 +48,17 @@ export function useStaffMessages() {
   }, [version]);
 
   useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") reload();
+    }, POLL_MS);
     window.addEventListener("focus", reload);
-    const off = onConversationRead(reload);
+    const offRead = onConversationRead(reload);
+    const offRevisited = onConversationRevisited(STAFF_THREAD, reload);
     return () => {
+      clearInterval(interval);
       window.removeEventListener("focus", reload);
-      off();
+      offRead();
+      offRevisited();
     };
   }, [reload]);
 
@@ -96,7 +104,7 @@ export function StaffRow({ messages, active }: { messages: StaffMessage[]; activ
 /** Everything the moderators sent this person, oldest first. Read-only. */
 export function StaffThread() {
   const t = useT();
-  const { settled, authed } = useSettledSession();
+  const { settled, authed, viewerKey } = useSettledSession();
   if (!settled) return <Spinner />;
   if (!authed) {
     return (
@@ -105,7 +113,7 @@ export function StaffThread() {
       </div>
     );
   }
-  return <Thread />;
+  return <Thread key={viewerKey} />;
 }
 
 function Thread() {
@@ -115,14 +123,15 @@ function Thread() {
   const { messages, failed, reload } = useStaffMessages();
   const endRef = useRef<HTMLLIElement>(null);
   const newest = messages?.[0];
-  const unreadId = newest && !newest.read_at ? newest.id : null;
 
   // Reading is what opening the thread means. Only up to the newest one shown:
-  // a message that arrives meanwhile stays unread.
+  // a message that arrives meanwhile stays unread. Keyed on the fetched list, so
+  // a mark that failed is tried again after the next refetch.
   useEffect(() => {
-    if (!unreadId) return;
-    api.readMyStaffMessages(unreadId).then(notifyConversationRead, () => {});
-  }, [unreadId]);
+    const latest = messages?.[0];
+    if (!latest || latest.read_at) return;
+    api.readMyStaffMessages(latest.id).then(notifyConversationRead, () => {});
+  }, [messages]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -143,7 +152,7 @@ function Thread() {
         <StaffAvatar className="h-10 w-10" />
         <h1 className="truncate text-headline text-fg">{t("messaging.staff.name")}</h1>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div role="region" aria-label={t("messaging.staff.name")} tabIndex={0} className="focus-ring min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages === null ? (
           failed ? (
             <ErrorState message={t("messaging.staff.loadError")} onRetry={reload} />

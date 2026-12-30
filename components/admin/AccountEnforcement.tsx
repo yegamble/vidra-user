@@ -428,7 +428,7 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
           label={t("admin.enforce.addNote")}
           rows={2}
           maxLength={MAX_NOTE}
-          hint={t(send ? "admin.enforce.noteSentHint" : "admin.enforce.noteHint")}
+          hint={t(!send ? "admin.enforce.noteHint" : accountStatus(user) === "active" ? "admin.enforce.noteSentHint" : "admin.enforce.noteSentLater")}
           value={note}
           error={noteError ?? undefined}
           onChange={(e) => setNote(e.target.value)}

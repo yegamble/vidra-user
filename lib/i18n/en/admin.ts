@@ -111,6 +111,7 @@ export const admin = {
   "admin.enforce.saveNote": "Save note",
   "admin.enforce.sendNote": "Also send it to {username}",
   "admin.enforce.noteSentHint": "They will read it in their messages, from “The moderators”. Your name is not shown, and they can’t reply.",
+  "admin.enforce.noteSentLater": "They can’t sign in right now, so they will only see it if they come back. Your name is not shown, and they can’t reply.",
   "admin.enforce.saveAndSend": "Save and send",
   "admin.enforce.sentToUser": "Sent to the user:",
 

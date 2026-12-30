@@ -41,6 +41,7 @@ export const notifications = {
   "notifications.item.newAppeal": "appealed a decision about their account",
   "notifications.item.appealLead": "The moderators",
   "notifications.item.appealDecided": "answered your appeal",
+  "notifications.item.staffMessage": "sent you a message",
   "notifications.item.accountWarning": "warned you. See the reason in your account status",
   "notifications.item.reportAccepted": "accepted your {target}",
   "notifications.item.reportRejected": "rejected your {target}",

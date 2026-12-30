@@ -13,6 +13,9 @@
 
 import type { ConversationSummary } from "@/lib/api";
 
+/** Stands in for a conversation id: the moderators' thread has none. */
+export const STAFF_THREAD = "moderators";
+
 type Listener = () => void;
 const revisited = new Map<string, Set<Listener>>();
 const read = new Set<Listener>();

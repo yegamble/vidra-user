@@ -139,6 +139,12 @@ describe("messages from the moderators", () => {
     expect(row.textContent).toContain("New");
     await screen.findByText("Maya Chen");
     expect(row.compareDocumentPosition(screen.getByText("Maya Chen")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const search = screen.getByRole("searchbox", { name: "Search conversations" });
+    fireEvent.change(search, { target: { value: "maya" } });
+    expect(screen.queryByRole("link", { name: /The moderators/ })).toBeNull();
+    fireEvent.change(search, { target: { value: "sources" } });
+    expect(screen.getByRole("link", { name: /The moderators/ })).toBeTruthy();
+    expect(screen.queryByText(/No conversations match/)).toBeNull();
   });
 
   it("does not claim an empty inbox when they are all there is", async () => {

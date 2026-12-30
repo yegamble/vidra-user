@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), read: vi.fn(), available: true, status: "authed" }));
@@ -12,6 +12,7 @@ vi.mock("@/lib/api", () => ({ api: { listMyStaffMessages: mocks.list, readMyStaf
 
 import { MessagingShell } from "./MessagingShell";
 import { StaffThread } from "./StaffThread";
+import { notifyConversationRevisited, STAFF_THREAD } from "@/lib/messaging/thread-events";
 
 const older = { id: "m1", body: "Please add\nsources", sent_at: "2026-12-29T10:00:00Z", read_at: "2026-12-29T11:00:00Z" };
 const newer = { id: "m2", body: "Thank you", sent_at: "2026-12-30T10:00:00Z", read_at: null };
@@ -58,4 +59,16 @@ it("stays readable when the operator turned direct messages off", async () => {
   expect(screen.queryByTestId("rail")).toBeNull();
   // There is no inbox to go back to.
   expect(screen.queryByRole("link", { name: "Back to messages" })).toBeNull();
+});
+
+it("fetches when its notification is followed while open, and retries a mark that failed", async () => {
+  mocks.read.mockRejectedValueOnce(new Error("offline"));
+  render(<StaffThread />);
+  await screen.findByText("Thank you");
+  const latest = { id: "m3", body: "One more thing", sent_at: "2026-12-30T12:00:00Z", read_at: null };
+  await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1));
+  mocks.list.mockResolvedValueOnce({ messages: [{ ...newer }, older] }).mockResolvedValue({ messages: [{ ...latest, read_at: latest.sent_at }, newer, older] });
+  act(() => notifyConversationRevisited(STAFF_THREAD));
+  await waitFor(() => expect(mocks.read.mock.calls).toEqual([["m2"], ["m2"]]));
+  expect(await screen.findByText("One more thing")).toBeTruthy();
 });

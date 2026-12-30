@@ -282,7 +282,7 @@ export function describeNotification(n: Notification, t: Translate): {
     return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.appealDecided")}`, href: "/settings/standing" };
   }
   if (n.type === "staff_message") {
-    return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.message")}`, href: "/messages/moderators" };
+    return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.staffMessage")}`, href: "/messages/moderators" };
   }
   if (n.type === "account_warning") {
     return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.accountWarning")}`, href: "/settings/standing" };
