@@ -10550,7 +10550,7 @@ export interface components {
             devices: components["schemas"]["SignInDevice"][];
             /**
              * Format: int64
-             * @description Devices
+             * @description Devices, addresses and networks there were to compare. Zero means nothing was recorded, not that nothing is linked.
              */
             recorded_count: number;
             /**

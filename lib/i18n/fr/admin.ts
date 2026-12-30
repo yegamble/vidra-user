@@ -148,7 +148,7 @@ export const admin = {
   },
   "admin.investigate.staffHidden": "Les liens avec des comptes de l’équipe ne sont visibles que par les administrateurs.",
   "admin.investigate.devices": "Appareils de connexion",
-  "admin.investigate.noDevices": "Aucun appareil mémorisé.",
+  "admin.investigate.noDevices": "Aucun appareil mémorisé. Un appareil apparaît après une connexion ; l’inscription ne compte pas.",
   "admin.investigate.deviceSeen": "Vu pour la première fois le {first}, pour la dernière fois le {last}",
   "admin.investigate.strength.strong": "Correspondance forte",
   "admin.investigate.strength.moderate": "Correspondance moyenne",

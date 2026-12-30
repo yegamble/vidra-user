@@ -25,7 +25,7 @@ type Verdict = NonNullable<Review>["verdict"];
 const STRENGTH: Record<NonNullable<Linked["strength"]>, { label: PlainMessageKey; variant: BadgeVariant }> = {
   strong: { label: "admin.investigate.strength.strong", variant: "danger" },
   moderate: { label: "admin.investigate.strength.moderate", variant: "warning" },
-  weak: { label: "admin.investigate.strength.weak", variant: "neutral" },
+  weak: { label: "admin.investigate.strength.weak", variant: "strong" },
 };
 
 const SHARED = {
@@ -170,7 +170,7 @@ function LinkedRow({ of, link }: { of: Account; link: Linked }) {
   const choice = (verdict: Verdict, label: PlainMessageKey) => (
     <Button
       size="sm"
-      variant={review?.verdict === verdict ? "tonal" : "secondary"}
+      variant={review?.verdict === verdict ? "primary" : "secondary"}
       aria-pressed={review?.verdict === verdict}
       aria-label={`${t(label)}: ${other.username}`}
       disabled={busy}

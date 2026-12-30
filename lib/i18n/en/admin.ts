@@ -83,7 +83,7 @@ export const admin = {
   },
   "admin.investigate.staffHidden": "Links to staff accounts are only shown to administrators.",
   "admin.investigate.devices": "Sign-in devices",
-  "admin.investigate.noDevices": "No devices remembered.",
+  "admin.investigate.noDevices": "None remembered. A device is listed once someone signs in on it; signing up does not count.",
   "admin.investigate.deviceSeen": "First seen {first}, last seen {last}",
   "admin.investigate.strength.strong": "Strong match",
   "admin.investigate.strength.moderate": "Moderate match",
