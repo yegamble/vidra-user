@@ -203,6 +203,7 @@ import type {
   ReportStatusFilter,
   ResolveReportRequest,
   UnreadCountResponse,
+  AccountInvestigation,
   AccountSanction,
   AppealListResponse,
   CreateAccountSanctionRequest,
@@ -2680,6 +2681,21 @@ export const api = {
   /** End a suspension early (staff only). */
   liftAccountSuspension: (id: string) =>
     apiRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/suspension`, { method: "DELETE" }),
+
+  /** Accounts that seem to belong to the same person (staff only). Each call is audited. */
+  investigateAccount: (id: string, signal?: AbortSignal) =>
+    apiRequest<AccountInvestigation>(`/api/v1/admin/users/${encodeURIComponent(id)}/investigation`, { signal }),
+
+  /** Record whether two accounts are the same person (staff only). */
+  reviewAccountLink: (id: string, otherId: string, verdict: "confirmed" | "dismissed") =>
+    apiRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/links/${encodeURIComponent(otherId)}`, {
+      method: "PUT",
+      body: { verdict },
+    }),
+
+  /** Withdraw that decision (staff only). */
+  clearAccountLinkReview: (id: string, otherId: string) =>
+    apiRequest<void>(`/api/v1/admin/users/${encodeURIComponent(id)}/links/${encodeURIComponent(otherId)}`, { method: "DELETE" }),
 
   /** Appeals: those waiting for an answer, oldest first, or all of them (staff only). */
   listAppeals: (params: PageParams & { status?: "waiting" | "all" } = {}, signal?: AbortSignal) =>

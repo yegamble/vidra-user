@@ -16,6 +16,7 @@ import { ChevronLeftIcon } from "@/components/icons";
 import { RoleGate } from "@/components/RoleGate";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { LinkButton } from "@/components/ui/LinkButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { FilterChipGroup } from "@/components/ui/FilterChips";
@@ -1119,7 +1120,12 @@ function UserDetail({
           />
         </dl>
         {/* Core refuses a moderator the history of a staff account. */}
-        {!deleted && (viewerIsAdmin || canBan) ? <EnforcementHistory user={user} /> : null}
+        {!deleted && (viewerIsAdmin || canBan) ? (
+          <>
+            <InvestigateLink user={user} />
+            <EnforcementHistory user={user} />
+          </>
+        ) : null}
         </div>
       </div>
     </div>
@@ -1136,6 +1142,23 @@ function Fact({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 /* ── Mobile card (DR11) ────────────────────────────────────────────────────── */
+
+/** Which other accounts seem to be the same person. Not prefetched: each lookup is audited. */
+function InvestigateLink({ user }: { user: AdminUser }) {
+  const t = useT();
+  return (
+    <LinkButton
+      href={`/moderation/investigate/${user.id}`}
+      prefetch={false}
+      variant="secondary"
+      size="sm"
+      className="self-start"
+      aria-label={`${t("admin.investigate.open")}: ${user.username}`}
+    >
+      {t("admin.investigate.open")}
+    </LinkButton>
+  );
+}
 
 function UserRow({
   user,
@@ -1321,7 +1344,8 @@ function UserRow({
 
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
       {!deleted && (viewerIsAdmin || canBan) ? (
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap gap-2">
+          <InvestigateLink user={user} />
           <Button
             variant="secondary"
             size="sm"
@@ -1331,7 +1355,11 @@ function UserRow({
           >
             {t("admin.enforce.history")}
           </Button>
-          {historyOpen ? <EnforcementHistory user={user} /> : null}
+          {historyOpen ? (
+            <div className="basis-full">
+              <EnforcementHistory user={user} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </article>

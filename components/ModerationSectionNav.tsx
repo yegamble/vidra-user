@@ -67,6 +67,8 @@ function isActive(pathname: string, href: string): boolean {
   if (href === "/moderation") return pathname === href || pathname.startsWith("/moderation/reports/");
   // "Blocked videos" stays lit on its Local/Remote sub-routes.
   if (href === "/moderation/blocked") return pathname.startsWith("/moderation/blocked");
+  // An investigation is opened from, and leads back to, a user.
+  if (href === "/admin/users" && pathname.startsWith("/moderation/investigate/")) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

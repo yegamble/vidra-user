@@ -141,6 +141,7 @@ export interface SearchEventInput {
 export type UserRole = NonNullable<Schemas["User"]["role"]>;
 export type AdminUser = Schemas["AdminUser"];
 export type AccountSanction = Schemas["AccountSanction"];
+export type AccountInvestigation = Schemas["AccountInvestigation"];
 export type MySanction = Schemas["MySanction"];
 export type StaffMessage = Schemas["StaffMessage"];
 export type AppealListResponse = Schemas["AppealListResponse"];
