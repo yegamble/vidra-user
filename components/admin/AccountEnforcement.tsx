@@ -42,7 +42,7 @@ const KIND_LABEL: Record<Kind, PlainMessageKey> = {
 export type AccountStatus = "deleted" | "banned" | "suspended" | "deactivated" | "active";
 
 /** The one word staff see for an account; the strongest state wins. */
-export function accountStatus(user: AdminUser): AccountStatus {
+export function accountStatus(user: Pick<AdminUser, "deleted_at" | "banned_at" | "is_active" | "suspended_until">): AccountStatus {
   if (user.deleted_at) return "deleted";
   if (user.banned_at && !user.is_active) return "banned";
   if (user.suspended_until) return "suspended";
@@ -305,7 +305,11 @@ function SanctionDialog({
 }
 
 /** EnforcementHistory — everything staff did to the account, plus private notes. */
-export function EnforcementHistory({ user }: { user: AdminUser }) {
+export function EnforcementHistory({
+  user,
+}: {
+  user: Pick<AdminUser, "id" | "username" | "banned_at" | "is_active" | "suspended_until"> & { deleted_at?: string | null };
+}) {
   const t = useT();
   const { formatDateTime } = useFormat();
   const headingId = useId();
@@ -428,7 +432,7 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
           label={t("admin.enforce.addNote")}
           rows={2}
           maxLength={MAX_NOTE}
-          hint={t(!send ? "admin.enforce.noteHint" : accountStatus(user) === "active" ? "admin.enforce.noteSentHint" : "admin.enforce.noteSentLater")}
+          hint={t(!send ? "admin.enforce.noteHint" : accountStatus({ ...user, deleted_at: user.deleted_at ?? null }) === "active" ? "admin.enforce.noteSentHint" : "admin.enforce.noteSentLater")}
           value={note}
           error={noteError ?? undefined}
           onChange={(e) => setNote(e.target.value)}

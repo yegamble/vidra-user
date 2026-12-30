@@ -108,6 +108,13 @@ describe("ModerationSectionNav", () => {
     expect(within(rail).getByRole("link", { name: "Queues" }).getAttribute("aria-current")).toBe("page");
   });
 
+  it("keeps Users lit on an investigation", () => {
+    nav.pathname = "/moderation/investigate/u-1";
+    render(<ModerationSectionNav />);
+    const rail = screen.getByRole("navigation", { name: "Moderation sections" });
+    expect(within(rail).getByRole("link", { name: "Users" }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("renders nothing for a regular viewer", () => {
     session.user = { id: "u1", role: "user" };
     const { container } = render(<ModerationSectionNav />);

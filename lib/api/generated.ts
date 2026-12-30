@@ -7244,6 +7244,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{id}/investigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accounts that seem to belong to the same person (admin or moderator)
+         * @description The devices the account signed in from, and the other accounts seen on the same device, address or network, with how strong each link is and what staff decided about it. Links are evidence for a person to weigh, not proof: households, offices and VPNs share addresses. No address, cookie or stored code is ever returned. An address or network more than 50 accounts share is left out and counted in `too_common_count`. At most 100 accounts are returned; `linked_total` counts them all. Moderators may look up only ordinary accounts and are shown only ordinary accounts (`includes_staff` is false). Every lookup is written to the audit log, and nothing is returned when that fails.
+         */
+        get: operations["investigateAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/links/{otherId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Confirm or dismiss a link between two accounts (admin or moderator)
+         * @description Records whether staff think the two accounts are the same person. One decision per pair, shown on both accounts; a new one replaces it. It changes neither account.
+         */
+        put: operations["reviewAccountLink"];
+        post?: never;
+        /** Withdraw a decision about two accounts (admin or moderator) */
+        delete: operations["clearAccountLinkReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/sanctions": {
         parameters: {
             query?: never;
@@ -10436,6 +10477,97 @@ export interface components {
         };
         AppealListResponse: components["schemas"]["PageMeta"] & {
             appeals: components["schemas"]["QueuedAppeal"][];
+        };
+        /** @description An account inside an investigation. Staff only; carries no email address. */
+        InvestigatedAccount: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            display_name: string;
+            /** @enum {string} */
+            role: "user" | "moderator" | "admin";
+            is_owner: boolean;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            banned_at: string | null;
+            /** Format: date-time */
+            suspended_until: string | null;
+        };
+        AccountLinkEvidence: {
+            /** @enum {string} */
+            kind: "device" | "address" | "network";
+            /**
+             * Format: int64
+             * @description How many of this kind both accounts used.
+             */
+            shared_count: number;
+            /**
+             * Format: int64
+             * @description How many accounts used the least common of them, these two included; 51 means more than 50. Staff accounts are not counted for a moderator.
+             */
+            account_count: number;
+            /**
+             * Format: date-time
+             * @description When the account looked up last used one.
+             */
+            last_seen_at: string;
+            /**
+             * Format: date-time
+             * @description When the linked account last used one.
+             */
+            other_last_seen_at: string;
+        };
+        AccountLinkReview: {
+            /** @enum {string} */
+            verdict: "confirmed" | "dismissed";
+            /** @description Username of the staff member. */
+            decided_by: string | null;
+            /** Format: date-time */
+            decided_at: string;
+        };
+        LinkedAccount: {
+            account: components["schemas"]["InvestigatedAccount"];
+            /**
+             * @description Null when nothing is shared any more and only the review is left.
+             * @enum {string|null}
+             */
+            strength: "strong" | "moderate" | "weak" | null;
+            evidence: components["schemas"]["AccountLinkEvidence"][];
+            review: components["schemas"]["AccountLinkReview"] | null;
+        };
+        SignInDevice: {
+            /** @description Browser and system, such as "Chrome on macOS". */
+            label: string;
+            /** Format: date-time */
+            first_seen_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+        };
+        AccountInvestigation: {
+            account: components["schemas"]["InvestigatedAccount"];
+            devices: components["schemas"]["SignInDevice"][];
+            /**
+             * Format: int64
+             * @description Devices, addresses and networks there were to compare. Zero means nothing was recorded, not that nothing is linked.
+             */
+            recorded_count: number;
+            /**
+             * Format: int64
+             * @description How many of those addresses and networks too many accounts share to mean anything.
+             */
+            too_common_count: number;
+            /** @description Confirmed first, then undecided from strongest to weakest, dismissed last. */
+            linked: components["schemas"]["LinkedAccount"][];
+            /** Format: int64 */
+            linked_total: number;
+            /** @description False when staff accounts were left out because the caller is a moderator. */
+            includes_staff: boolean;
+        };
+        ReviewAccountLinkRequest: {
+            /** @enum {string} */
+            verdict: "confirmed" | "dismissed";
         };
         /** @description One entry of an account's enforcement history. Staff only. */
         AccountSanction: {
@@ -35725,6 +35857,191 @@ export interface operations {
                 };
             };
             /** @description Validation failed, the caller's own appeal, or a deleted account. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    investigateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is known about the account's links. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInvestigation"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator named a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The account was deleted. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lookup could not be recorded, so nothing was returned. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reviewAccountLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                otherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAccountLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator named a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown verdict, the same account twice, or a deleted account. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clearAccountLinkReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                otherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description There is no decision any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff, or a moderator named a staff account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The same account twice, or a deleted account. */
             422: {
                 headers: {
                     [name: string]: unknown;

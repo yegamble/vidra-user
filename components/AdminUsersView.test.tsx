@@ -840,6 +840,13 @@ describe("AdminUsersView as a moderator", () => {
     await waitFor(() => expect(mocks.listAccountSanctions).toHaveBeenCalledWith("user-1", expect.anything()));
   });
 
+  it("offers to investigate an ordinary account, never a staff one", async () => {
+    render(<AdminUsersView />);
+    await screen.findAllByText("uma");
+    expect(screen.getByRole("link", { name: "Investigate: uma" }).getAttribute("href")).toBe("/moderation/investigate/user-1");
+    expect(screen.queryByRole("link", { name: "Investigate: staffer" })).toBeNull();
+  });
+
   it("cannot ban staff and shows a banned user's reason", async () => {
     render(<AdminUsersView />);
     await screen.findAllByText("staffer");
