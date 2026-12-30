@@ -70,7 +70,7 @@ describe("AccountInvestigation", () => {
     row.getByText("3 wider networks in common");
     row.getByText(/the least shared is used by 9 accounts/);
     screen.getByText("Chrome on macOS");
-    expect(screen.queryByText(/only shown to administrators/)).toBeNull();
+    expect(screen.queryByText(/Only administrators can see them/)).toBeNull();
   });
 
   it("does not claim every shared connection is private when only one is", async () => {
@@ -83,7 +83,11 @@ describe("AccountInvestigation", () => {
   it("does not state an exact number past where core stops counting", async () => {
     mocks.investigateAccount.mockResolvedValue(answer({ linked: [{ ...banned, evidence: [evidence({ account_count: 51 })] }] }));
     render(<AccountInvestigation userId="u1" />);
-    await screen.findByText(/used by more than 50 accounts/);
+    await screen.findByText("used by more than 50 accounts", { exact: false });
+    cleanup();
+    mocks.investigateAccount.mockResolvedValue(answer({ linked: [{ ...banned, evidence: [evidence({ shared_count: 2, account_count: 51 })] }] }));
+    render(<AccountInvestigation userId="u1" />);
+    await screen.findByText(/each used by more than 50 accounts/);
   });
 
   it("marks staff and the owner", async () => {
@@ -93,6 +97,10 @@ describe("AccountInvestigation", () => {
     const row = within((await screen.findByRole("link", { name: "@boss" })).closest("article")!);
     row.getByText(/owner/i);
     row.getByText(/^admin$/i);
+    cleanup();
+    mocks.investigateAccount.mockResolvedValue(answer({ account: boss, linked: [] }));
+    render(<AccountInvestigation userId="u3" />);
+    await screen.findByText(/^owner$/i);
   });
 
   it.each([
@@ -111,7 +119,9 @@ describe("AccountInvestigation", () => {
   it("offers another try after a failure", async () => {
     mocks.investigateAccount.mockRejectedValueOnce(new Error("network"));
     render(<AccountInvestigation userId="u1" />);
-    fireEvent.click(await screen.findByRole("button", { name: /try again|retry/i }));
+    const again = await screen.findByRole("button", { name: /try again|retry/i });
+    screen.getByRole("heading", { level: 1 });
+    fireEvent.click(again);
     await screen.findByRole("link", { name: "@vic" });
   });
 
@@ -139,6 +149,21 @@ describe("AccountInvestigation", () => {
     await waitFor(() => expect(screen.queryByText(/Marked as/)).toBeNull());
     expect(mocks.clearAccountLinkReview).toHaveBeenCalledWith("u1", "u2");
     expect(mocks.investigateAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps focus on the pressed answer and saves once while busy", async () => {
+    let finish = () => {};
+    mocks.reviewAccountLink.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    render(<AccountInvestigation userId="u1" />);
+    const same = (await screen.findByRole("button", { name: "Same person: vic" })) as HTMLButtonElement;
+    fireEvent.click(same);
+    await waitFor(() => expect(same.getAttribute("aria-disabled")).toBe("true"));
+    expect(same.disabled).toBe(false);
+    fireEvent.click(same);
+    finish();
+    const said = await screen.findByText(/Marked as the same person/);
+    expect(said.getAttribute("role")).toBe("status");
+    expect(mocks.reviewAccountLink).toHaveBeenCalledTimes(1);
   });
 
   it("says so when a decision was not saved", async () => {
@@ -171,7 +196,7 @@ describe("AccountInvestigation", () => {
     render(<AccountInvestigation userId="u1" />);
     await screen.findByText("Showing the first 1 of 140.");
     screen.getByText(/2 connections were left out/);
-    screen.getByText(/only shown to administrators/);
+    screen.getByText(/Only administrators can see them/);
   });
 
   it("keeps a decision whose evidence has expired", async () => {

@@ -149,7 +149,7 @@ export const admin = {
     one: "{count} connexion a été écartée, car trop de comptes la partagent.",
     other: "{count} connexions ont été écartées, car trop de comptes les partagent.",
   },
-  "admin.investigate.staffHidden": "Les liens avec des comptes de l’équipe ne sont visibles que par les administrateurs.",
+  "admin.investigate.staffHidden": "Les comptes de l’équipe ne sont jamais affichés ni comptés ici. Seuls les administrateurs peuvent les voir.",
   "admin.investigate.devices": "Appareils de connexion",
   "admin.investigate.noDevices": "Aucun appareil mémorisé. Un appareil apparaît après une connexion ; l’inscription ne compte pas.",
   "admin.investigate.deviceSeen": "Vu pour la première fois le {first}, pour la dernière fois le {last}",

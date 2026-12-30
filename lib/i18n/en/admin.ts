@@ -84,7 +84,7 @@ export const admin = {
     one: "{count} connection was left out because too many accounts share it.",
     other: "{count} connections were left out because too many accounts share them.",
   },
-  "admin.investigate.staffHidden": "Links to staff accounts are only shown to administrators.",
+  "admin.investigate.staffHidden": "Staff accounts are never listed or counted here. Only administrators can see them.",
   "admin.investigate.devices": "Sign-in devices",
   "admin.investigate.noDevices": "None remembered. A device is listed once someone signs in on it; signing up does not count.",
   "admin.investigate.deviceSeen": "First seen {first}, last seen {last}",
