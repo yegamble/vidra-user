@@ -9,14 +9,26 @@ const mocks = vi.hoisted(() => ({
   reviewAccountLink: vi.fn(),
   clearAccountLinkReview: vi.fn(),
   listAccountSanctions: vi.fn(),
+  createAccountSanction: vi.fn(),
 }));
 
 vi.mock("next/navigation", async () => (await import("@/lib/test-navigation")).navigationMock);
 vi.mock("@/components/RoleGate", () => ({ RoleGate: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/components/auth/AuthProvider", () => ({ useSession: () => ({ user: { username: "mo", role: "moderator" } }) }));
-vi.mock("@/lib/api", () => ({ api: mocks, errorMessage: (_e: unknown, fallback: string) => fallback }));
+vi.mock("@/lib/api", () => ({
+  api: mocks,
+  ApiError: class ApiError extends Error {
+    status: number;
+    constructor({ status }: { status: number }) {
+      super("x");
+      this.status = status;
+    }
+  },
+  errorMessage: (_e: unknown, fallback: string) => fallback,
+}));
 
 import { AccountInvestigation } from "@/components/admin/AccountInvestigation";
+import { ApiError } from "@/lib/api";
 
 const AT = "2026-12-01T00:00:00Z";
 const account = (over: object = {}) => ({
@@ -47,16 +59,69 @@ describe("AccountInvestigation", () => {
   it("shows who is linked, how strongly and why", async () => {
     render(<AccountInvestigation userId="u1" />);
     const link = await screen.findByRole("link", { name: "@vic" });
-    expect(link.getAttribute("href")).toBe("/moderation/investigate/u2");
+    // The name leads to the account; the audited lookup is a link that says so.
+    expect(link.getAttribute("href")).toBe("/admin/users?q=vic");
+    expect(screen.getByRole("link", { name: "Investigate: vic" }).getAttribute("href")).toBe("/moderation/investigate/u2");
     const row = within(link.closest("article")!);
     row.getByText("Strong match");
     row.getByText("Banned");
     row.getByText("Same device");
     row.getByText(/used only by these two accounts/);
     row.getByText("3 wider networks in common");
-    row.getByText(/used by 9 accounts/);
+    row.getByText(/the least shared is used by 9 accounts/);
     screen.getByText("Chrome on macOS");
     expect(screen.queryByText(/only shown to administrators/)).toBeNull();
+  });
+
+  it("does not claim every shared connection is private when only one is", async () => {
+    const two = evidence({ kind: "address", shared_count: 2, account_count: 2 });
+    mocks.investigateAccount.mockResolvedValue(answer({ linked: [{ ...banned, evidence: [two] }] }));
+    render(<AccountInvestigation userId="u1" />);
+    await screen.findByText(/the least shared is used only by these two accounts/);
+  });
+
+  it("does not state an exact number past where core stops counting", async () => {
+    mocks.investigateAccount.mockResolvedValue(answer({ linked: [{ ...banned, evidence: [evidence({ account_count: 51 })] }] }));
+    render(<AccountInvestigation userId="u1" />);
+    await screen.findByText(/used by more than 50 accounts/);
+  });
+
+  it("marks staff and the owner", async () => {
+    const boss = account({ id: "u3", username: "boss", role: "admin", is_owner: true });
+    mocks.investigateAccount.mockResolvedValue(answer({ linked: [{ ...banned, account: boss }] }));
+    render(<AccountInvestigation userId="u1" />);
+    const row = within((await screen.findByRole("link", { name: "@boss" })).closest("article")!);
+    row.getByText(/owner/i);
+    row.getByText(/^admin$/i);
+  });
+
+  it.each([
+    [403, /only investigate ordinary accounts/],
+    [404, /does not exist any more/],
+    [422, /does not exist any more/],
+  ])("explains a %i without offering to ask again", async (status, text) => {
+    mocks.investigateAccount.mockRejectedValue(new ApiError({ status, code: "x", message: "x" }));
+    render(<AccountInvestigation userId="u1" />);
+    await screen.findByText(text);
+    expect(screen.queryByRole("button", { name: /try again|retry/i })).toBeNull();
+    screen.getByRole("heading", { level: 1 });
+    screen.getByRole("link", { name: "Users" });
+  });
+
+  it("offers another try after a failure", async () => {
+    mocks.investigateAccount.mockRejectedValueOnce(new Error("network"));
+    render(<AccountInvestigation userId="u1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /try again|retry/i }));
+    await screen.findByRole("link", { name: "@vic" });
+  });
+
+  it("keeps a saved note from causing another audited lookup", async () => {
+    mocks.createAccountSanction.mockResolvedValue(undefined);
+    render(<AccountInvestigation userId="u1" />);
+    fireEvent.change(await screen.findByLabelText("Add a staff note"), { target: { value: "watch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(mocks.listAccountSanctions).toHaveBeenCalledTimes(2));
+    expect(mocks.investigateAccount).toHaveBeenCalledTimes(1);
   });
 
   it("records a decision and withdraws it, without another audited lookup", async () => {
@@ -94,11 +159,18 @@ describe("AccountInvestigation", () => {
     await screen.findByText(/nothing to compare/);
   });
 
+  it.each([{ includes_staff: false }, { too_common_count: 1 }])("does not claim nobody was seen when something was withheld", async (over) => {
+    mocks.investigateAccount.mockResolvedValue(answer({ linked: [], linked_total: 0, ...over }));
+    render(<AccountInvestigation userId="u1" />);
+    await screen.findByText(/No linked accounts to show/);
+    expect(screen.queryByText(/No other account was seen/)).toBeNull();
+  });
+
   it("admits what was left out", async () => {
     mocks.investigateAccount.mockResolvedValue(answer({ linked_total: 140, too_common_count: 2, includes_staff: false }));
     render(<AccountInvestigation userId="u1" />);
     await screen.findByText("Showing the first 1 of 140.");
-    screen.getByText(/2 devices or connections were left out/);
+    screen.getByText(/2 connections were left out/);
     screen.getByText(/only shown to administrators/);
   });
 

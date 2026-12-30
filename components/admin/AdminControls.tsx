@@ -236,3 +236,19 @@ export function RolePill({ role, className }: { role: UserRole; className?: stri
     </span>
   );
 }
+
+// OwnerPill — the instance owner marker (core `is_owner`, 0131). There is no
+// owner ROLE, so without this badge the account that installed the instance is
+// indistinguishable from any admin it later promoted — which is exactly how it
+// came to be demotable.
+export function OwnerPill() {
+  const t = useT();
+  return (
+    <span
+      title={t("admin.users.ownerTitle")}
+      className="inline-flex items-center rounded-full bg-surface-muted px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.04em] text-fg-muted ring-1 ring-inset ring-border"
+    >
+      {t("admin.users.owner")}
+    </span>
+  );
+}

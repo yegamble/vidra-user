@@ -7,12 +7,15 @@ import { useFormat, useT } from "@/components/I18nProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { RoleGate } from "@/components/RoleGate";
 import { accountStatus, EnforcementHistory } from "@/components/admin/AccountEnforcement";
+import { OwnerPill, RolePill } from "@/components/admin/AdminControls";
 import { useSession } from "@/components/auth/AuthProvider";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { LinkButton } from "@/components/ui/LinkButton";
 import { Spinner } from "@/components/ui/Spinner";
-import { api, errorMessage } from "@/lib/api";
+import { ApiError, api, errorMessage } from "@/lib/api";
 import type { AccountInvestigation as Investigation } from "@/lib/api";
 import type { PlainMessageKey } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
@@ -34,6 +37,17 @@ const SHARED = {
   network: "admin.investigate.shared.network",
 } as const satisfies Record<Linked["evidence"][number]["kind"], string>;
 
+// Core stops counting one past this (admin.linkCrowd).
+const COUNTED = 50;
+
+type Refusal = "admin.investigate.refused.forbidden" | "admin.investigate.refused.gone";
+const REFUSED: Record<number, Refusal | undefined> = {
+  403: "admin.investigate.refused.forbidden",
+  404: "admin.investigate.refused.gone",
+  422: "admin.investigate.refused.gone",
+};
+
+const usersHref = (username: string) => `/admin/users?q=${encodeURIComponent(username)}`;
 const statusOf = (a: Account) => accountStatus({ ...a, deleted_at: null });
 
 /**
@@ -51,7 +65,17 @@ export function AccountInvestigation({ userId }: { userId: string }) {
 
 function Loader({ userId }: { userId: string }) {
   const t = useT();
-  const res = useApiResource<Investigation>((signal) => api.investigateAccount(userId, signal), [userId]);
+  // A refusal is an answer, not a failure: asking again cannot change it, and
+  // core records every refused attempt.
+  const res = useApiResource<Investigation | Refusal>(
+    (signal) =>
+      api.investigateAccount(userId, signal).catch((err: unknown) => {
+        const refusal = err instanceof ApiError ? REFUSED[err.status] : undefined;
+        if (refusal) return refusal;
+        throw err;
+      }),
+    [userId],
+  );
   if (res.status === "loading") {
     return (
       <div className="flex justify-center py-24">
@@ -60,9 +84,51 @@ function Loader({ userId }: { userId: string }) {
     );
   }
   if (res.status === "error" || !res.data) {
-    return <ErrorState message={t("admin.investigate.loadError")} onRetry={res.retry} />;
+    return (
+      <>
+        <Header />
+        <ErrorState message={t("admin.investigate.loadError")} onRetry={res.retry} />
+      </>
+    );
+  }
+  if (typeof res.data === "string") {
+    return (
+      <>
+        <Header />
+        <EmptyState title={t(res.data)} />
+      </>
+    );
   }
   return <Result data={res.data} />;
+}
+
+function Header({ name }: { name?: string }) {
+  const t = useT();
+  return (
+    <PageHeader
+      className="break-words"
+      above={
+        <Link
+          href={name ? usersHref(name) : "/admin/users"}
+          className="focus-ring mb-4 inline-flex rounded-[10px] text-[15px] font-medium text-accent-text"
+        >
+          {t(name ? "admin.investigate.find" : "admin.modNav.users")}
+        </Link>
+      }
+      title={name ? t("admin.investigate.title", { name }) : t("admin.investigate.open")}
+      description={t("admin.investigate.intro")}
+    />
+  );
+}
+
+/** Staff and the owner, called out; an ordinary account needs no label. */
+function StaffPills({ account }: { account: Account }) {
+  return (
+    <>
+      {account.is_owner ? <OwnerPill /> : null}
+      {account.role === "user" ? null : <RolePill role={account.role} />}
+    </>
+  );
 }
 
 function Result({ data }: { data: Investigation }) {
@@ -72,22 +138,14 @@ function Result({ data }: { data: Investigation }) {
   const devicesId = useId();
   const { account, devices, linked } = data;
   const status = statusOf(account);
+  // Anything withheld could be the very match, so "none" must not be claimed.
+  const sawAll = data.includes_staff && data.too_common_count === 0;
 
   return (
     <>
-      <PageHeader
-        above={
-          <Link
-            href={`/admin/users?q=${encodeURIComponent(account.username)}`}
-            className="focus-ring mb-4 inline-flex rounded-[10px] text-[15px] font-medium text-accent-text"
-          >
-            {t("admin.investigate.back")}
-          </Link>
-        }
-        title={t("admin.investigate.title", { name: account.username })}
-        description={t("admin.investigate.intro")}
-      />
-      <p className="mb-4 text-[13px] text-fg-muted">
+      <Header name={account.username} />
+      <p className="mb-4 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-fg-muted">
+        <StaffPills account={account} />
         {t(`admin.users.status.${status}`)}
         <span aria-hidden> · </span>
         {t("admin.users.joinedOn", { when: formatDateTime(account.created_at) })}
@@ -99,7 +157,13 @@ function Result({ data }: { data: Investigation }) {
           </h2>
           {linked.length === 0 ? (
             <p className="rounded-2xl bg-surface-muted p-4 text-[13px] text-fg-muted">
-              {t(data.recorded_count === 0 ? "admin.investigate.nothingRecorded" : "admin.investigate.noLinks")}
+              {t(
+                data.recorded_count === 0
+                  ? "admin.investigate.nothingRecorded"
+                  : sawAll
+                    ? "admin.investigate.noLinks"
+                    : "admin.investigate.noLinksShown",
+              )}
             </p>
           ) : (
             <ul className="flex flex-col gap-3">
@@ -154,6 +218,7 @@ function LinkedRow({ of, link }: { of: Account; link: Linked }) {
   const status = statusOf(other);
 
   async function decide(verdict: Verdict | null) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -167,13 +232,23 @@ function LinkedRow({ of, link }: { of: Account; link: Linked }) {
     }
   }
 
+  // account_count is about the least shared item only, so with several of a kind
+  // it must not read as being about all of them.
+  const spread = (e: Linked["evidence"][number]) =>
+    e.account_count > COUNTED
+      ? t(e.shared_count > 1 ? "admin.investigate.leastUsedByCrowd" : "admin.investigate.usedByCrowd")
+      : e.account_count > 2
+      ? t(e.shared_count > 1 ? "admin.investigate.leastUsedBy" : "admin.investigate.usedBy", { count: e.account_count })
+      : t(e.shared_count > 1 ? "admin.investigate.leastOnlyThese" : "admin.investigate.onlyThese");
+
   const choice = (verdict: Verdict, label: PlainMessageKey) => (
     <Button
       size="sm"
       variant={review?.verdict === verdict ? "primary" : "secondary"}
       aria-pressed={review?.verdict === verdict}
       aria-label={`${t(label)}: ${other.username}`}
-      disabled={busy}
+      // Not `disabled`: that would drop keyboard focus from the button just pressed.
+      aria-disabled={busy}
       // Pressing the current decision again withdraws it.
       onClick={() => void decide(review?.verdict === verdict ? null : verdict)}
     >
@@ -185,13 +260,15 @@ function LinkedRow({ of, link }: { of: Account; link: Linked }) {
     <article className="rounded-2xl bg-surface-muted p-4">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Link
-          href={`/moderation/investigate/${other.id}`}
-          // Opening one is a recorded lookup; scrolling past it must not be.
-          prefetch={false}
+          href={usersHref(other.username)}
           className="focus-ring rounded font-semibold tracking-tight break-all text-fg hover:underline"
         >
           @{other.username}
         </Link>
+        {other.display_name && other.display_name !== other.username ? (
+          <span className="text-[13px] break-words text-fg-muted">{other.display_name}</span>
+        ) : null}
+        <StaffPills account={other} />
         {link.strength ? (
           <Badge variant={STRENGTH[link.strength].variant}>{t(STRENGTH[link.strength].label)}</Badge>
         ) : null}
@@ -211,9 +288,9 @@ function LinkedRow({ of, link }: { of: Account; link: Linked }) {
               <p className="text-fg">
                 <span className="font-semibold">{t(SHARED[e.kind], { count: e.shared_count })}</span>
                 <span aria-hidden> · </span>
-                {e.account_count > 2 ? t("admin.investigate.usedBy", { count: e.account_count }) : t("admin.investigate.onlyThese")}
+                {spread(e)}
               </p>
-              <p>
+              <p className="break-words">
                 {t("admin.investigate.lastSeen", {
                   name: of.username,
                   when: formatDateTime(e.last_seen_at),
@@ -228,6 +305,15 @@ function LinkedRow({ of, link }: { of: Account; link: Linked }) {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {choice("confirmed", "admin.investigate.confirm")}
         {choice("dismissed", "admin.investigate.dismiss")}
+        <LinkButton
+          href={`/moderation/investigate/${other.id}`}
+          prefetch={false}
+          variant="ghost"
+          size="sm"
+          aria-label={`${t("admin.investigate.open")}: ${other.username}`}
+        >
+          {t("admin.investigate.open")}
+        </LinkButton>
       </div>
       <p role="status" className={review ? "mt-2 text-[12.5px] text-fg-muted" : "sr-only"}>
         {review

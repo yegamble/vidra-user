@@ -7253,7 +7253,7 @@ export interface paths {
         };
         /**
          * Accounts that seem to belong to the same person (admin or moderator)
-         * @description The devices the account signed in from, and the other accounts seen on the same device, address or network, with how strong each link is and what staff decided about it. Links are evidence for a person to weigh, not proof: households, offices and VPNs share addresses. No address, cookie or stored code is ever returned. Something more than 50 accounts share is left out and counted in `too_common_count`. At most 100 accounts are returned; `linked_total` counts them all. Moderators may look up only ordinary accounts and are shown only ordinary accounts (`includes_staff` is false). Every lookup is written to the audit log, and nothing is returned when that fails.
+         * @description The devices the account signed in from, and the other accounts seen on the same device, address or network, with how strong each link is and what staff decided about it. Links are evidence for a person to weigh, not proof: households, offices and VPNs share addresses. No address, cookie or stored code is ever returned. An address or network more than 50 accounts share is left out and counted in `too_common_count`. At most 100 accounts are returned; `linked_total` counts them all. Moderators may look up only ordinary accounts and are shown only ordinary accounts (`includes_staff` is false). Every lookup is written to the audit log, and nothing is returned when that fails.
          */
         get: operations["investigateAccount"];
         put?: never;
@@ -10505,7 +10505,7 @@ export interface components {
             shared_count: number;
             /**
              * Format: int64
-             * @description How many accounts used the least common of them, these two included.
+             * @description How many accounts used the least common of them, these two included; 51 means more than 50. Staff accounts are not counted for a moderator.
              */
             account_count: number;
             /**
@@ -10555,7 +10555,7 @@ export interface components {
             recorded_count: number;
             /**
              * Format: int64
-             * @description How many of those too many accounts share to mean anything.
+             * @description How many of those addresses and networks too many accounts share to mean anything.
              */
             too_common_count: number;
             /** @description Confirmed first, then undecided from strongest to weakest, dismissed last. */
@@ -35916,6 +35916,15 @@ export interface operations {
             };
             /** @description The account was deleted. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lookup could not be recorded, so nothing was returned. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
