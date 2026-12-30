@@ -109,6 +109,10 @@ export const admin = {
   "admin.enforce.staffOnly": "Staff only:",
   "admin.enforce.addNote": "Add a staff note",
   "admin.enforce.saveNote": "Save note",
+  "admin.enforce.sendNote": "Also send it to {username}",
+  "admin.enforce.noteSentHint": "They will read it in their messages, from “The moderators”. Your name is not shown, and they can’t reply.",
+  "admin.enforce.saveAndSend": "Save and send",
+  "admin.enforce.sentToUser": "Sent to the user:",
 
   // Admin comment moderation list (AdminCommentsView): automatic tags.
   "admin.comments.autoTag.label": "Filter by automatic tag",

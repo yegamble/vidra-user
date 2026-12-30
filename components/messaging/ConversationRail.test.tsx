@@ -9,7 +9,7 @@ vi.mock("@/lib/messaging/availability", () => ({ useMessagingAvailable: () => tr
 vi.mock("@/lib/e2ee/availability", () => ({ useE2EEAvailable: () => false }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/lib/api", () => ({
-  api: { getConversations: vi.fn() },
+  api: { listMyStaffMessages: vi.fn().mockResolvedValue({ messages: [] }), getConversations: vi.fn() },
   userAvatarUrl: () => "/avatar.png",
   ApiError: class extends Error {},
   errorMessage: (_error: unknown, fallback: string) => fallback,
@@ -125,5 +125,28 @@ describe("messaging discovery", () => {
   it("shows a capped numeric unread badge while announcing the full count", async () => {
     render(<ConversationRail titleAsH1 />);
     expect((await screen.findByLabelText("123 unread messages")).textContent).toBe("99+");
+  });
+});
+
+describe("messages from the moderators", () => {
+  const sent = { id: "m1", body: "Please add sources", sent_at: "2026-12-30T10:00:00Z", read_at: null };
+
+  it("pins them above the conversations, marked new until read", async () => {
+    vi.mocked(api.listMyStaffMessages).mockResolvedValueOnce({ messages: [sent] });
+    render(<ConversationRail titleAsH1 />);
+    const row = await screen.findByRole("link", { name: /The moderators/ });
+    expect(row.getAttribute("href")).toBe("/messages/moderators");
+    expect(row.textContent).toContain("New");
+    await screen.findByText("Maya Chen");
+    expect(row.compareDocumentPosition(screen.getByText("Maya Chen")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("does not claim an empty inbox when they are all there is", async () => {
+    vi.mocked(api.listMyStaffMessages).mockResolvedValueOnce({ messages: [{ ...sent, read_at: sent.sent_at }] });
+    vi.mocked(api.getConversations).mockResolvedValue(page([], 0, 0));
+    render(<ConversationRail titleAsH1 />);
+    const row = await screen.findByRole("link", { name: /The moderators/ });
+    await waitFor(() => expect(screen.queryByText("No messages yet")).toBeNull());
+    expect(row.textContent).not.toContain("New");
   });
 });

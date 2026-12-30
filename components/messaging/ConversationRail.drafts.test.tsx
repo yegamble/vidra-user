@@ -8,7 +8,7 @@ vi.mock("@/lib/messaging/availability", () => ({ useMessagingAvailable: () => tr
 vi.mock("@/lib/e2ee/availability", () => ({ useE2EEAvailable: () => false }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/lib/api", () => ({
-  api: { getConversations: vi.fn(), getConversation: vi.fn() },
+  api: { listMyStaffMessages: vi.fn().mockResolvedValue({ messages: [] }), getConversations: vi.fn(), getConversation: vi.fn() },
   userAvatarUrl: () => "/avatar.png",
   ApiError: class extends Error {},
   errorMessage: (_error: unknown, fallback: string) => fallback,

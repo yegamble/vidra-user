@@ -145,6 +145,22 @@ describe("EnforcementHistory", () => {
     expect(screen.getByText(/no warnings, suspensions/i)).toBeTruthy();
   });
 
+  it("sends a note only when asked to, and tells sent notes from private ones", async () => {
+    const note = { kind: "note", reason: "", hide_content: false, ends_at: null, created_at: LATER, created_by: "mo", lifted_at: null, lifted_by: null, acknowledged_at: null, appeal: null };
+    mocks.list.mockResolvedValue({ sanctions: [{ ...note, id: "n1", internal_note: "please add sources", sent_at: LATER }, { ...note, id: "n2", internal_note: "watch this one", sent_at: null }] });
+    render(<EnforcementHistory user={user()} />);
+    expect((await screen.findByText(/please add sources/)).textContent).toContain("Sent to the user:");
+    expect(screen.getByText(/watch this one/).textContent).toContain("Staff only:");
+    // Sending is a choice made per note, and says so before it happens.
+    const send = await screen.findByRole("checkbox", { name: /Also send it to/ });
+    fireEvent.click(send);
+    expect(screen.getByText(/Your name is not shown/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Add a staff note"), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and send" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenLastCalledWith("u1", { kind: "note", internal_note: "hello", send_to_user: true }));
+    await waitFor(() => expect((send as HTMLInputElement).checked).toBe(false));
+  });
+
   it("shows entries, marks staff-only text, and adds a note", async () => {
     const entry = { id: "s1", kind: "suspension", reason: "cool off", internal_note: "third time", hide_content: true, ends_at: LATER, created_at: LATER, created_by: "mo", lifted_at: null, lifted_by: null, acknowledged_at: LATER, appeal: { id: "a1", message: "it was a joke", status: "declined", reply: "it stands", created_at: LATER, decided_at: LATER, decided_by: "ada" } };
     mocks.list.mockResolvedValueOnce({ sanctions: [entry] }).mockResolvedValue({ sanctions: [] });

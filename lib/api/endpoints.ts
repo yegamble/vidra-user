@@ -208,6 +208,7 @@ import type {
   CreateAccountSanctionRequest,
   DecideAppealRequest,
   MySanction,
+  StaffMessage,
   UpdateUserRequest,
   TransferOwnershipRequest,
   OwnerTransferResponse,
@@ -2694,6 +2695,14 @@ export const api = {
   /** The caller's own warnings, suspensions and bans, with their appeals. */
   listMySanctions: (signal?: AbortSignal) =>
     apiRequest<{ sanctions: MySanction[] }>("/api/v1/me/sanctions", { signal }),
+
+  /** What the moderators wrote to the caller, newest first. */
+  listMyStaffMessages: (signal?: AbortSignal) =>
+    apiRequest<{ messages: StaffMessage[] }>("/api/v1/me/staff-messages", { signal }),
+
+  /** Marks this staff message, and those before it, as read. */
+  readMyStaffMessages: (id: string) =>
+    apiRequest<void>(`/api/v1/me/staff-messages/${encodeURIComponent(id)}/read`, { method: "POST" }),
 
   acknowledgeMyWarning: (id: string) =>
     apiRequest<void>(`/api/v1/me/sanctions/${encodeURIComponent(id)}/acknowledge`, { method: "POST" }),

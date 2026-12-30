@@ -1,4 +1,13 @@
 export const messaging = {
+  // The read-only thread of notes staff sent to this person.
+  "messaging.staff.name": "The moderators",
+  "messaging.staff.noReply": "You can’t reply to these messages.",
+  "messaging.staff.empty": "The moderators haven’t written to you.",
+  "messaging.staff.loadError": "Could not load these messages.",
+  "messaging.staff.unread": "New",
+  "messaging.staff.back": "Back to messages",
+  "messaging.staff.signIn": "Sign in to see your messages",
+  "messaging.staff.signInBody": "to read what the moderators wrote to you.",
   // Group conversations (inbox row, thread header).
   "messaging.group.onlyYou": "Just you",
   "messaging.group.namesMore": { one: "{names} and {count} other", other: "{names} and {count} others" },
