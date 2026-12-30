@@ -2,6 +2,14 @@ import type { Messages } from "../index";
 
 export const messaging = {
   // ── machine-drafted, awaiting native-speaker review ──────────────────────
+  "messaging.staff.name": "Les modérateurs",
+  "messaging.staff.noReply": "Vous ne pouvez pas répondre à ces messages.",
+  "messaging.staff.empty": "Les modérateurs ne vous ont pas écrit.",
+  "messaging.staff.loadError": "Impossible de charger ces messages.",
+  "messaging.staff.unread": "Nouveau",
+  "messaging.staff.back": "Retour aux messages",
+  "messaging.staff.signIn": "Connectez-vous pour voir vos messages",
+  "messaging.staff.signInBody": "pour lire ce que les modérateurs vous ont écrit.",
   "messaging.group.onlyYou": "Vous uniquement",
   "messaging.group.namesMore": { one: "{names} et {count} autre", other: "{names} et {count} autres" },
   "messaging.group.muted": "Notifications désactivées",

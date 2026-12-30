@@ -4023,6 +4023,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/staff-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Messages the moderators sent to the caller
+         * @description Staff notes that were sent to the caller when they were written, newest first, at most 200. Never says who wrote one, and never includes a note that was not sent. They cannot be replied to.
+         */
+        get: operations["listMyStaffMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/staff-messages/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a staff message, and those before it, as read
+         * @description Idempotent; the first time is kept and shown to staff.
+         */
+        post: operations["readMyStaffMessages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/reports": {
         parameters: {
             query?: never;
@@ -9508,10 +9548,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description What happened. follow = someone followed your channel; comment = someone commented on your video (addressed to the video's OWNER); comment_held = a comment on a requires_approval video you manage (as its channel owner or an editor) awaits your approval (actor = the commenter, absent for a federated one; video_id/video_title/comment_id carry which; one per comment, re-surfaced unread when an edit sends an approved comment back for review); comment_reply = someone replied to a comment you wrote (addressed to the comment's AUTHOR, who is usually not the video's owner; actor = the replier, video_id/video_title = the video the thread lives on, comment_id = the reply). A reply to a comment written by the video's own owner delivers comment_reply only, never both; message = someone sent you a direct message; new_video = a channel you follow published a new public video (actor = the channel owner, channel_handle/channel_display_name = the channel, video_id/video_title = the video; sent only while your bell for that channel is "all"); new_report = a user filed an abuse report (delivered only to admins/moderators; actor = the reporter, report_id/report_status/report_target_type carry the report); new_registration_request = a registration request awaits approval (delivered only to admins/moderators; no actor, the applicant has no account yet); upload_quarantined = an upload entered the quarantine review queue (delivered only to admins/moderators; actor = the uploader, video_id/video_title/channel_handle carry which one); federation_follower_request = a remote actor asked to follow a channel while follower approval is on (delivered only to admins; channel_handle/channel_display_name = the followed channel) — or, with no channel, a remote INSTANCE asked to follow this instance (at most one unread; decided at /admin/federation/instance-followers); report_resolved = a moderator resolved an abuse report you filed; report_message = a new message on an abuse report's thread (the reporter is told when staff write, with no actor — the moderator is never named; staff who receive new_report are told when the reporter writes, actor = the reporter; report_id/report_status/report_target_type carry the report, and the message body is never included); video_rejected = a moderator rejected your quarantined upload (video_id/video_title carry which one, moderation_note carries the moderator's written reason when they gave one; the moderator's identity is never included); video_blocked = a moderator blocked one of your PUBLISHED videos, so it is no longer available to viewers (video_id/video_title carry which one; distinct from video_rejected, which is the quarantine outcome for an upload that never published — a block takes down live content and is reversible). The moderator's identity is never included, but moderation_note carries their block reason while the block stands (the A16 ruling made it creator-facing) and is absent once the block is lifted; video_unblocked = a moderator LIFTED the block on one of your videos, so it is available again (video_id/video_title carry which one; no moderator identity and no prose — there is nothing to explain about a restoration). It closes the loop video_blocked opens, and a repeated unblock of the same video delivers only one; caption_ready = an auto-generated caption track finished for your video (video_id/video_title carry which one). video_ownership_request = a local owner or staff member offered you a video (actor = the sender; the title is on the request, not on the notification); answer it from GET /me/video-ownership-changes. new_appeal = an account holder appealed a warning, suspension or ban (delivered only to staff who may decide it; actor = the appellant, appeal_id); appeal_decided = staff answered your appeal (appeal_id; no actor, the staff member is never named); account_warning = staff warned you (no actor; the reason is at GET /me/sanctions). account_warning cannot be switched off, so it is not in the notification preferences.
+             * @description What happened. follow = someone followed your channel; comment = someone commented on your video (addressed to the video's OWNER); comment_held = a comment on a requires_approval video you manage (as its channel owner or an editor) awaits your approval (actor = the commenter, absent for a federated one; video_id/video_title/comment_id carry which; one per comment, re-surfaced unread when an edit sends an approved comment back for review); comment_reply = someone replied to a comment you wrote (addressed to the comment's AUTHOR, who is usually not the video's owner; actor = the replier, video_id/video_title = the video the thread lives on, comment_id = the reply). A reply to a comment written by the video's own owner delivers comment_reply only, never both; message = someone sent you a direct message; new_video = a channel you follow published a new public video (actor = the channel owner, channel_handle/channel_display_name = the channel, video_id/video_title = the video; sent only while your bell for that channel is "all"); new_report = a user filed an abuse report (delivered only to admins/moderators; actor = the reporter, report_id/report_status/report_target_type carry the report); new_registration_request = a registration request awaits approval (delivered only to admins/moderators; no actor, the applicant has no account yet); upload_quarantined = an upload entered the quarantine review queue (delivered only to admins/moderators; actor = the uploader, video_id/video_title/channel_handle carry which one); federation_follower_request = a remote actor asked to follow a channel while follower approval is on (delivered only to admins; channel_handle/channel_display_name = the followed channel) — or, with no channel, a remote INSTANCE asked to follow this instance (at most one unread; decided at /admin/federation/instance-followers); report_resolved = a moderator resolved an abuse report you filed; report_message = a new message on an abuse report's thread (the reporter is told when staff write, with no actor — the moderator is never named; staff who receive new_report are told when the reporter writes, actor = the reporter; report_id/report_status/report_target_type carry the report, and the message body is never included); video_rejected = a moderator rejected your quarantined upload (video_id/video_title carry which one, moderation_note carries the moderator's written reason when they gave one; the moderator's identity is never included); video_blocked = a moderator blocked one of your PUBLISHED videos, so it is no longer available to viewers (video_id/video_title carry which one; distinct from video_rejected, which is the quarantine outcome for an upload that never published — a block takes down live content and is reversible). The moderator's identity is never included, but moderation_note carries their block reason while the block stands (the A16 ruling made it creator-facing) and is absent once the block is lifted; video_unblocked = a moderator LIFTED the block on one of your videos, so it is available again (video_id/video_title carry which one; no moderator identity and no prose — there is nothing to explain about a restoration). It closes the loop video_blocked opens, and a repeated unblock of the same video delivers only one; caption_ready = an auto-generated caption track finished for your video (video_id/video_title carry which one). video_ownership_request = a local owner or staff member offered you a video (actor = the sender; the title is on the request, not on the notification); answer it from GET /me/video-ownership-changes. new_appeal = an account holder appealed a warning, suspension or ban (delivered only to staff who may decide it; actor = the appellant, appeal_id); appeal_decided = staff answered your appeal (appeal_id; no actor, the staff member is never named); account_warning = staff warned you (no actor; the reason is at GET /me/sanctions). staff_message = the moderators wrote to you (no actor and no text; read it at GET /me/staff-messages). account_warning and staff_message cannot be switched off, so they are not in the notification preferences.
              * @enum {string}
              */
-            type: "follow" | "comment" | "comment_held" | "comment_reply" | "comment_mention" | "message" | "new_video" | "new_report" | "new_registration_request" | "upload_quarantined" | "federation_follower_request" | "report_resolved" | "report_message" | "video_rejected" | "video_blocked" | "video_unblocked" | "caption_ready" | "video_ownership_request" | "new_appeal" | "appeal_decided" | "account_warning";
+            type: "follow" | "comment" | "comment_held" | "comment_reply" | "comment_mention" | "message" | "new_video" | "new_report" | "new_registration_request" | "upload_quarantined" | "federation_follower_request" | "report_resolved" | "report_message" | "video_rejected" | "video_blocked" | "video_unblocked" | "caption_ready" | "video_ownership_request" | "new_appeal" | "appeal_decided" | "account_warning" | "staff_message";
             read: boolean;
             /** Format: date-time */
             created_at: string;
@@ -10405,7 +10445,7 @@ export interface components {
             kind: "note" | "warning" | "suspension" | "ban";
             /** @description What the account holder was told. */
             reason: string;
-            /** @description Staff only; never shown to the account holder. */
+            /** @description Staff only; never shown to the account holder unless sent_at is set. */
             internal_note: string;
             hide_content: boolean;
             /**
@@ -10421,9 +10461,29 @@ export interface components {
             lifted_at: string | null;
             /** @description Null with lifted_at set means it ran out by itself. */
             lifted_by: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the account holder read a warning or a sent note.
+             */
             acknowledged_at: string | null;
+            /**
+             * Format: date-time
+             * @description When a note was sent to the account holder; null for a private one.
+             */
+            sent_at: string | null;
             appeal: components["schemas"]["StaffAppeal"] | null;
+        };
+        StaffMessage: {
+            /** Format: uuid */
+            id: string;
+            body: string;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: date-time */
+            read_at: string | null;
+        };
+        StaffMessageList: {
+            messages: components["schemas"]["StaffMessage"][];
         };
         AccountSanctionList: {
             sanctions: components["schemas"]["AccountSanction"][];
@@ -10433,7 +10493,7 @@ export interface components {
             kind: "note" | "warning" | "suspension" | "ban";
             /** @description Sent to the account holder. Required except for a note. */
             reason?: string;
-            /** @description Staff only. Required for a note. */
+            /** @description Staff only unless send_to_user is true. Required for a note. */
             internal_note?: string;
             /**
              * Format: int64
@@ -10445,6 +10505,11 @@ export interface components {
              * @default false
              */
             hide_content: boolean;
+            /**
+             * @description Notes only: also send the note to the account holder, from "the moderators".
+             * @default false
+             */
+            send_to_user: boolean;
         };
         /** @description Admin projection of an account (never includes the password hash). */
         AdminUser: {
@@ -24968,6 +25033,73 @@ export interface operations {
             };
             /** @description Validation failed. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listMyStaffMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The messages (possibly empty). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMessageList"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readMyStaffMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked as read. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a message sent to the caller. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

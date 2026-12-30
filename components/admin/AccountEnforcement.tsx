@@ -312,6 +312,7 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
   const [rows, setRows] = useState<AccountSanction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [send, setSend] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [version, setVersion] = useState(0);
@@ -335,8 +336,9 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
     setSaving(true);
     setNoteError(null);
     try {
-      await api.createAccountSanction(user.id, { kind: "note", internal_note: note.trim() });
+      await api.createAccountSanction(user.id, { kind: "note", internal_note: note.trim(), ...(send ? { send_to_user: true } : {}) });
       setNote("");
+      setSend(false);
       setVersion((v) => v + 1);
     } catch (err) {
       setNoteError(errorMessage(err, t("admin.users.updateError")));
@@ -387,8 +389,8 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
               {s.acknowledged_at ? <p>{t("admin.enforce.read", { when: formatDateTime(s.acknowledged_at) })}</p> : null}
               {s.reason ? <p className="break-words text-fg">{s.reason}</p> : null}
               {s.internal_note ? (
-                <p className="break-words">
-                  <span className="font-semibold">{t("admin.enforce.staffOnly")}</span> {s.internal_note}
+                <p className="break-words whitespace-pre-line">
+                  <span className="font-semibold">{t(s.sent_at ? "admin.enforce.sentToUser" : "admin.enforce.staffOnly")}</span> {s.internal_note}
                 </p>
               ) : null}
               {s.appeal ? (
@@ -426,13 +428,14 @@ export function EnforcementHistory({ user }: { user: AdminUser }) {
           label={t("admin.enforce.addNote")}
           rows={2}
           maxLength={MAX_NOTE}
-          hint={t("admin.enforce.noteHint")}
+          hint={t(!send ? "admin.enforce.noteHint" : accountStatus(user) === "active" ? "admin.enforce.noteSentHint" : "admin.enforce.noteSentLater")}
           value={note}
           error={noteError ?? undefined}
           onChange={(e) => setNote(e.target.value)}
         />
+        <Checkbox label={t("admin.enforce.sendNote", { username: user.username })} checked={send} onChange={(e) => setSend(e.target.checked)} />
         <Button type="submit" variant="secondary" size="sm" className="self-start" disabled={saving || !note.trim()}>
-          {t("admin.enforce.saveNote")}
+          {t(send ? "admin.enforce.saveAndSend" : "admin.enforce.saveNote")}
         </Button>
       </form>
     </section>

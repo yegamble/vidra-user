@@ -48,6 +48,7 @@ export function NotificationTypeIcon({ type }: { type: string }) {
     case "new_appeal":
     case "appeal_decided":
     case "account_warning":
+    case "staff_message":
       return <ShieldIcon size={16} />;
     case "new_report":
       return <FlagIcon size={16} />;
@@ -91,6 +92,7 @@ const NOTIF_CHIP: Record<string, string> = {
   new_appeal: "bg-tile-orange/12 text-tile-orange",
   appeal_decided: "bg-tile-orange/12 text-tile-orange",
   account_warning: "bg-tile-red/12 text-tile-red",
+  staff_message: "bg-tile-orange/12 text-tile-orange",
   new_video: "bg-accent/12 text-accent",
   // Staff approval-queue signals: the amber/orange family reads as "needs a
   // decision", distinct from a report's red.
@@ -278,6 +280,9 @@ export function describeNotification(n: Notification, t: Translate): {
   }
   if (n.type === "appeal_decided") {
     return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.appealDecided")}`, href: "/settings/standing" };
+  }
+  if (n.type === "staff_message") {
+    return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.staffMessage")}`, href: "/messages/moderators" };
   }
   if (n.type === "account_warning") {
     return { lead: t("notifications.item.appealLead"), rest: ` ${t("notifications.item.accountWarning")}`, href: "/settings/standing" };

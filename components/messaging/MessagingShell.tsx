@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { useMessagingAvailable } from "@/lib/messaging/availability";
 
 import { ConversationRail } from "./ConversationRail";
+import { STAFF_THREAD_PATH } from "./StaffThread";
 
 // MessagingShell is the messenger's route-aware layout, shared by /messages and
 // /messages/[id] (a Next layout, so the rail never unmounts when you swap
@@ -29,6 +30,14 @@ export function MessagingShell({ children }: { children: React.ReactNode }) {
   // route stays reachable by URL or back button. Say why plainly instead of
   // mounting a rail and a thread whose every request answers 403.
   if (!messagingAvailable) {
+    // What the moderators wrote is not a direct message, and stays readable.
+    if (pathname === STAFF_THREAD_PATH) {
+      return (
+        <PageShell gutters="desktop" className="flex min-h-0 flex-col">
+          {children}
+        </PageShell>
+      );
+    }
     return (
       <PageShell gutters="desktop" className="flex min-h-0">
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-16">

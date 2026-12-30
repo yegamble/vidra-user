@@ -190,6 +190,7 @@ function inventory() {
     { path: "/settings", role: "creator" as Role, rows: "AUTH-05", name: "settings" },
     { path: "/settings/security", role: "creator" as Role, rows: "AUTH-04", name: "settings security" },
     { path: "/messages", role: "creator" as Role, rows: "MSG-01", name: "messages" },
+    { path: "/messages/moderators", role: "creator" as Role, rows: "MSG-01", name: "staff messages" },
     { path: "/studio/content", role: "creator" as Role, rows: "PUB-01/CRT-01", name: "studio content" },
     { path: "/admin/users", role: "admin" as Role, rows: "ADM-01", name: "admin users" },
     { path: "/admin/jobs", role: "admin" as Role, rows: "ADM-04", name: "admin jobs" },

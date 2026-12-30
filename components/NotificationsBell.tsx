@@ -15,7 +15,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { api } from "@/lib/api";
 import type { Notification } from "@/lib/api";
 import { fetchUnreadNotificationCount, useUnreadRefreshStamp } from "@/lib/unread-notification-count";
-import { notifyConversationRevisited } from "@/lib/messaging/thread-events";
+import { notifyConversationRevisited, STAFF_THREAD } from "@/lib/messaging/thread-events";
 
 // How many recent notifications the popover shows; the full list lives on
 // /notifications ("See all notifications").
@@ -144,6 +144,7 @@ export function NotificationsBell() {
     markReadQuietly(n);
     setOpen(false);
     if (n.conversation_id) notifyConversationRevisited(n.conversation_id);
+    if (n.type === "staff_message") notifyConversationRevisited(STAFF_THREAD);
     if (href === pathname) buttonRef.current?.focus();
   }
 
