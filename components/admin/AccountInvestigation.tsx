@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import type { AccountInvestigation as Investigation } from "@/lib/api";
 import type { PlainMessageKey } from "@/lib/i18n";
+import { reasonLabel } from "@/lib/report-reasons";
 import { useApiResource } from "@/lib/use-api-resource";
 
 type Linked = Investigation["linked"][number];
@@ -200,10 +201,63 @@ function Result({ data }: { data: Investigation }) {
               </ul>
             )}
           </section>
+          <UpheldReports data={data} />
           <EnforcementHistory user={account} />
         </div>
       </div>
     </>
+  );
+}
+
+const REPORTED: Record<Investigation["upheld_reports"][number]["target_type"], PlainMessageKey> = {
+  video: "admin.investigate.reported.video",
+  comment: "admin.investigate.reported.comment",
+  account: "admin.investigate.reported.account",
+  message: "admin.investigate.reported.message",
+};
+
+/** What the account was reported for. Core keeps this when the content is deleted. */
+function UpheldReports({ data }: { data: Investigation }) {
+  const t = useT();
+  const { formatDateTime } = useFormat();
+  const headingId = useId();
+  const { upheld_reports: reports, upheld_report_total: total, recent_reporter_count: recent } = data;
+  return (
+    <section aria-labelledby={headingId} className="rounded-2xl bg-surface-muted p-4">
+      <h2 id={headingId} className="text-[13.5px] font-semibold text-fg">
+        {t("admin.investigate.reports")}
+      </h2>
+      <p className="mt-2 text-[13px] text-fg-muted">
+        {recent > 0 ? t("admin.auto.reporters", { count: recent }) : t("admin.investigate.noReporters")}
+      </p>
+      {reports.length === 0 ? (
+        <p className="mt-1 text-[13px] text-fg-muted">{t("admin.investigate.noUpheld")}</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-border-subtle">
+          {reports.map((r, i) => (
+            <li key={i} className="py-2.5 text-[13px] text-fg-muted">
+              <p className="font-semibold break-words text-fg">
+                {[t(REPORTED[r.target_type]), ...r.predefined_reasons.map(reasonLabel)].join(" · ")}
+              </p>
+              <p>{t("admin.investigate.upheldAt", { reported: formatDateTime(r.reported_at), upheld: formatDateTime(r.upheld_at) })}</p>
+              {r.report_id ? (
+                <Link
+                  href={`/moderation/reports/${r.report_id}`}
+                  className="focus-ring rounded font-medium text-accent-text hover:underline"
+                >
+                  {t("admin.investigate.openReport")}
+                </Link>
+              ) : (
+                <p>{t("admin.investigate.contentGone")}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {total > reports.length ? (
+        <p className="mt-2 text-[12.5px] text-fg-muted">{t("admin.investigate.truncated", { shown: reports.length, total })}</p>
+      ) : null}
+    </section>
   );
 }
 

@@ -44,7 +44,8 @@ const banned = {
 };
 const answer = (over: object = {}) => ({
   account: account(), devices: [{ label: "Chrome on macOS", first_seen_at: AT, last_seen_at: AT }],
-  recorded_count: 5, too_common_count: 0, linked: [banned], linked_total: 1, includes_staff: true, ...over,
+  recorded_count: 5, too_common_count: 0, linked: [banned], linked_total: 1, includes_staff: true,
+  upheld_reports: [], upheld_report_total: 0, recent_reporter_count: 0, ...over,
 });
 
 beforeEach(() => {
@@ -56,6 +57,32 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AccountInvestigation", () => {
+  it("lists upheld reports, also when what was reported is gone", async () => {
+    const report = { target_type: "video", predefined_reasons: ["spamOrMisleading"], reported_at: AT, upheld_at: AT };
+    mocks.investigateAccount.mockResolvedValue(
+      answer({
+        upheld_reports: [{ ...report, report_id: "r1" }, { ...report, target_type: "comment", predefined_reasons: [], report_id: null }],
+        upheld_report_total: 60,
+        recent_reporter_count: 2,
+      }),
+    );
+    render(<AccountInvestigation userId="u1" />);
+    const box = within(await screen.findByRole("region", { name: "Upheld reports" }));
+    box.getByText("Video · Spam or misleading");
+    box.getByText("Comment");
+    box.getByText("Reported by 2 people in the last 90 days");
+    box.getByText("Showing the first 2 of 60.");
+    expect(box.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/moderation/reports/r1"]);
+    box.getByText("What was reported has since been deleted.");
+  });
+
+  it("says so when nothing was reported", async () => {
+    render(<AccountInvestigation userId="u1" />);
+    const box = within(await screen.findByRole("region", { name: "Upheld reports" }));
+    box.getByText("Staff have not upheld any report about this account.");
+    box.getByText("Nobody else reported them in the last 90 days.");
+  });
+
   it("shows who is linked, how strongly and why", async () => {
     render(<AccountInvestigation userId="u1" />);
     const link = await screen.findByRole("link", { name: "@vic" });

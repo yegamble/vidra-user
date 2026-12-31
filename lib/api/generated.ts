@@ -10584,6 +10584,30 @@ export interface components {
             linked_total: number;
             /** @description False when staff accounts were left out because the caller is a moderator. */
             includes_staff: boolean;
+            /** @description The newest reports about this account or its content that staff accepted, at most 50. */
+            upheld_reports: components["schemas"]["UpheldReport"][];
+            /** Format: int64 */
+            upheld_report_total: number;
+            /**
+             * Format: int64
+             * @description Other people who reported the account or its content in the last 90 days, a remote server counting as one. Rejected reports are left out.
+             */
+            recent_reporter_count: number;
+        };
+        /** @description A report staff accepted. It stays on the account's record when what was reported is deleted. */
+        UpheldReport: {
+            /**
+             * Format: uuid
+             * @description Null once the report was deleted along with what it was about.
+             */
+            report_id: string | null;
+            /** @enum {string} */
+            target_type: "video" | "comment" | "account" | "message";
+            predefined_reasons: string[];
+            /** Format: date-time */
+            reported_at: string;
+            /** Format: date-time */
+            upheld_at: string;
         };
         PenalisedAccount: {
             /** Format: uuid */
@@ -10626,7 +10650,7 @@ export interface components {
             shared: ("device" | "address" | "network")[];
             /**
              * Format: int64
-             * @description Other people who reported the account or its content in the last 90 days, a remote server counting as one. Rejected reports, and those on content deleted since, are left out.
+             * @description Other people who reported the account or its content in the last 90 days, a remote server counting as one. Rejected reports are left out.
              */
             reporter_count: number;
             /**
