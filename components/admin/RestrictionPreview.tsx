@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { useFormat, useT } from "@/components/I18nProvider";
 import { PageHeader } from "@/components/PageHeader";
@@ -12,7 +13,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { Spinner } from "@/components/ui/Spinner";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type { RestrictionPreview as Preview } from "@/lib/api";
 import type { PlainMessageKey } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
@@ -63,11 +64,25 @@ function Loader() {
   if (res.status === "error" || !res.data) {
     return <ErrorState message={t("admin.auto.loadError")} onRetry={res.retry} />;
   }
-  return <Result data={res.data} onRefresh={res.retry} />;
+  return <Result data={res.data} onData={res.setData} />;
 }
 
-function Result({ data, onRefresh }: { data: Preview; onRefresh: () => void }) {
+function Result({ data, onData }: { data: Preview; onData: (next: Preview) => void }) {
   const t = useT();
+  const [refresh, setRefresh] = useState<{ busy: boolean; said: string; error: string | null }>({ busy: false, said: "", error: null });
+
+  // The page stays up meanwhile, so the button just pressed keeps focus.
+  async function checkAgain() {
+    if (refresh.busy) return;
+    setRefresh({ busy: true, said: t("admin.auto.loading"), error: null });
+    try {
+      onData(await api.previewRestrictions());
+      setRefresh({ busy: false, said: t("admin.auto.refreshed"), error: null });
+    } catch (err) {
+      setRefresh({ busy: false, said: "", error: errorMessage(err, t("admin.auto.loadError")) });
+    }
+  }
+
   const count: Record<Tier, number> = {
     very_strong: data.very_strong_count,
     moderate: data.moderate_count,
@@ -98,9 +113,19 @@ function Result({ data, onRefresh }: { data: Preview; onRefresh: () => void }) {
           {data.lapsed_count > 0 ? <p>{t("admin.auto.lapsed", { count: data.lapsed_count })}</p> : null}
           <p>{t("admin.auto.staff")}</p>
         </div>
-        <Button size="sm" variant="secondary" onClick={onRefresh}>
-          {t("admin.auto.refresh")}
-        </Button>
+        <div className="flex flex-col items-end gap-1">
+          <Button size="sm" variant="secondary" aria-disabled={refresh.busy} onClick={() => void checkAgain()}>
+            {t("admin.auto.refresh")}
+          </Button>
+          <p role="status" className="text-[12.5px] text-fg-muted">
+            {refresh.said}
+          </p>
+          {refresh.error ? (
+            <p role="alert" className="text-sm text-danger">
+              {refresh.error}
+            </p>
+          ) : null}
+        </div>
       </div>
       {data.accounts.length === 0 ? (
         <EmptyState icon={<ShieldIcon size={24} />} title={t("admin.auto.empty")} message={t("admin.auto.emptyMessage")} />
@@ -132,6 +157,9 @@ function Row({ account: a }: { account: Previewed }) {
     a.confirmed ? t("admin.auto.confirmed") : null,
     ...a.shared.map((kind) => t(SHARED[kind])),
     t(a.opened_after ? "admin.auto.openedAfter" : "admin.auto.openedBefore", { when: formatDateTime(a.created_at) }),
+    a.match.first_penalised_at === a.match.since
+      ? null
+      : t("admin.auto.firstPenalised", { name: a.match.username, when: formatDateTime(a.match.first_penalised_at) }),
     a.reporter_count > 0 ? t("admin.auto.reporters", { count: a.reporter_count }) : null,
     a.dislike_count > 0 ? t("admin.auto.dislikes", { count: a.dislike_count }) : null,
     a.warned_at ? t("admin.auto.warned", { when: formatDateTime(a.warned_at) }) : null,

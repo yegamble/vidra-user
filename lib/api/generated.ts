@@ -7273,7 +7273,7 @@ export interface paths {
         };
         /**
          * Whom automatic restrictions would affect (admin or moderator)
-         * @description Report only: nothing applies these restrictions, and asking changes nothing. Lists the accounts in use that look like a banned or suspended person coming back. `very_strong`: staff confirmed the match, or the account was opened after the penalty on a device at most 5 accounts use and on the same address or network. `moderate`: any other shared device, until 30 days pass without an upheld report, a warning or a suspension. `weak`: anything less, but only when in the last 90 days 3 people reported the account or its content, 10 people disliked its videos and fewer liked them, or staff warned or suspended it. Pairs staff dismissed are left out. Staff accounts are never listed or counted, whoever asks, and an account closed without a recorded ban is not treated as banned. At most 100 accounts are listed; the counts cover all. Every lookup is written to the audit log, and nothing is returned when that fails.
+         * @description Report only: nothing applies these restrictions, and asking changes nothing. Lists the accounts in use that look like a banned or suspended person coming back. `very_strong`: staff confirmed the match, or the account was opened after the first penalty on a device at most 5 accounts use and on the same address or network. `moderate`: any other shared device, until 30 days pass without an upheld report, a warning or a suspension. `weak`: anything less, but only when in the last 90 days 3 people reported the account or its content, 10 people disliked its videos and fewer liked them, or staff warned or suspended it. Pairs staff dismissed are left out. Staff accounts are never listed or counted, whoever asks, and an account closed without a recorded ban is not treated as banned. At most 100 accounts are listed; the counts cover all. Every lookup is written to the audit log, and nothing is returned when that fails.
          */
         get: operations["previewRestrictions"];
         put?: never;
@@ -10591,8 +10591,16 @@ export interface components {
             username: string;
             /** @enum {string} */
             penalty: "ban" | "suspension";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When this penalty began.
+             */
             since: string;
+            /**
+             * Format: date-time
+             * @description When the first of an unbroken run of penalties began: a suspension can be extended or turned into a ban.
+             */
+            first_penalised_at: string;
         };
         /** @description An account automatic restrictions would affect. Staff only; carries no email address. */
         PreviewedAccount: {
@@ -10612,7 +10620,7 @@ export interface components {
             match_count: number;
             /** @description Staff decided the two are the same person. */
             confirmed: boolean;
-            /** @description The account was opened after the penalty. */
+            /** @description The account was opened after `first_penalised_at`. */
             opened_after: boolean;
             /** @description What the two have in common. Can be empty when staff confirmed the match. */
             shared: ("device" | "address" | "network")[];
@@ -10633,7 +10641,7 @@ export interface components {
             warned_at: string | null;
             /**
              * Format: date-time
-             * @description When a moderate match would be forgiven. Null for the other tiers.
+             * @description When a moderate match would be forgiven. With enough recent trouble it then becomes `weak` instead. Null for the other tiers.
              */
             lapses_at: string | null;
         };
