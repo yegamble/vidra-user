@@ -7273,7 +7273,7 @@ export interface paths {
         };
         /**
          * Whom automatic restrictions would affect (admin or moderator)
-         * @description Report only: nothing applies these restrictions, and asking changes nothing. Lists the accounts in use that look like a banned or suspended person coming back. `very_strong`: staff confirmed the match, or the account was opened after the penalty on a device at most 5 accounts use and on the same address or network. `moderate`: any other shared device, or an address at most 5 accounts use, until 30 days pass without new trouble. `weak`: anything less, but only when in the last 90 days 3 people reported the account or its content, 10 people disliked its videos and fewer liked them, or staff warned or suspended it. Pairs staff dismissed are left out. Staff accounts are never listed or counted, whoever asks, and an account closed without a recorded ban is not treated as banned. At most 100 accounts are listed; the counts cover all. Every lookup is written to the audit log, and nothing is returned when that fails.
+         * @description Report only: nothing applies these restrictions, and asking changes nothing. Lists the accounts in use that look like a banned or suspended person coming back. `very_strong`: staff confirmed the match, or the account was opened after the penalty on a device at most 5 accounts use and on the same address or network. `moderate`: any other shared device, until 30 days pass without an upheld report, a warning or a suspension. `weak`: anything less, but only when in the last 90 days 3 people reported the account or its content, 10 people disliked its videos and fewer liked them, or staff warned or suspended it. Pairs staff dismissed are left out. Staff accounts are never listed or counted, whoever asks, and an account closed without a recorded ban is not treated as banned. At most 100 accounts are listed; the counts cover all. Every lookup is written to the audit log, and nothing is returned when that fails.
          */
         get: operations["previewRestrictions"];
         put?: never;
@@ -10618,7 +10618,7 @@ export interface components {
             shared: ("device" | "address" | "network")[];
             /**
              * Format: int64
-             * @description People who reported the account or its content in the last 90 days; rejected reports are left out.
+             * @description Other people who reported the account or its content in the last 90 days, a remote server counting as one. Rejected reports, and those on content deleted since, are left out.
              */
             reporter_count: number;
             /**
@@ -10628,7 +10628,7 @@ export interface components {
             dislike_count: number;
             /**
              * Format: date-time
-             * @description The latest warning or suspension staff did not withdraw.
+             * @description The latest warning, or the end of the latest suspension; withdrawn ones are left out.
              */
             warned_at: string | null;
             /**

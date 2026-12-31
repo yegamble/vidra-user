@@ -50,7 +50,7 @@ describe("RestrictionPreview", () => {
     r.getByText("Same wider network");
     r.getByText(/^Opened after that/);
     r.getByText(/^Would hide their comments/);
-    expect(r.queryByText(/Reported by|disliked|warned|Forgiven|Also matches|marked them/)).toBeNull();
+    expect(r.queryByText(/Reported by|disliked|Last warning|Forgiven|Also matches|marked them/)).toBeNull();
     expect(r.getByRole("link", { name: "Investigate: again" }).getAttribute("href")).toBe("/moderation/investigate/u1");
   });
 
@@ -70,7 +70,7 @@ describe("RestrictionPreview", () => {
     const weak = await row("@loud");
     weak.getByText("Reported by 3 people in the last 90 days");
     weak.getByText("Videos disliked by 1 person in the last 90 days");
-    weak.getByText(/^Last warned or suspended/);
+    weak.getByText(/^Last warning, or end of a suspension/);
     (await row("@sure")).getByText("Staff marked them as the same person");
   });
 
