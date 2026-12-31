@@ -69,6 +69,7 @@ function Loader() {
 
 function Result({ data, onData }: { data: Preview; onData: (next: Preview) => void }) {
   const t = useT();
+  const { formatDateTime } = useFormat();
   const [refresh, setRefresh] = useState<{ busy: boolean; said: string; error: string | null }>({ busy: false, said: "", error: null });
 
   // The page stays up meanwhile, so the button just pressed keeps focus.
@@ -77,7 +78,7 @@ function Result({ data, onData }: { data: Preview; onData: (next: Preview) => vo
     setRefresh({ busy: true, said: t("admin.auto.loading"), error: null });
     try {
       onData(await api.previewRestrictions());
-      setRefresh({ busy: false, said: t("admin.auto.refreshed"), error: null });
+      setRefresh({ busy: false, said: t("admin.auto.refreshed", { when: formatDateTime(new Date().toISOString()) }), error: null });
     } catch (err) {
       setRefresh({ busy: false, said: "", error: errorMessage(err, t("admin.auto.loadError")) });
     }

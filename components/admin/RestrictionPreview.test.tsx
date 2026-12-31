@@ -53,9 +53,9 @@ describe("RestrictionPreview", () => {
     r.getByText(/^Looks like @gone, banned Dec 3, 2026/);
     r.getByText("Same device");
     r.getByText("Same wider network");
-    r.getByText(/^Opened after the first penalty, Dec 5, 2026/);
+    r.getByText(/^Opened after that began, Dec 5, 2026/);
     r.getByText(/^Would hide their comments/);
-    expect(r.queryByText(/Reported by|disliked|Last warning|stops counting|first suspended|Also matches|marked them/)).toBeNull();
+    expect(r.queryByText(/Reported by|disliked|Last warning|stops counting|without a break|Also matches|marked them/)).toBeNull();
     expect(r.getByRole("link", { name: "Investigate: again" }).getAttribute("href")).toBe("/moderation/investigate/u1");
   });
 
@@ -70,8 +70,8 @@ describe("RestrictionPreview", () => {
     render(<RestrictionPreview />);
     const moderate = await row("@again");
     moderate.getByText(/@gone, suspended Dec 3, 2026.* Also matches 2 other penalised accounts\./);
-    moderate.getByText(/^Already existed at the first penalty, opened Dec 5, 2026/);
-    moderate.getByText(/^@gone was first suspended Dec 1, 2026/);
+    moderate.getByText(/^Already existed when that began, opened Dec 5, 2026/);
+    moderate.getByText(/^@gone has been suspended or banned without a break since Dec 1, 2026/);
     moderate.getByText(/^Would send their uploads to staff for review\. The match alone stops counting on Dec 28, 2026/);
     const weak = await row("@loud");
     weak.getByText("Reported by 3 people in the last 90 days");
@@ -113,7 +113,7 @@ describe("RestrictionPreview", () => {
     expect(previewRestrictions).toHaveBeenCalledTimes(3);
     // The button stays, with the focus, and what happened is said.
     expect(document.activeElement).toBe(again);
-    await screen.findByText("Checked just now.");
+    await screen.findByText(/^Checked .*\d/);
     previewRestrictions.mockRejectedValueOnce(new Error("x"));
     fireEvent.click(again);
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not run the checks."));
