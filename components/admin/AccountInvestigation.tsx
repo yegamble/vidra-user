@@ -216,40 +216,38 @@ const REPORTED: Record<Investigation["upheld_reports"][number]["target_type"], P
   message: "admin.investigate.reported.message",
 };
 
+type Upheld = Investigation["upheld_reports"][number];
+
 /** What the account was reported for. Core keeps this when the content is deleted. */
 function UpheldReports({ data }: { data: Investigation }) {
   const t = useT();
-  const { formatDateTime } = useFormat();
   const headingId = useId();
-  const { upheld_reports: reports, upheld_report_total: total, recent_reporter_count: recent } = data;
+  const [removed, setRemoved] = useState<string[]>([]);
+  const recent = data.recent_reporter_count;
+  const reports = data.upheld_reports.filter((r) => !removed.includes(r.report_id));
+  const total = data.upheld_report_total - removed.length;
   return (
     <section aria-labelledby={headingId} className="rounded-2xl bg-surface-muted p-4">
-      <h2 id={headingId} className="text-[13.5px] font-semibold text-fg">
+      <h2 id={headingId} tabIndex={-1} className="focus-ring rounded text-[13.5px] font-semibold text-fg">
         {t("admin.investigate.reports")}
       </h2>
       <p className="mt-2 text-[13px] text-fg-muted">
-        {recent > 0 ? t("admin.auto.reporters", { count: recent }) : t("admin.investigate.noReporters")}
+        {recent > 0 ? t("admin.investigate.reporters", { count: recent }) : t("admin.investigate.noReporters")}
       </p>
-      {reports.length === 0 ? (
+      {total === 0 ? (
         <p className="mt-1 text-[13px] text-fg-muted">{t("admin.investigate.noUpheld")}</p>
       ) : (
         <ul className="mt-2 divide-y divide-border-subtle">
-          {reports.map((r, i) => (
-            <li key={i} className="py-2.5 text-[13px] text-fg-muted">
-              <p className="font-semibold break-words text-fg">
-                {[t(REPORTED[r.target_type]), ...r.predefined_reasons.map(reasonLabel)].join(" · ")}
-              </p>
-              <p>{t("admin.investigate.upheldAt", { reported: formatDateTime(r.reported_at), upheld: formatDateTime(r.upheld_at) })}</p>
-              {r.report_id ? (
-                <Link
-                  href={`/moderation/reports/${r.report_id}`}
-                  className="focus-ring rounded font-medium text-accent-text hover:underline"
-                >
-                  {t("admin.investigate.openReport")}
-                </Link>
-              ) : (
-                <p>{t("admin.investigate.contentGone")}</p>
-              )}
+          {reports.map((r) => (
+            <li key={r.report_id} className="py-2.5 text-[13px] text-fg-muted">
+              <UpheldRow
+                report={r}
+                onRemoved={() => {
+                  setRemoved((ids) => [...ids, r.report_id]);
+                  // The button that had focus goes with the row.
+                  document.getElementById(headingId)?.focus();
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -257,7 +255,67 @@ function UpheldReports({ data }: { data: Investigation }) {
       {total > reports.length ? (
         <p className="mt-2 text-[12.5px] text-fg-muted">{t("admin.investigate.truncated", { shown: reports.length, total })}</p>
       ) : null}
+      <p role="status" className="sr-only">
+        {removed.length > 0 ? t("admin.investigate.removed") : null}
+      </p>
     </section>
+  );
+}
+
+function UpheldRow({ report: r, onRemoved }: { report: Upheld; onRemoved: () => void }) {
+  const t = useT();
+  const { formatDateTime } = useFormat();
+  const { user: viewer } = useSession();
+  const [step, setStep] = useState<"idle" | "confirm" | "removing">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    if (step === "idle") return setStep("confirm");
+    if (step === "removing") return;
+    setStep("removing");
+    setError(null);
+    try {
+      await api.deleteReport(r.report_id);
+      onRemoved();
+    } catch (err) {
+      setError(errorMessage(err, t("admin.investigate.removeError")));
+      setStep("idle");
+    }
+  }
+
+  return (
+    <>
+      <p className="font-semibold break-words text-fg">
+        {[t(REPORTED[r.target_type]), ...r.predefined_reasons.map(reasonLabel)].join(" · ")}
+      </p>
+      <p>{t("admin.investigate.upheldAt", { reported: formatDateTime(r.reported_at), upheld: formatDateTime(r.upheld_at) })}</p>
+      {r.report_exists ? (
+        <Link href={`/moderation/reports/${r.report_id}`} className="focus-ring rounded font-medium text-accent-text hover:underline">
+          {t("admin.investigate.openReport")}
+        </Link>
+      ) : (
+        <p>{t("admin.investigate.contentGone")}</p>
+      )}
+      {/* A report that still exists is corrected where it was decided. */}
+      {!r.report_exists && viewer?.role === "admin" ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {step === "idle" ? null : <span role="status">{t("admin.investigate.removeConfirm")}</span>}
+          <Button size="sm" variant="secondary" aria-disabled={step === "removing"} onClick={() => void remove()}>
+            {t(step === "idle" ? "admin.investigate.remove" : "admin.queue.confirm")}
+          </Button>
+          {step === "confirm" ? (
+            <Button size="sm" variant="ghost" onClick={() => setStep("idle")}>
+              {t("common.cancel")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-1 text-danger">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }
 

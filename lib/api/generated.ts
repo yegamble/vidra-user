@@ -3955,7 +3955,7 @@ export interface paths {
         post?: never;
         /**
          * Hard-delete a report
-         * @description Permanently removes a report row (admin purge). Restricted to admins — moderators resolve reports but cannot delete them. Idempotent like the other admin deletes: deleting an unknown or already-deleted report still returns 204. Notifications referencing the report are removed with it. Audited as moderation.report.delete.
+         * @description Permanently removes a report row (admin purge). Restricted to admins — moderators resolve reports but cannot delete them. Idempotent like the other admin deletes: deleting an unknown or already-deleted report still returns 204. Notifications referencing the report are removed with it, and so is what it left on the reported account's record, even when the report itself went earlier along with what it was about. Audited as moderation.report.delete.
          */
         delete: operations["deleteReport"];
         options?: never;
@@ -7253,7 +7253,7 @@ export interface paths {
         };
         /**
          * Accounts that seem to belong to the same person (admin or moderator)
-         * @description The devices the account signed in from, and the other accounts seen on the same device, address or network, with how strong each link is and what staff decided about it. Links are evidence for a person to weigh, not proof: households, offices and VPNs share addresses. No address, cookie or stored code is ever returned. An address or network more than 50 accounts share is left out and counted in `too_common_count`. At most 100 accounts are returned; `linked_total` counts them all. Moderators may look up only ordinary accounts and are shown only ordinary accounts (`includes_staff` is false). Every lookup is written to the audit log, and nothing is returned when that fails.
+         * @description The devices the account signed in from, and the other accounts seen on the same device, address or network, with how strong each link is and what staff decided about it; also the reports about the account that staff accepted. Links are evidence for a person to weigh, not proof: households, offices and VPNs share addresses. No address, cookie or stored code is ever returned. An address or network more than 50 accounts share is left out and counted in `too_common_count`. At most 100 accounts are returned; `linked_total` counts them all. Moderators may look up only ordinary accounts and are shown only ordinary accounts (`includes_staff` is false). Every lookup is written to the audit log, and nothing is returned when that fails.
          */
         get: operations["investigateAccount"];
         put?: never;
@@ -10598,12 +10598,14 @@ export interface components {
         UpheldReport: {
             /**
              * Format: uuid
-             * @description Null once the report was deleted along with what it was about.
+             * @description Deleting this report (`deleteReport`) also takes it off the account's record, whether or not it still exists.
              */
-            report_id: string | null;
+            report_id: string;
+            /** @description False once the report was deleted along with what it was about. */
+            report_exists: boolean;
             /** @enum {string} */
             target_type: "video" | "comment" | "account" | "message";
-            predefined_reasons: string[];
+            predefined_reasons: components["schemas"]["ReportReason"][];
             /** Format: date-time */
             reported_at: string;
             /** Format: date-time */
