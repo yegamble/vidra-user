@@ -8,13 +8,16 @@ const mocks = vi.hoisted(() => ({
   investigateAccount: vi.fn(),
   reviewAccountLink: vi.fn(),
   clearAccountLinkReview: vi.fn(),
+  deleteReport: vi.fn(),
   listAccountSanctions: vi.fn(),
   createAccountSanction: vi.fn(),
 }));
 
+const viewer = vi.hoisted(() => ({ username: "mo", role: "moderator" }));
+
 vi.mock("next/navigation", async () => (await import("@/lib/test-navigation")).navigationMock);
 vi.mock("@/components/RoleGate", () => ({ RoleGate: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock("@/components/auth/AuthProvider", () => ({ useSession: () => ({ user: { username: "mo", role: "moderator" } }) }));
+vi.mock("@/components/auth/AuthProvider", () => ({ useSession: () => ({ user: viewer }) }));
 vi.mock("@/lib/api", () => ({
   api: mocks,
   ApiError: class ApiError extends Error {
@@ -44,10 +47,13 @@ const banned = {
 };
 const answer = (over: object = {}) => ({
   account: account(), devices: [{ label: "Chrome on macOS", first_seen_at: AT, last_seen_at: AT }],
-  recorded_count: 5, too_common_count: 0, linked: [banned], linked_total: 1, includes_staff: true, ...over,
+  recorded_count: 5, too_common_count: 0, linked: [banned], linked_total: 1, includes_staff: true,
+  upheld_reports: [], upheld_report_total: 0, recent_reporter_count: 0, ...over,
 });
 
 beforeEach(() => {
+  viewer.role = "moderator";
+  mocks.deleteReport.mockReset();
   mocks.investigateAccount.mockReset().mockResolvedValue(answer());
   mocks.reviewAccountLink.mockReset().mockResolvedValue(undefined);
   mocks.clearAccountLinkReview.mockReset().mockResolvedValue(undefined);
@@ -56,6 +62,66 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AccountInvestigation", () => {
+  it("lists upheld reports, also when what was reported is gone", async () => {
+    const report = { target_type: "video", predefined_reasons: ["spamOrMisleading"], reported_at: AT, upheld_at: AT };
+    mocks.investigateAccount.mockResolvedValue(
+      answer({
+        upheld_reports: [{ ...report, report_id: "r1", report_exists: true }, { ...report, target_type: "comment", predefined_reasons: [], report_id: "r2", report_exists: false }],
+        upheld_report_total: 60,
+        recent_reporter_count: 2,
+      }),
+    );
+    render(<AccountInvestigation userId="u1" />);
+    const box = within(await screen.findByRole("region", { name: "Upheld reports" }));
+    box.getByText("Video · Spam or misleading");
+    box.getByText("Comment");
+    box.getByText("Reported by 2 people in the last 90 days, not counting rejected reports.");
+    box.getByText("Showing the first 2 of 60.");
+    expect(box.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/moderation/reports/r1"]);
+    box.getByText("What was reported has since been deleted.");
+    // Only an administrator can take one off the record.
+    expect(box.queryByRole("button")).toBeNull();
+  });
+
+  it("lets an administrator take a mistake off the record, once confirmed", async () => {
+    viewer.role = "admin";
+    mocks.deleteReport.mockRejectedValueOnce(new Error("x")).mockResolvedValue(undefined);
+    const report = { target_type: "video", predefined_reasons: [], reported_at: AT, upheld_at: AT };
+    mocks.investigateAccount.mockResolvedValue(
+      answer({
+        upheld_reports: [{ ...report, report_id: "r1", report_exists: true }, { ...report, target_type: "comment", report_id: "r2", report_exists: false }],
+        upheld_report_total: 2,
+      }),
+    );
+    render(<AccountInvestigation userId="u1" />);
+    const box = within(await screen.findByRole("region", { name: "Upheld reports" }));
+    const press = (name: string | RegExp) => fireEvent.click(box.getByRole("button", { name }));
+    const REMOVE = /^Remove from record: Comment/;
+    press(REMOVE);
+    // A held Enter lands on Cancel, and cancelling hands the focus back.
+    expect(document.activeElement).toBe(box.getByRole("button", { name: "Cancel" }));
+    press("Cancel");
+    expect(document.activeElement).toBe(box.getByRole("button", { name: REMOVE }));
+    press(REMOVE);
+    expect(mocks.deleteReport).not.toHaveBeenCalled();
+    press("Confirm");
+    await box.findByText("Could not remove this from the record.");
+    press(REMOVE);
+    press("Confirm");
+    await box.findByText("Removed from the record.");
+    expect(mocks.deleteReport).toHaveBeenLastCalledWith("r2");
+    expect(box.queryByText("Comment")).toBeNull();
+    box.getByText("Video");
+    expect(document.activeElement).toBe(box.getByRole("heading"));
+  });
+
+  it("says so when nothing was reported", async () => {
+    render(<AccountInvestigation userId="u1" />);
+    const box = within(await screen.findByRole("region", { name: "Upheld reports" }));
+    box.getByText("Staff have not upheld any report about this account.");
+    box.getByText("No reports from other people in the last 90 days, not counting rejected ones.");
+  });
+
   it("shows who is linked, how strongly and why", async () => {
     render(<AccountInvestigation userId="u1" />);
     const link = await screen.findByRole("link", { name: "@vic" });
