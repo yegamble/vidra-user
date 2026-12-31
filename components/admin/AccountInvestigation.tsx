@@ -268,9 +268,14 @@ function UpheldRow({ report: r, onRemoved }: { report: Upheld; onRemoved: () => 
   const { user: viewer } = useSession();
   const [step, setStep] = useState<"idle" | "confirm" | "removing">("idle");
   const [error, setError] = useState<string | null>(null);
+  const questionId = useId();
+
+  const what = [t(REPORTED[r.target_type]), ...r.predefined_reasons.map(reasonLabel)].join(" · ");
+  // Each button goes when pressed: hand its focus to the one that replaces it, and
+  // to Cancel rather than Confirm, so a held key cannot answer the question.
+  const [asked, setAsked] = useState(false);
 
   async function remove() {
-    if (step === "idle") return setStep("confirm");
     if (step === "removing") return;
     setStep("removing");
     setError(null);
@@ -286,7 +291,7 @@ function UpheldRow({ report: r, onRemoved }: { report: Upheld; onRemoved: () => 
   return (
     <>
       <p className="font-semibold break-words text-fg">
-        {[t(REPORTED[r.target_type]), ...r.predefined_reasons.map(reasonLabel)].join(" · ")}
+        {what}
       </p>
       <p>{t("admin.investigate.upheldAt", { reported: formatDateTime(r.reported_at), upheld: formatDateTime(r.upheld_at) })}</p>
       {r.report_exists ? (
@@ -299,15 +304,39 @@ function UpheldRow({ report: r, onRemoved }: { report: Upheld; onRemoved: () => 
       {/* A report that still exists is corrected where it was decided. */}
       {!r.report_exists && viewer?.role === "admin" ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          {step === "idle" ? null : <span role="status">{t("admin.investigate.removeConfirm")}</span>}
-          <Button size="sm" variant="secondary" aria-disabled={step === "removing"} onClick={() => void remove()}>
-            {t(step === "idle" ? "admin.investigate.remove" : "admin.queue.confirm")}
-          </Button>
-          {step === "confirm" ? (
-            <Button size="sm" variant="ghost" onClick={() => setStep("idle")}>
-              {t("common.cancel")}
+          {step === "idle" ? (
+            <Button
+              key="remove"
+              autoFocus={asked}
+              size="sm"
+              variant="secondary"
+              aria-label={`${t("admin.investigate.remove")}: ${what}, ${formatDateTime(r.reported_at)}`}
+              onClick={() => {
+                setAsked(true);
+                setStep("confirm");
+              }}
+            >
+              {t("admin.investigate.remove")}
             </Button>
-          ) : null}
+          ) : (
+            <>
+              <p id={questionId}>{t("admin.investigate.removeConfirm")}</p>
+              <Button
+                key="cancel"
+                autoFocus
+                size="sm"
+                variant="ghost"
+                aria-describedby={questionId}
+                aria-disabled={step === "removing"}
+                onClick={() => (step === "confirm" ? setStep("idle") : undefined)}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button key="confirm" size="sm" variant="secondary" aria-disabled={step === "removing"} onClick={() => void remove()}>
+                {t("admin.queue.confirm")}
+              </Button>
+            </>
+          )}
         </div>
       ) : null}
       {error ? (

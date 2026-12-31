@@ -95,14 +95,18 @@ describe("AccountInvestigation", () => {
     );
     render(<AccountInvestigation userId="u1" />);
     const box = within(await screen.findByRole("region", { name: "Upheld reports" }));
-    const press = (name: string) => fireEvent.click(box.getByRole("button", { name }));
-    press("Remove from record");
+    const press = (name: string | RegExp) => fireEvent.click(box.getByRole("button", { name }));
+    const REMOVE = /^Remove from record: Comment/;
+    press(REMOVE);
+    // A held Enter lands on Cancel, and cancelling hands the focus back.
+    expect(document.activeElement).toBe(box.getByRole("button", { name: "Cancel" }));
     press("Cancel");
-    press("Remove from record");
+    expect(document.activeElement).toBe(box.getByRole("button", { name: REMOVE }));
+    press(REMOVE);
     expect(mocks.deleteReport).not.toHaveBeenCalled();
     press("Confirm");
     await box.findByText("Could not remove this from the record.");
-    press("Remove from record");
+    press(REMOVE);
     press("Confirm");
     await box.findByText("Removed from the record.");
     expect(mocks.deleteReport).toHaveBeenLastCalledWith("r2");
