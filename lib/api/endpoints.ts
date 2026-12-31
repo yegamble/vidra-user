@@ -204,6 +204,7 @@ import type {
   ResolveReportRequest,
   UnreadCountResponse,
   AccountInvestigation,
+  RestrictionPreview,
   AccountSanction,
   AppealListResponse,
   CreateAccountSanctionRequest,
@@ -2685,6 +2686,9 @@ export const api = {
   /** Accounts that seem to belong to the same person (staff only). Each call is audited. */
   investigateAccount: (id: string, signal?: AbortSignal) =>
     apiRequest<AccountInvestigation>(`/api/v1/admin/users/${encodeURIComponent(id)}/investigation`, { signal }),
+  /** Whom automatic restrictions would affect. Report only; each call is audited. */
+  previewRestrictions: (signal?: AbortSignal) =>
+    apiRequest<RestrictionPreview>("/api/v1/admin/restriction-preview", { signal }),
 
   /** Record whether two accounts are the same person (staff only). */
   reviewAccountLink: (id: string, otherId: string, verdict: "confirmed" | "dismissed") =>

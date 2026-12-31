@@ -18,6 +18,7 @@ import {
   ShieldIcon,
   SlashCircleIcon,
   UserIcon,
+  UsersIcon,
   VideoIcon,
 } from "@/components/icons";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -38,6 +39,7 @@ type Section = { href: string; labelKey: PlainMessageKey; icon: ReactNode };
 const SECTIONS: Section[] = [
   { href: "/moderation", labelKey: "admin.modNav.queues", icon: <ShieldIcon size={18} /> },
   { href: "/moderation/appeals", labelKey: "admin.modNav.appeals", icon: <MessageCircleIcon size={18} /> },
+  { href: "/moderation/automatic", labelKey: "admin.modNav.automatic", icon: <UsersIcon size={18} /> },
   { href: "/moderation/quarantine", labelKey: "admin.modNav.quarantine", icon: <LockIcon size={18} /> },
   { href: "/moderation/blocked", labelKey: "admin.modNav.blocked", icon: <SlashCircleIcon size={18} /> },
   { href: "/moderation/videos", labelKey: "admin.modNav.content", icon: <VideoIcon size={18} /> },

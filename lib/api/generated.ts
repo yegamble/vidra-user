@@ -7264,6 +7264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restriction-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom automatic restrictions would affect (admin or moderator)
+         * @description Report only: nothing applies these restrictions, and asking changes nothing. Lists the accounts in use that look like a banned or suspended person coming back. `very_strong`: staff confirmed the match, or the account was opened after the penalty on a device at most 5 accounts use and on the same address or network. `moderate`: any other shared device, or an address at most 5 accounts use, until 30 days pass without new trouble. `weak`: anything less, but only when in the last 90 days 3 people reported the account or its content, 10 people disliked its videos and fewer liked them, or staff warned or suspended it. Pairs staff dismissed are left out. Staff accounts are never listed or counted, whoever asks, and an account closed without a recorded ban is not treated as banned. At most 100 accounts are listed; the counts cover all. Every lookup is written to the audit log, and nothing is returned when that fails.
+         */
+        get: operations["previewRestrictions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/links/{otherId}": {
         parameters: {
             query?: never;
@@ -10564,6 +10584,87 @@ export interface components {
             linked_total: number;
             /** @description False when staff accounts were left out because the caller is a moderator. */
             includes_staff: boolean;
+        };
+        PenalisedAccount: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            /** @enum {string} */
+            penalty: "ban" | "suspension";
+            /** Format: date-time */
+            since: string;
+        };
+        /** @description An account automatic restrictions would affect. Staff only; carries no email address. */
+        PreviewedAccount: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            display_name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            tier: "very_strong" | "moderate" | "weak";
+            match: components["schemas"]["PenalisedAccount"];
+            /**
+             * Format: int64
+             * @description How many banned or suspended accounts it matches, `match` included.
+             */
+            match_count: number;
+            /** @description Staff decided the two are the same person. */
+            confirmed: boolean;
+            /** @description The account was opened after the penalty. */
+            opened_after: boolean;
+            /** @description What the two have in common. Can be empty when staff confirmed the match. */
+            shared: ("device" | "address" | "network")[];
+            /**
+             * Format: int64
+             * @description People who reported the account or its content in the last 90 days; rejected reports are left out.
+             */
+            reporter_count: number;
+            /**
+             * Format: int64
+             * @description People who disliked its videos in the last 90 days.
+             */
+            dislike_count: number;
+            /**
+             * Format: date-time
+             * @description The latest warning or suspension staff did not withdraw.
+             */
+            warned_at: string | null;
+            /**
+             * Format: date-time
+             * @description When a moderate match would be forgiven. Null for the other tiers.
+             */
+            lapses_at: string | null;
+        };
+        RestrictionPreview: {
+            /**
+             * Format: int64
+             * @description Accounts banned or suspended now.
+             */
+            penalised_count: number;
+            /**
+             * Format: int64
+             * @description How many of those have a device, address or network recorded to compare with.
+             */
+            comparable_count: number;
+            /** Format: int64 */
+            very_strong_count: number;
+            /** Format: int64 */
+            moderate_count: number;
+            /** Format: int64 */
+            weak_count: number;
+            /**
+             * Format: int64
+             * @description Moderate matches already forgiven.
+             */
+            lapsed_count: number;
+            /**
+             * Format: int64
+             * @description Weak matches without enough trouble to act on.
+             */
+            waiting_count: number;
+            accounts: components["schemas"]["PreviewedAccount"][];
         };
         ReviewAccountLinkRequest: {
             /** @enum {string} */
@@ -35916,6 +36017,53 @@ export interface operations {
             };
             /** @description The account was deleted. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lookup could not be recorded, so nothing was returned. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    previewRestrictions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whom each tier would affect now, strongest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestrictionPreview"];
+                };
+            };
+            /** @description Missing, invalid, or expired token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is not staff. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

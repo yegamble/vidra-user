@@ -64,6 +64,7 @@ describe("ModerationSectionNav", () => {
     for (const href of [
       "/moderation",
       "/moderation/appeals",
+      "/moderation/automatic",
       "/moderation/quarantine",
       "/moderation/blocked",
       "/moderation/videos",
