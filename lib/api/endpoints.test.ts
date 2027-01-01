@@ -845,6 +845,16 @@ describe("api endpoints", () => {
     expect(calledUrl()).toBe("http://localhost:8080/api/v1/admin/reports?status=open&reason=privacy");
   });
 
+  it("sends the chosen categories with every kind of report", async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }));
+    await api.reportComment("x", "bad", ["spamOrMisleading"]);
+    await api.reportAccount("x", "bad", ["spamOrMisleading"]);
+    await api.reportMessage("x", "bad", ["spamOrMisleading"]);
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string))).toEqual(
+      Array(3).fill({ reason: "bad", reasons: ["spamOrMisleading"] }),
+    );
+  });
+
   it("reportComment POSTs the reason to the comment report endpoint", async () => {
     await api.reportComment("c1", "abuse");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

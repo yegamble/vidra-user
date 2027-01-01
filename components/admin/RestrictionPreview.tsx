@@ -91,12 +91,15 @@ function Result({ data, onData }: { data: Preview; onData: (next: Preview) => vo
     weak: data.weak_count,
   };
   const total = count.very_strong + count.moderate + count.weak;
+  // Missing from a core older than this page.
+  const spammers = data.severe_spam_accounts ?? [];
+  const spamCount = data.severe_spam_count ?? 0;
   const unknown = data.penalised_count - data.comparable_count;
 
   return (
     <>
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile variant="danger" label="admin.auto.spam.label" count={data.severe_spam_count} would="admin.auto.spam.would" rule="admin.auto.spam.rule" />
+        <Tile variant="danger" label="admin.auto.spam.label" count={spamCount} would="admin.auto.spam.would" rule="admin.auto.spam.rule" />
         {TIERS.map((x) => (
           <Tile key={x.tier} variant={x.variant} label={x.label} count={count[x.tier]} would={x.would} rule={x.rule} />
         ))}
@@ -123,25 +126,25 @@ function Result({ data, onData }: { data: Preview; onData: (next: Preview) => vo
           ) : null}
         </div>
       </div>
-      {data.severe_spam_accounts.length > 0 ? (
+      {spammers.length > 0 ? (
         <ul aria-label={t("admin.auto.spam.list")} className="mb-3 flex flex-col gap-3">
-          {data.severe_spam_accounts.map((a) => (
+          {spammers.map((a) => (
             <li key={a.id}>
               <SpamRow account={a} />
             </li>
           ))}
         </ul>
       ) : null}
-      {data.severe_spam_count > data.severe_spam_accounts.length ? (
+      {spamCount > spammers.length ? (
         <p className="mb-3 px-1 text-[12.5px] text-fg-muted">
-          {t("admin.auto.spam.truncated", { shown: data.severe_spam_accounts.length, total: data.severe_spam_count })}
+          {t("admin.auto.spam.truncated", { shown: spammers.length, total: spamCount })}
         </p>
       ) : null}
-      {total + data.severe_spam_count === 0 ? (
+      {total + spamCount === 0 ? (
         <EmptyState icon={<ShieldIcon size={24} />} title={t("admin.auto.empty")} message={t("admin.auto.emptyMessage")} />
       ) : null}
       {data.accounts.length > 0 ? (
-        <ul className="flex flex-col gap-3">
+        <ul aria-label={t("admin.auto.matches")} className="flex flex-col gap-3">
           {data.accounts.map((a) => (
             <li key={a.id}>
               <Row account={a} />

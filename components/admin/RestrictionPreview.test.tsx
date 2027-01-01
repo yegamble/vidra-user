@@ -86,13 +86,19 @@ describe("RestrictionPreview", () => {
     render(<RestrictionPreview />);
     const r = await row("@buy");
     r.getByText("Severe spammer");
-    r.getByText("3 different people reported them for spam, and staff accepted it.");
+    r.getByText("3 different people marked reports about them as spam, and staff accepted those reports.");
     r.getByText(/^4 accepted reports in the last 30 days, the latest filed Dec 20, 2026/);
     r.getByText(/^Account opened Dec 2, 2026/);
     r.getByText("Would ask a moderator to confirm a suspension.");
     expect(r.getByRole("link", { name: "Investigate: buy" }).getAttribute("href")).toBe("/moderation/investigate/u9");
     screen.getByText("Showing the first 1 of 120 severe spammers.");
     expect(screen.queryByText("Nobody would be restricted")).toBeNull();
+  });
+
+  it("still works with a core that does not know about spam yet", async () => {
+    previewRestrictions.mockResolvedValue(answer({ severe_spam_count: undefined, severe_spam_accounts: undefined }));
+    render(<RestrictionPreview />);
+    await row("@again");
   });
 
   it("says what was left out", async () => {
