@@ -13,7 +13,8 @@ vi.mock("@/lib/api", () => ({
     getVideoDownloads: mocks.getVideoDownloads,
     prepareVideoDownload: mocks.prepareVideoDownload,
   },
-  errorMessage: (_error: unknown, fallback: string) => fallback,
+  errorMessage: (error: { status?: number }, fallback: string, overrides?: Record<string, string>) =>
+    overrides?.[String(error.status)] ?? fallback,
 }));
 
 // The session in context. null is the shipped default for this file: the
@@ -223,6 +224,16 @@ describe("DownloadDialog", () => {
     expect((screen.getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it("says to try again when the server is busy, and starts nothing", async () => {
+    mocks.prepareVideoDownload.mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 503 }));
+    renderDialog();
+    await screen.findByRole("radio", { name: /2160p/ });
+
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Try again shortly.");
+    expect(mocks.anchorClick).not.toHaveBeenCalled();
   });
 
   it("keeps the dialog open and reports an attachment download failure", async () => {

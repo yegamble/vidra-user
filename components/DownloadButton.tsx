@@ -152,7 +152,7 @@ export function DownloadDialog({
     } catch (err) {
       setError(
         errorMessage(err, "Could not download this file.", {
-          "503": "Another download is still being prepared. Try again when it finishes.",
+          "503": "The server is busy or another download is still being prepared. Try again shortly.",
         }),
       );
     } finally {
