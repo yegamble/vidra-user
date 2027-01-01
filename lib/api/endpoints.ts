@@ -450,16 +450,23 @@ export const api = {
     ),
 
   /**
-   * Fetch one attachment URL returned by getVideoDownloads. The strict prefix
-   * check keeps a compromised response from turning this helper into an
-   * authenticated cross-endpoint request.
+   * Turn one attachment URL returned by getVideoDownloads into a link the
+   * BROWSER can download, after checking the server will serve it. The file must
+   * never pass through this page: a Blob holds the whole video in browser
+   * storage before anything is saved, which fails outright on a nearly full disk
+   * or a large file and shows no progress until the last byte.
+   *
+   * A link cannot carry the bearer token, so the request is authorized by the
+   * httpOnly video-access cookie. That cookie expires with the access token;
+   * when a signed-in caller is refused, one silent refresh renews it. The strict
+   * prefix check keeps a compromised response from sending the viewer elsewhere.
    */
-  fetchVideoDownload: async (
+  prepareVideoDownload: async (
     id: string,
     path: string,
-    token?: string,
+    playbackToken?: string,
     signal?: AbortSignal,
-  ): Promise<Blob> => {
+  ): Promise<string> => {
     const prefix = `/api/v1/videos/${encodeURIComponent(id)}/download/`;
     if (!path.startsWith(prefix) || path.includes("..")) {
       throw new ApiError({
@@ -468,19 +475,24 @@ export const api = {
         message: "the server returned an invalid download URL",
       });
     }
-    const bearer = token ?? getAccessToken();
-    const res = await fetch(`${apiBaseUrl}${path}`, {
-      headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
-      signal,
-    });
-    if (!res.ok) {
+    const url = withPlaybackToken(`${apiBaseUrl}${path}`, playbackToken);
+    // A redirect to the CDN is a yes, and following it here would only add a
+    // cross-origin request whose CORS answer says nothing about the download.
+    const check = () =>
+      fetch(url, { method: "HEAD", credentials: "include", redirect: "manual", signal });
+    const served = (res: Response) => res.ok || res.type === "opaqueredirect";
+    let res = await check();
+    if (!served(res) && [401, 403, 404].includes(res.status) && getAccessToken()) {
+      if (await restoreSession()) res = await check();
+    }
+    if (!served(res)) {
       throw new ApiError({
         status: res.status,
         code: "download_unavailable",
         message: "this download is no longer available",
       });
     }
-    return res.blob();
+    return url;
   },
 
   /**

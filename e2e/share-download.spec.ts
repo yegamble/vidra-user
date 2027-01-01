@@ -107,9 +107,8 @@ test("the embed player honors ?t=", async ({ page }) => {
 
 // The reworked DownloadButton (video thumbnail actions menu) renders only when
 // the instance downloads feature is on, and opens a format-picker dialog fed by
-// GET /videos/{id}/download; the chosen file is fetched with the bearer token
-// (no plain <a href> anymore).
-test("the download dialog offers the original file and fetches it", async ({ page }) => {
+// GET /videos/{id}/download; the browser downloads the chosen file itself.
+test("the download dialog offers the original file and the browser saves it", async ({ page }) => {
   await page.route(/\/api\/v1\/instance$/, (route) =>
     route.fulfill({
       json: {
@@ -136,11 +135,17 @@ test("the download dialog offers the original file and fetches it", async ({ pag
       },
     }),
   );
-  let fetchedOriginal = false;
-  await page.route(/\/api\/v1\/videos\/v1\/download\/original$/, (route) => {
-    fetchedOriginal = true;
-    return route.fulfill({ body: "bytes", contentType: "video/mp4" });
-  });
+  await page.route(/\/api\/v1\/videos\/v1\/download\/original$/, (route) =>
+    route.fulfill({
+      body: "bytes",
+      contentType: "video/mp4",
+      headers: {
+        "access-control-allow-origin": new URL(page.url()).origin,
+        "access-control-allow-credentials": "true",
+        "content-disposition": "attachment; filename=source.mp4",
+      },
+    }),
+  );
 
   await openWatch(page);
   await page.getByRole("button", { name: "More actions" }).click();
@@ -153,9 +158,12 @@ test("the download dialog offers the original file and fetches it", async ({ pag
   await expect(original).toBeVisible();
   await expect(original).toBeChecked();
 
-  // Download fetches the chosen attachment through the authenticated helper.
+  // A real browser download of the server's URL, not a blob built in the page.
+  const saved = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download", exact: true }).click();
-  await expect.poll(() => fetchedOriginal).toBe(true);
+  const download = await saved;
+  expect(download.url()).toMatch(/\/api\/v1\/videos\/v1\/download\/original$/);
+  expect(download.suggestedFilename()).toBe("source.mp4");
 
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();

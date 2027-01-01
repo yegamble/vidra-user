@@ -48,8 +48,8 @@ function fileDetails(file: VideoDownloadFile): string {
 
 /**
  * Download picker shared by the watch page and thumbnail overflow menu. It
- * lists only assets that actually exist and fetches the chosen attachment with
- * the current bearer token so moderators can download restricted videos too.
+ * lists only assets that actually exist and hands the chosen one to the browser's
+ * own downloader, so a file of any size streams straight to disk.
  */
 export function DownloadDialog({
   videoId,
@@ -69,6 +69,7 @@ export function DownloadDialog({
   const [includeAudio, setIncludeAudio] = useState(true);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [started, setStarted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const grouped = useMemo(() => {
@@ -126,27 +127,28 @@ export function DownloadDialog({
     const nextFiles = grouped[next];
     setSelectedUrl(nextFiles[0]?.url ?? "");
     setIncludeAudio(true);
+    setStarted(false);
     setError(null);
   }
 
   async function download() {
     if (!selected || downloading) return;
     setDownloading(true);
+    setStarted(false);
     setError(null);
     const path =
       selected.kind === "hls" && !includeAudio && selected.video_only_url
         ? selected.video_only_url
         : selected.url;
     try {
-      const blob = await api.fetchVideoDownload(videoId, path, playbackToken ?? undefined);
-      const objectUrl = URL.createObjectURL(blob);
+      const url = await api.prepareVideoDownload(videoId, path, playbackToken ?? undefined);
       const anchor = document.createElement("a");
-      anchor.href = objectUrl;
+      anchor.href = url;
       anchor.download = selected.filename;
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+      setStarted(true);
     } catch (err) {
       setError(errorMessage(err, "Could not download this file."));
     } finally {
@@ -220,6 +222,11 @@ export function DownloadDialog({
           </div>
         ) : null}
 
+        {started ? (
+          <p role="status" className="text-sm text-fg-muted">
+            Download started. Your browser shows its progress.
+          </p>
+        ) : null}
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
 
         <div className="mt-auto flex justify-end gap-2 border-t border-border-subtle pt-4">
