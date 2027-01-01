@@ -7273,7 +7273,7 @@ export interface paths {
         };
         /**
          * Whom automatic restrictions would affect (admin or moderator)
-         * @description Report only: nothing applies these restrictions, and asking changes nothing. Lists the accounts in use that look like a banned or suspended person coming back. `very_strong`: staff confirmed the match, or the account was opened after the first penalty on a device at most 5 accounts use and on the same address or network. `moderate`: any other shared device, until 30 days pass without an upheld report, a warning or a suspension. `weak`: anything less, but only when in the last 90 days 3 people reported the account or its content, 10 people disliked its videos and fewer liked them, or staff warned or suspended it. Pairs staff dismissed are left out. Staff accounts are never listed or counted, whoever asks, and an account closed without a recorded ban is not treated as banned. At most 100 accounts are listed; the counts cover all. Every lookup is written to the audit log, and nothing is returned when that fails.
+         * @description Report only: nothing applies these restrictions, and asking changes nothing. Lists the accounts in use that look like a banned or suspended person coming back. `very_strong`: staff confirmed the match, or the account was opened after the first penalty on a device at most 5 accounts use and on the same address or network. `moderate`: any other shared device, until 30 days pass without an upheld report, a warning or a suspension. `weak`: anything less, but only when in the last 90 days 3 people reported the account or its content, 10 people disliked its videos and fewer liked them, or staff warned or suspended it. Pairs staff dismissed are left out. Staff accounts are never listed or counted, whoever asks, and an account closed without a recorded ban is not treated as banned. Separately, `severe_spam_accounts` lists whom a moderator would be asked to suspend: staff accepted spam reports from 3 different people, all filed in the last 30 days and after any earlier suspension or ban ended. At most 100 accounts are listed in each; the counts cover all. Every lookup is written to the audit log, and nothing is returned when that fails.
          */
         get: operations["previewRestrictions"];
         put?: never;
@@ -9894,7 +9894,7 @@ export interface components {
         };
         /** @enum {string} */
         ReportReason: "violentOrRepulsive" | "hatefulOrAbusive" | "spamOrMisleading" | "privacy" | "rights" | "serverRules" | "thumbnails" | "captions";
-        /** @description `reasons`, `start_seconds` and `end_seconds` apply to VIDEO reports only (422 on a comment or account report). `end_seconds` needs `start_seconds` and must exceed it; both must be within the video's duration when known. */
+        /** @description `start_seconds` and `end_seconds` apply to VIDEO reports only (422 on a comment, account or message report). `reasons` is ignored on a remote video. `end_seconds` needs `start_seconds` and must exceed it; both must be within the video's duration when known. */
         CreateReportRequest: {
             reason: string;
             reasons?: components["schemas"]["ReportReason"][];
@@ -10671,6 +10671,27 @@ export interface components {
              */
             lapses_at: string | null;
         };
+        /** @description An account with enough accepted spam reports to be put up for suspension. Staff only; never says who reported it. */
+        PreviewedSpammer: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            display_name: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int64
+             * @description Different people who filed the accepted spam reports, a remote server counting as one.
+             */
+            reporter_count: number;
+            /**
+             * Format: int64
+             * @description How many such reports there are.
+             */
+            report_count: number;
+            /** Format: date-time */
+            last_reported_at: string;
+        };
         RestrictionPreview: {
             /**
              * Format: int64
@@ -10699,6 +10720,10 @@ export interface components {
              */
             waiting_count: number;
             accounts: components["schemas"]["PreviewedAccount"][];
+            /** Format: int64 */
+            severe_spam_count: number;
+            /** @description Most reporters first. Independent of `accounts`: an account can be in both. */
+            severe_spam_accounts: components["schemas"]["PreviewedSpammer"][];
         };
         ReviewAccountLinkRequest: {
             /** @enum {string} */

@@ -29,7 +29,7 @@ const previewed = (over: object = {}) => ({
 });
 const answer = (over: object = {}) => ({
   penalised_count: 4, comparable_count: 4, very_strong_count: 1, moderate_count: 0, weak_count: 0,
-  lapsed_count: 0, waiting_count: 0, accounts: [previewed()], ...over,
+  lapsed_count: 0, waiting_count: 0, accounts: [previewed()], severe_spam_count: 0, severe_spam_accounts: [], ...over,
 });
 const row = async (name: string) => within((await screen.findByRole("link", { name })).closest("article")!);
 
@@ -80,6 +80,21 @@ describe("RestrictionPreview", () => {
     (await row("@sure")).getByText("Staff marked them as the same person");
   });
 
+  it("shows who would be put up for suspension over spam, and on what grounds", async () => {
+    const spammer = { id: "u9", username: "buy", display_name: "Buy Now", created_at: day(2), reporter_count: 3, report_count: 4, last_reported_at: day(20) };
+    previewRestrictions.mockResolvedValue(answer({ very_strong_count: 0, accounts: [], severe_spam_count: 120, severe_spam_accounts: [spammer] }));
+    render(<RestrictionPreview />);
+    const r = await row("@buy");
+    r.getByText("Severe spammer");
+    r.getByText("3 different people reported them for spam, and staff accepted it.");
+    r.getByText(/^4 accepted reports in the last 30 days, the latest filed Dec 20, 2026/);
+    r.getByText(/^Account opened Dec 2, 2026/);
+    r.getByText("Would ask a moderator to confirm a suspension.");
+    expect(r.getByRole("link", { name: "Investigate: buy" }).getAttribute("href")).toBe("/moderation/investigate/u9");
+    screen.getByText("Showing the first 1 of 120 severe spammers.");
+    expect(screen.queryByText("Nobody would be restricted")).toBeNull();
+  });
+
   it("says what was left out", async () => {
     previewRestrictions.mockResolvedValue(answer({ comparable_count: 1, moderate_count: 120, waiting_count: 7, lapsed_count: 1 }));
     render(<RestrictionPreview />);
@@ -94,7 +109,7 @@ describe("RestrictionPreview", () => {
     previewRestrictions.mockResolvedValue(answer({ very_strong_count: 0, accounts: [] }));
     render(<RestrictionPreview />);
     await screen.findByText("Nobody would be restricted");
-    screen.getByText(/does not rule it out/);
+    screen.getByText(/does not rule out someone coming back/);
     expect(screen.queryByText(/Showing the first|have nothing recorded/)).toBeNull();
   });
 

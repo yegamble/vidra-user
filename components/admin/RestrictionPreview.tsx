@@ -20,6 +20,7 @@ import { useApiResource } from "@/lib/use-api-resource";
 
 type Previewed = Preview["accounts"][number];
 type Tier = Previewed["tier"];
+type Spammer = Preview["severe_spam_accounts"][number];
 
 const TIERS: { tier: Tier; variant: BadgeVariant; label: PlainMessageKey; would: PlainMessageKey; rule: PlainMessageKey }[] = [
   { tier: "very_strong", variant: "danger", label: "admin.auto.tier.very_strong", would: "admin.auto.would.very_strong", rule: "admin.auto.rule.very_strong" },
@@ -94,16 +95,10 @@ function Result({ data, onData }: { data: Preview; onData: (next: Preview) => vo
 
   return (
     <>
-      <dl className="grid gap-3 lg:grid-cols-3">
+      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile variant="danger" label="admin.auto.spam.label" count={data.severe_spam_count} would="admin.auto.spam.would" rule="admin.auto.spam.rule" />
         {TIERS.map((x) => (
-          <div key={x.tier} className="rounded-2xl bg-surface-muted p-4">
-            <dt>
-              <Badge variant={x.variant}>{t(x.label)}</Badge>
-            </dt>
-            <dd className="mt-2 text-2xl font-semibold text-fg tabular-nums">{count[x.tier]}</dd>
-            <dd className="mt-1 text-[13px] font-semibold text-fg">{t(x.would)}</dd>
-            <dd className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">{t(x.rule)}</dd>
-          </div>
+          <Tile key={x.tier} variant={x.variant} label={x.label} count={count[x.tier]} would={x.would} rule={x.rule} />
         ))}
       </dl>
       <div className="my-4 flex flex-wrap items-start justify-between gap-3">
@@ -128,9 +123,24 @@ function Result({ data, onData }: { data: Preview; onData: (next: Preview) => vo
           ) : null}
         </div>
       </div>
-      {data.accounts.length === 0 ? (
+      {data.severe_spam_accounts.length > 0 ? (
+        <ul aria-label={t("admin.auto.spam.list")} className="mb-3 flex flex-col gap-3">
+          {data.severe_spam_accounts.map((a) => (
+            <li key={a.id}>
+              <SpamRow account={a} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {data.severe_spam_count > data.severe_spam_accounts.length ? (
+        <p className="mb-3 px-1 text-[12.5px] text-fg-muted">
+          {t("admin.auto.spam.truncated", { shown: data.severe_spam_accounts.length, total: data.severe_spam_count })}
+        </p>
+      ) : null}
+      {total + data.severe_spam_count === 0 ? (
         <EmptyState icon={<ShieldIcon size={24} />} title={t("admin.auto.empty")} message={t("admin.auto.emptyMessage")} />
-      ) : (
+      ) : null}
+      {data.accounts.length > 0 ? (
         <ul className="flex flex-col gap-3">
           {data.accounts.map((a) => (
             <li key={a.id}>
@@ -138,13 +148,84 @@ function Result({ data, onData }: { data: Preview; onData: (next: Preview) => vo
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
       {total > data.accounts.length ? (
         <p className="mt-3 px-1 text-[12.5px] text-fg-muted">
           {t("admin.investigate.truncated", { shown: data.accounts.length, total })}
         </p>
       ) : null}
     </>
+  );
+}
+
+function Tile({ variant, label, count, would, rule }: {
+  variant: BadgeVariant;
+  label: PlainMessageKey;
+  count: number;
+  would: PlainMessageKey;
+  rule: PlainMessageKey;
+}) {
+  const t = useT();
+  return (
+    <div className="rounded-2xl bg-surface-muted p-4">
+      <dt>
+        <Badge variant={variant}>{t(label)}</Badge>
+      </dt>
+      <dd className="mt-2 text-2xl font-semibold text-fg tabular-nums">{count}</dd>
+      <dd className="mt-1 text-[13px] font-semibold text-fg">{t(would)}</dd>
+      <dd className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">{t(rule)}</dd>
+    </div>
+  );
+}
+
+function AccountHeading({ account: a, variant, label }: { account: Previewed | Spammer; variant: BadgeVariant; label: PlainMessageKey }) {
+  const t = useT();
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Link
+        href={`/admin/users?q=${encodeURIComponent(a.username)}`}
+        className="focus-ring rounded font-semibold tracking-tight break-all text-fg hover:underline"
+      >
+        @{a.username}
+      </Link>
+      {a.display_name && a.display_name !== a.username ? (
+        <span className="text-[13px] break-words text-fg-muted">{a.display_name}</span>
+      ) : null}
+      <Badge variant={variant}>{t(label)}</Badge>
+    </div>
+  );
+}
+
+function InvestigateLink({ account: a }: { account: Previewed | Spammer }) {
+  const t = useT();
+  return (
+    <LinkButton
+      href={`/moderation/investigate/${a.id}`}
+      prefetch={false}
+      variant="secondary"
+      size="sm"
+      className="mt-3"
+      aria-label={`${t("admin.investigate.open")}: ${a.username}`}
+    >
+      {t("admin.investigate.open")}
+    </LinkButton>
+  );
+}
+
+function SpamRow({ account: a }: { account: Spammer }) {
+  const t = useT();
+  const { formatDateTime } = useFormat();
+  return (
+    <article className="rounded-2xl bg-surface-muted p-4">
+      <AccountHeading account={a} variant="danger" label="admin.auto.spam.label" />
+      <p className="mt-2 text-[13px] text-fg">{t("admin.auto.spam.reporters", { count: a.reporter_count })}</p>
+      <ul className="mt-1 list-disc pl-5 text-[13px] leading-relaxed text-fg-muted">
+        <li>{t("admin.auto.spam.reports", { count: a.report_count, when: formatDateTime(a.last_reported_at) })}</li>
+        <li>{t("admin.auto.spam.opened", { when: formatDateTime(a.created_at) })}</li>
+      </ul>
+      <p className="mt-2 text-[13px] text-fg-muted">{t("admin.auto.spam.would")}</p>
+      <InvestigateLink account={a} />
+    </article>
   );
 }
 
@@ -168,18 +249,7 @@ function Row({ account: a }: { account: Previewed }) {
 
   return (
     <article className="rounded-2xl bg-surface-muted p-4">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Link
-          href={`/admin/users?q=${encodeURIComponent(a.username)}`}
-          className="focus-ring rounded font-semibold tracking-tight break-all text-fg hover:underline"
-        >
-          @{a.username}
-        </Link>
-        {a.display_name && a.display_name !== a.username ? (
-          <span className="text-[13px] break-words text-fg-muted">{a.display_name}</span>
-        ) : null}
-        <Badge variant={tier.variant}>{t(tier.label)}</Badge>
-      </div>
+      <AccountHeading account={a} variant={tier.variant} label={tier.label} />
       <p className="mt-2 text-[13px] break-words text-fg">
         {t(a.match.penalty === "ban" ? "admin.auto.matchBanned" : "admin.auto.matchSuspended", vars)}
         {a.match_count > 1 ? ` ${t("admin.auto.matchMore", { count: a.match_count - 1 })}` : null}
@@ -193,16 +263,7 @@ function Row({ account: a }: { account: Previewed }) {
         {t(tier.would)}
         {a.lapses_at ? ` ${t("admin.auto.lapses", { when: formatDateTime(a.lapses_at) })}` : null}
       </p>
-      <LinkButton
-        href={`/moderation/investigate/${a.id}`}
-        prefetch={false}
-        variant="secondary"
-        size="sm"
-        className="mt-3"
-        aria-label={`${t("admin.investigate.open")}: ${a.username}`}
-      >
-        {t("admin.investigate.open")}
-      </LinkButton>
+      <InvestigateLink account={a} />
     </article>
   );
 }

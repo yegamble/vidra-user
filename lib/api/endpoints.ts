@@ -2252,10 +2252,10 @@ export const api = {
    * (auth; either participant; the body is snapshotted so the report survives a
    * sender tombstone; idempotent per reporter+message 204; non-participant → 404).
    */
-  reportMessage: (messageId: string, reason: string) =>
+  reportMessage: (messageId: string, reason: string, reasons?: ReportReason[]) =>
     apiRequest<void>(`/api/v1/messages/${encodeURIComponent(messageId)}/report`, {
       method: "POST",
-      body: { reason },
+      body: { reason, reasons },
     }),
 
   /**
@@ -2349,17 +2349,17 @@ export const api = {
     }),
 
   /** POST /api/v1/comments/{id}/report — file an abuse report on a comment (auth; idempotent 204). */
-  reportComment: (id: string, reason: string) =>
+  reportComment: (id: string, reason: string, reasons?: ReportReason[]) =>
     apiRequest<void>(`/api/v1/comments/${encodeURIComponent(id)}/report`, {
       method: "POST",
-      body: { reason },
+      body: { reason, reasons },
     }),
 
   /** POST /api/v1/users/{id}/report — file an abuse report on an account (auth; self 422, unknown 404, idempotent 204). */
-  reportAccount: (id: string, reason: string) =>
+  reportAccount: (id: string, reason: string, reasons?: ReportReason[]) =>
     apiRequest<void>(`/api/v1/users/${encodeURIComponent(id)}/report`, {
       method: "POST",
-      body: { reason },
+      body: { reason, reasons },
     }),
 
   /** GET /api/v1/videos/{id}/rating — like/dislike counts (+ my_rating if authed). */
