@@ -86,7 +86,7 @@ describe("RestrictionPreview", () => {
     render(<RestrictionPreview />);
     const r = await row("@buy");
     r.getByText("Severe spammer");
-    r.getByText("3 different people marked reports about them as spam, and staff accepted those reports.");
+    r.getByText("3 different people reported them as “Spam or misleading”, and staff accepted those reports.");
     r.getByText(/^4 accepted reports in the last 30 days, the latest filed Dec 20, 2026/);
     r.getByText(/^Account opened Dec 2, 2026/);
     r.getByText("Would ask a moderator to confirm a suspension.");

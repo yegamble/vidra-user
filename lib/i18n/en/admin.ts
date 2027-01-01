@@ -94,7 +94,7 @@ export const admin = {
   "admin.auto.spam.rule": "Staff accepted reports marked “Spam or misleading” from at least 3 different people, all filed in the last 30 days. Reports from before an earlier suspension or ban ended do not count again.",
   "admin.auto.matches": "Possible returns",
   "admin.auto.spam.list": "Severe spammers",
-  "admin.auto.spam.reporters": { one: "{count} person marked a report about them as spam, and staff accepted that report.", other: "{count} different people marked reports about them as spam, and staff accepted those reports." },
+  "admin.auto.spam.reporters": { one: "{count} person reported them as “Spam or misleading”, and staff accepted that report.", other: "{count} different people reported them as “Spam or misleading”, and staff accepted those reports." },
   "admin.auto.spam.reports": { one: "{count} accepted report in the last 30 days, filed {when}", other: "{count} accepted reports in the last 30 days, the latest filed {when}" },
   "admin.auto.spam.opened": "Account opened {when}",
   "admin.auto.spam.truncated": "Showing the first {shown} of {total} severe spammers.",
