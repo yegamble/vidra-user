@@ -4,18 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getVideoDownloads: vi.fn(),
-  fetchVideoDownload: vi.fn(),
-  createObjectURL: vi.fn(() => "blob:download-test"),
-  revokeObjectURL: vi.fn(),
+  prepareVideoDownload: vi.fn(),
   anchorClick: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({
   api: {
     getVideoDownloads: mocks.getVideoDownloads,
-    fetchVideoDownload: mocks.fetchVideoDownload,
+    prepareVideoDownload: mocks.prepareVideoDownload,
   },
-  errorMessage: (_error: unknown, fallback: string) => fallback,
+  errorMessage: (error: { status?: number }, fallback: string, overrides?: Record<string, string>) =>
+    overrides?.[String(error.status)] ?? fallback,
 }));
 
 // The session in context. null is the shipped default for this file: the
@@ -95,16 +94,10 @@ function renderDialog(playbackToken: string | null = "playback-secret") {
 
 beforeEach(() => {
   mocks.getVideoDownloads.mockResolvedValue({ files });
-  mocks.fetchVideoDownload.mockResolvedValue(new Blob(["download"]));
-  Object.defineProperty(URL, "createObjectURL", {
-    configurable: true,
-    value: mocks.createObjectURL,
+  mocks.prepareVideoDownload.mockImplementation(async (_id: string, path: string) => `http://api.test${path}`);
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    mocks.anchorClick(this.href, this.download);
   });
-  Object.defineProperty(URL, "revokeObjectURL", {
-    configurable: true,
-    value: mocks.revokeObjectURL,
-  });
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(mocks.anchorClick);
 });
 
 afterEach(() => {
@@ -143,22 +136,27 @@ describe("DownloadDialog", () => {
     const download = screen.getByRole("button", { name: "Download" });
     fireEvent.click(download);
     await waitFor(() =>
-      expect(mocks.fetchVideoDownload).toHaveBeenCalledWith(
+      expect(mocks.prepareVideoDownload).toHaveBeenCalledWith(
         "video-1",
         "/api/v1/videos/video-1/download/hls/2160",
         "playback-secret",
       ),
     );
-    expect(mocks.createObjectURL).toHaveBeenCalled();
+    // The browser downloads the server's URL itself; the page never holds the file.
+    expect(await screen.findByText(/Download started/)).toBeTruthy();
     expect(mocks.anchorClick).toHaveBeenCalledTimes(1);
+    expect(mocks.anchorClick).toHaveBeenCalledWith(
+      "http://api.test/api/v1/videos/video-1/download/hls/2160",
+      "video-2160p.mp4",
+    );
 
     await waitFor(() => expect((download as HTMLButtonElement).disabled).toBe(false));
-    mocks.fetchVideoDownload.mockClear();
+    mocks.prepareVideoDownload.mockClear();
     fireEvent.click(includeAudio);
     expect((includeAudio as HTMLInputElement).checked).toBe(false);
     fireEvent.click(download);
     await waitFor(() =>
-      expect(mocks.fetchVideoDownload).toHaveBeenCalledWith(
+      expect(mocks.prepareVideoDownload).toHaveBeenCalledWith(
         "video-1",
         "/api/v1/videos/video-1/download/hls/2160?audio=false",
         "playback-secret",
@@ -196,7 +194,7 @@ describe("DownloadDialog", () => {
     expect(screen.getByRole("radio", { name: /Audio only/ })).toBeTruthy();
     fireEvent.click(download);
     await waitFor(() =>
-      expect(mocks.fetchVideoDownload).toHaveBeenCalledWith(
+      expect(mocks.prepareVideoDownload).toHaveBeenCalledWith(
         "video-1",
         "/api/v1/videos/video-1/download/audio",
         "gate-token",
@@ -204,12 +202,12 @@ describe("DownloadDialog", () => {
     );
 
     await waitFor(() => expect((download as HTMLButtonElement).disabled).toBe(false));
-    mocks.fetchVideoDownload.mockClear();
+    mocks.prepareVideoDownload.mockClear();
     fireEvent.change(format, { target: { value: "subtitles" } });
     expect(screen.getByRole("radio", { name: /English/ })).toBeTruthy();
     fireEvent.click(download);
     await waitFor(() =>
-      expect(mocks.fetchVideoDownload).toHaveBeenCalledWith(
+      expect(mocks.prepareVideoDownload).toHaveBeenCalledWith(
         "video-1",
         "/api/v1/videos/video-1/download/subtitles/en",
         "gate-token",
@@ -228,14 +226,25 @@ describe("DownloadDialog", () => {
     );
   });
 
+  it("says to try again when the server is busy, and starts nothing", async () => {
+    mocks.prepareVideoDownload.mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 503 }));
+    renderDialog();
+    await screen.findByRole("radio", { name: /2160p/ });
+
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Try again shortly.");
+    expect(mocks.anchorClick).not.toHaveBeenCalled();
+  });
+
   it("keeps the dialog open and reports an attachment download failure", async () => {
-    mocks.fetchVideoDownload.mockRejectedValueOnce(new Error("attachment unavailable"));
+    mocks.prepareVideoDownload.mockRejectedValueOnce(new Error("attachment unavailable"));
     renderDialog();
     await screen.findByRole("radio", { name: /2160p/ });
 
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Could not download this file.");
+    expect(mocks.anchorClick).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Download" })).toBeTruthy();
   });
 });
