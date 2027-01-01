@@ -2,10 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ reportVideo: vi.fn(), reportComment: vi.fn() }));
+const mocks = vi.hoisted(() => ({ reportVideo: vi.fn(), reportComment: vi.fn(), reportMessage: vi.fn(), reportAccount: vi.fn() }));
 
 vi.mock("@/lib/api", () => ({
-  api: { reportVideo: mocks.reportVideo, reportComment: mocks.reportComment },
+  api: mocks,
   errorMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
@@ -15,6 +15,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.reportVideo.mockResolvedValue(undefined);
   mocks.reportComment.mockResolvedValue(undefined);
+  mocks.reportMessage.mockResolvedValue(undefined);
+  mocks.reportAccount.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
 
@@ -22,7 +24,7 @@ function fillReason() {
   fireEvent.change(screen.getByLabelText("Reason for report"), { target: { value: "bad" } });
 }
 
-describe("ReportDialog — video categories and time range", () => {
+describe("ReportDialog — categories and time range", () => {
   it("sends the old two-argument call when nothing structured is chosen", async () => {
     render(<ReportDialog kind="video" targetId="v-1" onClose={() => {}} />);
     fillReason();
@@ -71,9 +73,30 @@ describe("ReportDialog — video categories and time range", () => {
     expect(mocks.reportVideo).not.toHaveBeenCalled();
   });
 
-  it("offers no categories or time range for a comment report", () => {
-    render(<ReportDialog kind="comment" targetId="c-1" onClose={() => {}} />);
+  it.each([
+    ["comment", mocks.reportComment],
+    ["message", mocks.reportMessage],
+    ["account", mocks.reportAccount],
+  ] as const)("lets a %s be reported as spam, without what only a video has", async (kind, call) => {
+    render(<ReportDialog kind={kind} targetId="c-1" onClose={() => {}} />);
     expect(screen.queryByLabelText("Captions")).toBeNull();
+    expect(screen.queryByLabelText("Thumbnails")).toBeNull();
     expect(screen.queryByLabelText("From (m:ss)")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Spam or misleading"));
+    fillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("c-1", "bad", ["spamOrMisleading"]));
+  });
+
+  it("sends no category for a comment when none is chosen", async () => {
+    render(<ReportDialog kind="comment" targetId="c-1" onClose={() => {}} />);
+    fillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
+    await waitFor(() => expect(mocks.reportComment).toHaveBeenCalledWith("c-1", "bad"));
+  });
+
+  it("offers no categories for a video on another server", () => {
+    render(<ReportDialog kind="remote_video" targetId="r-1" onClose={() => {}} />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
