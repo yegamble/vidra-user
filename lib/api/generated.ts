@@ -3890,7 +3890,7 @@ export interface paths {
         put?: never;
         /**
          * Report an account
-         * @description Files an abuse report against another user account (idempotent per reporter). Reporting your own account is 422; an unknown account is 404.
+         * @description Files an abuse report against another user account. While the caller's last report of that account is open, another files nothing; once staff resolved it, the account can be reported again. Reporting your own account is 422; an unknown account is 404.
          */
         post: operations["reportAccount"];
         delete?: never;
@@ -24968,7 +24968,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The report was filed (or already existed). */
+            /** @description The report was filed (or one is still open). */
             204: {
                 headers: {
                     [name: string]: unknown;
